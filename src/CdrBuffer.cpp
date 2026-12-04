@@ -57,12 +57,6 @@ void copy_swapped(uint8_t* dst,const uint8_t* src,size_t n) noexcept {
 }
 // memcpy loads/stores accept unaligned caller and wire addresses. Aliasing,
 // bounds and the remaining cursor contract are enforced at each caller.
-// Keep width-specialized conversion code out of the small native write path.
-#if defined(_MSC_VER)
-__declspec(noinline)
-#elif defined(__GNUC__) || defined(__clang__)
-__attribute__((noinline))
-#endif
 void copy_endian_array(uint8_t* dst,const uint8_t* src,size_t n,size_t width) noexcept {
     switch(width){
     case 2: copy_swapped<uint16_t>(dst,src,n);break;
