@@ -6,6 +6,10 @@ enum class CollectionKind { ARRAY, SEQUENCE, MAP };
 // configuration; the wire bytes do not reliably identify the profile.
 enum class Xcdr2MapProfile { XTYPES_1_3_PRINTED, COUNTED };
 // Callback handles one element (or one key/value pair for MAP).
+// Counted loops permit zero-byte elements (e.g. empty FINAL aggregates),
+// but not backwards cursor movement. Delimited nonprimitive MAP requires
+// positive progress. All read iterations charge the configured work budget.
+// For ARRAY, bound is an additional caller-supplied work/size cap.
 using ElementCodec=bool (*)(CdrBuffer&,size_t,void*);
 class CollectionCodec {
 public:

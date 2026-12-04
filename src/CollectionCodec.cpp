@@ -3,6 +3,9 @@
 #include <limits>
 namespace dds::cdr {
 namespace {
+bool valid_kind(CollectionKind k){
+    return k==CollectionKind::ARRAY||k==CollectionKind::SEQUENCE||k==CollectionKind::MAP;
+}
 bool valid_profile(Xcdr2MapProfile p){
     return p==Xcdr2MapProfile::XTYPES_1_3_PRINTED||p==Xcdr2MapProfile::COUNTED;
 }
@@ -14,7 +17,7 @@ bool CollectionCodec::write(CdrBuffer& b,CollectionKind k,bool primitive,size_t 
     CdrBuffer::WriteTransaction tx(b);
     if(!tx.valid())return false;
     return tx.commit([&]()->bool{
-    if(!fn||!valid_profile(profile)||n>bound||n>std::numeric_limits<uint32_t>::max())return false;
+    if(!fn||!valid_kind(k)||!valid_profile(profile)||n>bound||n>std::numeric_limits<uint32_t>::max())return false;
     const bool delimited=b.version()==CdrVersion::XCDR2&&!primitive;
     size_t marker=0;
     if(delimited&&!Xcdr2Codec::begin_delimited(b,marker))return false;
@@ -44,7 +47,7 @@ bool read_body(CdrBuffer& b,CollectionKind k,bool delimited,size_t array_count,s
         if(n>bound||!b.consume_elements(n))return false;
         for(size_t i=0;i<n;++i){
             const size_t p=b.position();
-            if(!fn(b,i,ctx)||(delimited&&k==CollectionKind::MAP&&b.position()<=p))return false;
+            if(!fn(b,i,ctx)||b.position()<p||(delimited&&k==CollectionKind::MAP&&b.position()==p))return false;
         }
     }
     if(delimited&&b.remaining()!=0)return false;
@@ -61,7 +64,7 @@ bool CollectionCodec::read(CdrBuffer& b,CollectionKind k,bool primitive,size_t a
     
     size_t result=0;
     const bool ok=[&]()->bool{
-    if(!fn||!valid_profile(profile))return false;
+    if(!fn||!valid_kind(k)||!valid_profile(profile))return false;
     const bool delimited=b.version()==CdrVersion::XCDR2&&!primitive;
     if(!delimited)return read_body(b,k,false,array_count,bound,fn,ctx,result,profile);
     size_t end=0;

@@ -24,4 +24,37 @@ int main(){
         size_t n=0;check(CollectionCodec::read(b,k,false,1,4,map?read_pair:read_element,nullptr,n)&&n==1&&b.remaining()==0);
         check(b.load(g.data(),g.size()-1));check(!CollectionCodec::read(b,k,false,1,4,map?read_pair:read_element,nullptr,n));
     }
+    for(auto version:{CdrVersion::XCDR1,CdrVersion::XCDR2})
+    for(auto endian:{Endianness::LITTLE,Endianness::BIG})
+    for(auto kind:{CollectionKind::ARRAY,CollectionKind::SEQUENCE,CollectionKind::MAP})
+    for(bool primitive:{false,true}){
+        CdrBuffer b(version,endian);
+        size_t calls=0,count=99;
+        auto empty=[](CdrBuffer&,size_t,void* ctx){++*static_cast<size_t*>(ctx);return true;};
+        const auto invalid=static_cast<CollectionKind>(99);
+        check(!CollectionCodec::write(b,invalid,primitive,1,3,empty,&calls)&&calls==0&&b.bytes().empty());
+        check(!CollectionCodec::read(b,invalid,primitive,1,3,empty,&calls,count)&&calls==0&&count==99&&b.position()==0);
+        const bool progress=version==CdrVersion::XCDR2&&!primitive&&kind==CollectionKind::MAP;
+        check(CollectionCodec::write(b,kind,primitive,3,3,empty,&calls,Xcdr2MapProfile::COUNTED)==!progress);
+        if(progress){check(calls==1&&b.bytes().empty());continue;}
+        check(calls==3);
+        const auto wire=b.bytes();
+        check(b.borrow_input(wire.data(),wire.size())&&b.configure_decode_limits(2,16));calls=0;
+        check(!CollectionCodec::read(b,kind,primitive,3,3,empty,&calls,count,Xcdr2MapProfile::COUNTED)&&calls==0&&count==99&&b.position()==0);
+        check(b.configure_decode_limits(3,16));
+        check(CollectionCodec::read(b,kind,primitive,3,3,empty,&calls,count,Xcdr2MapProfile::COUNTED)&&calls==3&&count==3&&b.remaining()==0);
+        check(b.reset_output());
+        // A callback must not rewind the cursor even in a counted loop.
+        const uint8_t prefix=7;
+        check(b.write_bytes(&prefix,1));
+        auto put=[](CdrBuffer& buf,size_t,void*){const uint8_t x=1;return buf.write_bytes(&x,1);};
+        check(CollectionCodec::write(b,kind,primitive,1,1,put,nullptr,Xcdr2MapProfile::COUNTED));
+        const auto sample=b.bytes();
+        check(b.borrow_input(sample.data(),sample.size())&&b.seek(1)&&b.configure_decode_limits(1,16));
+        auto rewind=[](CdrBuffer& buf,size_t,void*){return buf.position()>0&&buf.seek(buf.position()-1);};
+        count=99;
+        check(!CollectionCodec::read(b,kind,primitive,1,1,rewind,nullptr,count,Xcdr2MapProfile::COUNTED)&&count==99&&b.position()==1);
+        check(b.consume_elements(1)&&!b.consume_elements(1));
+        check(b.reset_output());
+    }
 }

@@ -170,3 +170,6 @@ ff17562 CI 47329796482 all four jobs passed. Add IGNORE_UNASSIGNED opt-in for RT
 
 ## Compact fixed-size mutable member header (R05)
 Add explicit opt-in compact writer and matching size helper; LC0–3 for known 1/2/4/8-byte lengths, LC4 fallback; legacy wire output unchanged. Both APIs use same internal implementation. Added golden byte, size parity, >64KiB and rollback regression. CI pending. Generic variable length prepass and LC5–7 selection not changed; no measured speed claim.
+
+## Collection boundary contract (R05)
+046c482 CI 47330736078 all jobs passed. Invalid collection kind rejected, backwards cursor progress rejected in counted reads, zero-byte counted elements retained and budgeted. Array bound retained as caller cap; delimited map positive progress unchanged. Regression added to cdr_collection. CI pending; no public API/wire change.
