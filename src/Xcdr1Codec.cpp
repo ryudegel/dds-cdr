@@ -1,14 +1,52 @@
 #include "dds/cdr/Xcdr1Codec.h"
+#include "dds/cdr/Encapsulation.h"
 namespace dds::cdr {
 bool Xcdr1Codec::write_plain_header(CdrBuffer& b,Endianness e){
-    const uint8_t h[4]={0,static_cast<uint8_t>(e==Endianness::LITTLE?1:0),0,0};
-    if(!b.write_bytes(h,4)) return false;
-    b.reset_origin(); return true;
+    return b.version()==CdrVersion::XCDR1 && b.endianness()==e && write_encapsulation(b,Encoding::PLAIN,WireContext::RTPS);
 }
 bool Xcdr1Codec::read_plain_header(CdrBuffer& b,Endianness& e){
-    uint8_t h[4];
-    if(!b.read_bytes(h,4)||h[0]!=0||h[1]>1||h[2]!=0||h[3]!=0) return false;
-    e=h[1]?Endianness::LITTLE:Endianness::BIG;
-    b.reset_origin(); return true;
+    Encapsulation h;
+    if(!inspect_encapsulation(b.bytes().data(),b.remaining(),WireContext::RTPS,h) ||
+       h.version!=CdrVersion::XCDR1 || h.encoding!=Encoding::PLAIN ||
+       !read_encapsulation(b,WireContext::RTPS,h)) return false;
+    e=h.endian; return true;
+}
+bool Xcdr1Codec::write_parameter_header(CdrBuffer& b,uint32_t id,bool mu,uint32_t length){
+    if(b.version()!=CdrVersion::XCDR1 || id>0x0fffffffu) return false;
+    // Align the parameter header as a 4-byte unit.
+    if(id<0x3f00u && length<=0xffffu){
+        const uint32_t h=b.endianness()==Endianness::LITTLE?
+            (length<<16)|(mu?0x4000u:0u)|id:
+            ((id|(mu?0x4000u:0u))<<16)|length;
+        return b.write_scalar(&h,4);
+    }
+    const uint32_t h=b.endianness()==Endianness::LITTLE?0x00083f01u:0x3f010008u;
+    const uint32_t member=id|(mu?0x40000000u:0u);
+    return b.write_scalar(&h,4)&&b.write_scalar(&member,4)&&b.write_scalar(&length,4);
+}
+bool Xcdr1Codec::write_sentinel(CdrBuffer& b){
+    if(b.version()!=CdrVersion::XCDR1) return false;
+    const uint32_t h=b.endianness()==Endianness::LITTLE?0x00003f02u:0x3f020000u;
+    return b.write_scalar(&h,4);
+}
+bool Xcdr1Codec::read_parameter_header(CdrBuffer& b,ParameterHeader& out){
+    if(b.version()!=CdrVersion::XCDR1) return false;
+    uint32_t h=0;
+    if(!b.read_scalar(&h,4)) return false;
+    const bool le=b.endianness()==Endianness::LITTLE;
+    const uint32_t pid=le?h&0xffffu:h>>16;
+    uint32_t length=le?h>>16:h&0xffffu;
+    ParameterHeader p;
+    if(pid==0x3f02u){if(length) return false; p.sentinel=true;}
+    else if(pid==0x3f01u){
+        uint32_t member=0;
+        if(length!=8 || !b.read_scalar(&member,4) || !b.read_scalar(&length,4) || (member&0xb0000000u)) return false;
+        p.id=member&0x0fffffffu; p.must_understand=(member&0x40000000u)!=0;
+    }else{
+        p.id=pid&0x3fffu; p.must_understand=(pid&0x4000u)!=0;
+        if(p.id>=0x3f00u || (pid&0x8000u)) return false;
+    }
+    if(length>b.remaining()) return false;
+    p.end=b.position()+length; out=p; return true;
 }
 }
