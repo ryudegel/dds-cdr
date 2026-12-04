@@ -16,3 +16,6 @@
 리뷰별 원래 ID 유지. 다른 리뷰의 ID가 겹치면 reviewer/SHA를 함께 키로 사용. 중복 결함은 연결하되 원본 삭제 금지. 각 수정 SHA/테스트/CI와 재리뷰 결과는 TRACKER.md에 기록한다. Claude는 현재 사용 한도로 연기되었으며 최종 독립 리뷰 게이트는 완화하지 않는다. 최종 후보는 양쪽 리뷰어에게 동일한 SHA로 제공한다.
 
 Codex 리뷰는 사용자 제공 Markdown 본문을 별도로 보관한다. 원격 main 기준 9141761 검토. Codex 로컬의 미푸시 커밋 존재 여부/내용은 확인하지 못했다. Codex 사용 한도 때문에 원격 소스에 대한 변경을 이 접수 커밋에서는 수행하지 않는다.
+
+- [비공개 사전 리뷰 준비 체크리스트](PRE_REVIEW.md) — pending candidate, no external submission.
+- [a63ef23 bulk raw evidence](evidence/a63ef23-bulk-47342027181.csv) / [single-pass raw evidence](evidence/a63ef23-single-pass-47342027181.csv), private CI log extraction, not a final candidate.

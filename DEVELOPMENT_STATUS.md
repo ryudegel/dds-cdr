@@ -203,3 +203,6 @@ Reject direct output overlap in standalone inspect_encapsulation, invalid WireCo
 
 ## Small swapped array branch experiment (F06)
 Route non-native <16KiB payloads directly to original resize/convert body before native append branches. All preflight checks unchanged, large chunk path and native payload behavior unchanged. Compare immediate parent a63ef23 and legacy b6503d7 using 100000 small and >=16 large iterations. No performance claim pending measurement; revert if target does not improve without adverse regressions.
+
+## Independent review preparation (internal only)
+Pre-review checklist and neutral request updated; conformance matrix synchronized with opt-in policies and actual vendor evidence. Archived a63ef23 raw CI CSV (3456 bulk rows and 72 single-pass rows). a63ef23 all four jobs success individually; b5340e2 candidate still pending. Do not freeze or send until latest CI and performance disposition are recorded. No external reviewer contacted. See docs/reviews/PRE_REVIEW.md.

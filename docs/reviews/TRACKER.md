@@ -11,7 +11,7 @@ Gemini가 보고한 F01~F14는 리뷰어 분류이며 GPT 독립 확인 전이�
 | CDR-F03 | P0 | MutableUnionReader | 선택 브랜치 생략 | 타입 할당 가능성 및 기본값 정책 검토 | CLOSED | 9cb0e9e | Strict default; opt-in only after sender schema establishes absence; cdr_review_evolution | Gemini 9141761: resolved |
 | CDR-F04 | P1 | Xcdr1Codec | PID_IGNORE budget 우회 | 스킵 과금 및 rollback | VERIFIED | 44db2fa | CI 47320811911 + 47328447103 | Gemini 9141761: partial |
 | CDR-F05 | P1 | Xcdr1Codec | 확장/예약 PID 처리 | Table 34와 extended flag 규칙 검증 | VERIFIED | e694fe5 | CI 47323012124; extensions | Gemini 9141761: unresolved |
-| CDR-F06 | P1 | CdrBuffer bulk | padding 및 BE zero-init | 예외 안전성 유지, 동일 조건 측정 | PARTIAL | 11997d1 + this commit | CI 47325427394 pass; performance regressions; retest pending | Gemini 9141761: partial |
+| CDR-F06 | P1 | CdrBuffer bulk | padding 및 BE zero-init | 예외 안전성 유지, 동일 조건 측정 | PARTIAL | 03aef68 + a63ef23; b5340e2 experiment | CI 47342027181 compare: residual 128B BE reused and isolated 8MiB LE fresh regression; new candidate pending | Gemini 9141761: partial |
 | CDR-F07 | P1 | CdrBuffer endian | uint32 swap 병목 | 이식성 유지, 전후 벤치마크 | CLOSED | 9cb0e9e | Paired uint32 swap and odd-tail golden test; 8 MiB XCDR2 BE read 0.807 -> 0.493 ms, write 0.891 -> 0.833 ms | Gemini 9141761: resolved |
 | CDR-F08 | P1 | ValueCodec | Float128 배열 표현 및 alias | 별도 MSB-first API, raw array 계약 검토 | VERIFIED | 220fd6d | cdr_float128_array; CI 47322123137 | Gemini 9141761: partial |
 | CDR-F09 | P1 | Encapsulation / Transaction | atomic decode와 header 충돌 | F01과 함께 payload_end snapshot | CLOSED | 7189ee0 | CI 47311490632 (framed decode and rollback) | Gemini 9141761: resolved |
@@ -21,10 +21,10 @@ Gemini가 보고한 F01~F14는 리뷰어 분류이며 GPT 독립 확인 전이�
 | CDR-F13 | P2 | MutableUnionReader | MU 검사 전 callback | F03과 함께 조기 검사 | CLOSED | 9cb0e9e | Multiple non-discriminator MU entries rejected before callbacks; cdr_review_evolution | Gemini 9141761: resolved |
 | CDR-F14 | P3 | Tests / CMake | fuzz 경고 및 warning policy | 전체 시험 타깃 strict build | VERIFIED | d73b783 + e5dc0e3 + 030df13 | full strict CI 47327618672 | Gemini 9141761: partial |
 | CDR-R01 | P1 | AggregateCodec | mutable hash allocation | 할당 수 및 처리시간 실측 | VERIFIED | b6503d7 | CI 47324307976; 40/40 synthetic conditions 27.0–54.5% lower read time | — |
-| CDR-R02 | P2 | ValueCodec | sequence 할당/정렬 사전 검사 | 범위 검사와 재사용 정책 분리 | PARTIAL | 15bdb33 + 9b6441f | CI 47325223426 pass; reused output improved, fresh BE regression open | — |
-| CDR-R03 | P2 | Encapsulation | RTPS reserved option bits | 표준 및 벤더 패킷 검증 | FIXED | this commit | cdr_rtps_options; explicit opt-in; CI pending | — |
+| CDR-R02 | P2 | ValueCodec | sequence 할당/정렬 사전 검사 | 범위 검사와 재사용 정책 분리 | PARTIAL | 15bdb33 + 9b6441f + c8d7f76 + a63ef23 | CI 47342027181 compare: 128KiB fresh BE worst +0.57%, 8MiB fresh BE all improved; final candidate pending | — |
+| CDR-R03 | P2 | Encapsulation | RTPS reserved option bits | 표준 및 벤더 패킷 검증 | VERIFIED | 8bec7bf | CI 47330470980; strict/default + explicit compatible receive; peer capture open | — |
 | CDR-R04 | P2 | CdrBuffer | depth 의미 | 계약 문서화/스키마 깊이 구분 | PARTIAL | — | cdr_depth_contract; CI 47327618672; adapter schema depth remains | — |
-| CDR-R05 | P2–P3 | Aggregate/Collection/Headers/Buffer | LC4, array bound, zero-byte loops, reserved IDs, scalar/alias | 각 하위 항목 별도 판정 | PARTIAL | — | staged output alias CI 47329796482 passed; remaining LC and collection review | — |
+| CDR-R05 | P2–P3 | Aggregate/Collection/Headers/Buffer | LC4, array bound, zero-byte loops, reserved IDs, scalar/alias | 각 하위 항목 별도 판정 | PARTIAL | ff17562 + 046c482 + 43de84f + 1f18b02 + fafc2db + 3de55ad + f2e0b6a | Engine regressions passed; schema Member ID / LC selection, write budget and generic indirect alias contracts remain | — |
 
 ## 상태 정의
 
@@ -70,7 +70,7 @@ Gemini가 보고한 F01~F14는 리뷰어 분류이며 GPT 독립 확인 전이�
 | CDR-C02 | P1 | Mutable union writer loses branch MU | New; related F11 | Additive schema-aware writer API, verify both MU values, versions and orders | VERIFIED | 44db2fa / CI 47320811911 |
 | CDR-C03 | P2 | APPENDABLE read/write depth asymmetry | R04 | Define depth contract and test matched nesting | PARTIAL | cdr_depth_contract / CI 47327618672; internal DHEADER depth fixed |
 | CDR-C04 | P2 | Invalid UTF-8/UTF-16 accepted | Related F10 | Define Unicode validation boundary; separate BOM/NUL policy from encoding validity | VERIFIED | 06679cc / CI 47323207952 |
-| CDR-C05 | Observation (unranked) | RTPS reserved option bits rejected | R03 | Vendor evidence and explicit policy; not a confirmed interoperability defect | FIXED | explicit receive policy; cdr_rtps_options; CI pending |
+| CDR-C05 | Observation (unranked) | RTPS reserved option bits rejected | R03 | Vendor evidence and explicit policy; not a confirmed interoperability defect | VERIFIED | 8bec7bf / CI 47330470980; explicit receive policy; peer capture open |
 
 Remote 9141761 CI 47313824770: Linux/Windows 21/21 each, sanitizer 18/18, compare success; verified by CI log inspection. Prior FIXED/PARTIAL Gemini entries need per-finding evidence and reviewer re-review; do not auto-close. Codex reported local GCC 14.2 17 functional tests and Fast-CDR 2.3.2 tests; original repro code not provided. Possible unpushed Codex local changes cannot be inspected; no overwrite or force push. Final Gemini/Claude gate remains unchanged.
 
