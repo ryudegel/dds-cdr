@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.16)
 project(dds_cdr LANGUAGES CXX)
-add_library(dds_cdr OBJECT src/CdrBuffer.cpp src/Xcdr1Codec.cpp src/Xcdr2Codec.cpp)
+add_library(dds_cdr OBJECT src/CdrBuffer.cpp src/Xcdr1Codec.cpp src/Xcdr2Codec.cpp src/Encapsulation.cpp)
 target_compile_features(dds_cdr PUBLIC cxx_std_17)
 target_include_directories(dds_cdr PUBLIC include)
 set_target_properties(dds_cdr PROPERTIES POSITION_INDEPENDENT_CODE ON CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON)
