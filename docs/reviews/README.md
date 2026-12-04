@@ -23,3 +23,5 @@ Codex 리뷰는 사용자 제공 Markdown 본문을 별도로 보관한다. 원�
 - [Pinned review evidence](REVIEW_EVIDENCE.txt): a63ef23, private only; [rejected b5340e2 raw measurements](evidence/b5340e2-bulk-47342374940.csv).
 
 - [Reviewer-specific scope and packaging](REVIEW_PROFILES.md): Gemini comprehensive; Claude source-only static review.
+
+- [Gemini a63ef23 re-review (2026-12-04), structured intake](gemini/a63ef23-2026-12-04-rereview.md): 12 findings (P1 3 / P2 6 / P3 3), user-supplied, not verbatim; no probe attachment.

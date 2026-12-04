@@ -158,3 +158,22 @@ Next: fix F02 exact-consumption asymmetry, F04 repository regression, F08 scalar
 
 ## Gemini a63ef23 re-review intake (REV-01..12)
 REV-01/02/03 P1 accepted for correction. String dynamic payload budget, cleared reuse sequence path and sized header size parity implemented; CI pending. REV-04..12 triage pending. Reviewer reports 28 Release and 27 sanitizer tests, independent probes and 64MiB sample; not owner re-execution. Claude deferred (quota), no external transmission.
+
+### Gemini a63ef23: independent review disposition
+
+| ID | Severity | Owner disposition | Evidence/status |
+|---|---|---|---|
+| REV-01 | P1 | Accepted | 0f68c1d strings budget; CI pending |
+| REV-02 | P1 | Accepted; safe capacity reuse, measure cleared vs live separately | 0f68c1d; CI pending |
+| REV-03 | P1 | Accepted; additive sized header | 0f68c1d; CI pending |
+| REV-04 | P2 | Accepted; preserve sample framing exception | OPEN |
+| REV-05 | P2 | Verify normative range conflict and wire/API distinction; sentinel vs hash-generated IDs | OPEN |
+| REV-06 | P2 | Accepted; additive explicit policy | OPEN |
+| REV-07 | P2 | Measured regression accepted; scratch proposal hypothesis only | OPEN |
+| REV-08 | P2 | Explicit schema-aware minimum size; preserve valid zero-size type support | OPEN |
+| REV-09 | P2 | Adapter compatibility policy pending; do not weaken strict UTF default | OPEN |
+| REV-10 | P3 | Consider additive union single-pass path | OPEN |
+| REV-11 | P3 | Evaluate scalar performance separately; documented alias asymmetry intentional | OPEN |
+| REV-12 | P3 | Add non-sequence LC5, cleared reuse and current vendor evidence | PARTIAL |
+
+Source [Gemini a63ef23 report](gemini/a63ef23-2026-12-04-rereview.md), structured intake, not verbatim; original chat retained. Reviewer grades are not release acceptance. No probe source/log attachments received. Claude deferred.
