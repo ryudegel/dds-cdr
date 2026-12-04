@@ -1,0 +1,49 @@
+#include "dds/cdr/CdrBuffer.h"
+#include <algorithm>
+#include <cstring>
+namespace dds::cdr {
+CdrBuffer::CdrBuffer(CdrVersion v, Endianness e, size_t limit):version_(v),endian_(e),limit_(limit){}
+bool CdrBuffer::padding(size_t w,size_t& p) const noexcept {
+    if(w!=1 && w!=2 && w!=4 && w!=8) return false;
+    const size_t a=std::min(w,version_==CdrVersion::XCDR2?size_t(4):size_t(8));
+    p=(a-(pos_-origin_)%a)%a;
+    return true;
+}
+bool CdrBuffer::swap_needed() const noexcept {
+    const uint16_t one=1;
+    return (*reinterpret_cast<const uint8_t*>(&one)==1)!=(endian_==Endianness::LITTLE);
+}
+bool CdrBuffer::write_scalar(const void* v,size_t w){
+    size_t p;
+    if(!v || !padding(w,p) || pos_!=data_.size() || pos_>limit_ || p>limit_-pos_ || w>limit_-pos_-p) return false;
+    uint8_t raw[8]; std::memcpy(raw,v,w);
+    if(swap_needed()) std::reverse(raw,raw+w);
+    data_.resize(pos_+p+w,0);
+    std::memcpy(data_.data()+pos_+p,raw,w); pos_+=p+w; return true;
+}
+bool CdrBuffer::read_scalar(void* v,size_t w){
+    size_t p;
+    if(!v || !padding(w,p) || pos_>data_.size() || p>data_.size()-pos_ || w>data_.size()-pos_-p) return false;
+    uint8_t raw[8]; std::memcpy(raw,data_.data()+pos_+p,w);
+    if(swap_needed()) std::reverse(raw,raw+w);
+    std::memcpy(v,raw,w); pos_+=p+w; return true;
+}
+bool CdrBuffer::write_bytes(const uint8_t* v,size_t n){
+    if(pos_!=data_.size() || pos_>limit_ || n>limit_-pos_ || (!v && n)) return false;
+    if(n){ std::vector<uint8_t> tmp(v,v+n); data_.insert(data_.end(),tmp.begin(),tmp.end()); }
+    pos_+=n; return true;
+}
+bool CdrBuffer::read_bytes(uint8_t* v,size_t n){
+    if(pos_>data_.size() || n>data_.size()-pos_ || (!v && n)) return false;
+    if(n) std::memmove(v,data_.data()+pos_,n);
+    pos_+=n; return true;
+}
+bool CdrBuffer::load(const uint8_t* v,size_t n){
+    if(n>limit_ || (!v && n)) return false;
+    std::vector<uint8_t> tmp; if(n) tmp.assign(v,v+n);
+    data_.swap(tmp); pos_=origin_=0; return true;
+}
+void CdrBuffer::reset_origin() noexcept {origin_=pos_;}
+const std::vector<uint8_t>& CdrBuffer::bytes() const noexcept {return data_;}
+size_t CdrBuffer::position() const noexcept {return pos_;}
+}
