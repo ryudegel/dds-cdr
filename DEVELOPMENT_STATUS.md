@@ -134,3 +134,6 @@ Padded native writes now pre-reserve bounded geometric growth and append without
 
 ## Bulk performance regression follow-up
 11997d1/9b6441f all CI jobs passed, but 288-condition compare showed regressions in fresh small writes and fresh BE sequence reads. 8 MiB reused sequence reads improved 47–57%; reused BE writes 7.8–21%. Split large scratch frame out of hot writer and restore small padded growth path; rerun same baseline b6503d7. Fresh BE sequence still requires investigation. F06/R02 remain PARTIAL until measured, no product no-regression claim.
+
+## Strict standalone test warnings (F14)
+GCC 15 failure from prior CI 47313657670 identified in test_buffer's expected vector fill insert. Rebuilt golden fixture with fixed sized vector and index assignments, preserving expected bytes. All local test/benchmark executable targets now receive private strict flags on Linux and MSVC; no suppression and no exported consumer flags. CI pending, further compiler diagnostics may require fixes.
