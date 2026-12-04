@@ -11,6 +11,7 @@ public:
     CdrBuffer(const CdrBuffer&)=delete;
     CdrBuffer& operator=(const CdrBuffer&)=delete;
     bool set_payload_end(size_t end) noexcept;
+    bool depth_valid() const noexcept {return read_depth_<=128;}
     bool consume_elements(size_t n) noexcept;
     // Array source/destination must not alias the internal buffer.
     bool write_array(const void*,size_t count,size_t width);
