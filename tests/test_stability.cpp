@@ -109,6 +109,11 @@ int main(){
  CdrBuffer atomic(CdrVersion::XCDR2,Endianness::LITTLE);
  check(atomic.load(old.data(),old.size()));
  std::vector<uint32_t> output{99};
+ {CdrBuffer::ReadTransaction outer(atomic);
+  bool called=false;
+  check(!atomic.decode_atomic(output,[&](CdrBuffer&,std::vector<uint32_t>& dst){called=true;dst.push_back(1);return true;}));
+  check(!called&&atomic.position()==0&&output==std::vector<uint32_t>{99});
+ }
  auto partial=[](CdrBuffer& buf,std::vector<uint32_t>& dst){uint32_t value=0;check(buf.read_scalar(&value,4));dst.push_back(value);return false;};
  check(!atomic.decode_atomic(output,partial)&&atomic.position()==0&&output==std::vector<uint32_t>{99});
  try {atomic.decode_atomic(output,[](CdrBuffer& buf,std::vector<uint32_t>& dst)->bool{uint32_t value=0;check(buf.read_scalar(&value,4));dst.push_back(value);throw 1;});check(false);}catch(int){}
