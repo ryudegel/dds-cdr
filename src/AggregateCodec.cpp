@@ -116,8 +116,8 @@ bool AggregateCodec::write_optional_xcdr1(CdrBuffer& b,uint32_t id,bool present,
     CdrBuffer::WriteTransaction tx(b);
     if(!tx.valid()||!Xcdr1Codec::write_parameter_header(b,id,false,present?length:0))return false;
     const size_t start=b.position();
-    CdrBuffer::ScopedOrigin origin(b);
-    return tx.commit(!present||(fn(b,ctx)&&b.position()-start==length));
+    const bool ok=[&]{CdrBuffer::ScopedOrigin origin(b);return !present||(fn(b,ctx)&&b.position()-start==length);}();
+    return tx.commit(ok);
 }
 bool AggregateCodec::write_mutable_member(CdrBuffer& b,uint32_t id,bool mu,uint32_t length,BodyCodec fn,void* ctx){
     CdrBuffer::WriteTransaction tx(b);
@@ -125,9 +125,12 @@ bool AggregateCodec::write_mutable_member(CdrBuffer& b,uint32_t id,bool mu,uint3
     const bool v1=b.version()==CdrVersion::XCDR1;
     if(v1?!Xcdr1Codec::write_parameter_header(b,id,mu,length):!Xcdr2Codec::write_member_header(b,id,mu,4,length))return false;
     const size_t start=b.position();
-    std::optional<CdrBuffer::ScopedOrigin> origin;
-    if(v1)origin.emplace(b);
-    return tx.commit(fn(b,ctx)&&b.position()-start==length);
+    const bool ok=[&]{
+        std::optional<CdrBuffer::ScopedOrigin> origin;
+        if(v1)origin.emplace(b);
+        return fn(b,ctx)&&b.position()-start==length;
+    }();
+    return tx.commit(ok);
 }
 bool AggregateCodec::write_mutable_union(CdrBuffer& b,BodyCodec disc,uint32_t dl,UnionSelector select,uint32_t bl,void* ctx){
     if(!disc||!select)return false;

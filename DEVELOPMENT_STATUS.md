@@ -43,3 +43,6 @@ fcc7a99: Actions 47296350602 completed successfully at workflow level. Reject re
 
 ## Scoped guard commit validation
 acca5ff: Actions 47296797519 completed successfully at workflow level. Added origin and transaction depth snapshots to reject commit while nested origin/transaction guards are alive, and reject repeated commit. Added regression cases for both directions. Guard destruction must remain lexical LIFO; arbitrary out-of-order destruction is unsupported. New CI pending; stability estimate 95%. Additional transaction bookkeeping requires performance measurement. Original independent review closure and normative audit remain open.
+
+## Scoped guard regression correction
+6a4e704: run 47297025282 failed Linux, Windows and sanitizer; Linux aggregate/size/fuzz aborted (7/10 passed), compare job succeeded. Source inspection identified two XCDR1 writer call sites committing before local ScopedOrigin destruction. End origin scope before commit in write_optional_xcdr1 and write_mutable_member; preserve strict guard validation. New CI pending; no stability closure yet. Legacy DynamicType main observed at dd626f6ca699eb2ee8dffe7ff269cacf1f153063; candidate benchmark baseline, not yet benchmarked.
