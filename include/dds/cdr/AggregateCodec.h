@@ -17,6 +17,7 @@ public:
     static bool write_mutable_member(CdrBuffer&,uint32_t id,bool mu,uint32_t length,BodyCodec,void*);
     // Discriminator id is zero. Selector supplies the active branch id and codec.
     using UnionSelector=bool (*)(void*,uint32_t&,BodyCodec&);
+    static bool write_mutable_union(CdrBuffer&,BodyCodec discriminator,uint32_t discriminator_length,UnionSelector,uint32_t branch_length,void*);
     static bool read_mutable_union(CdrBuffer&,BodyCodec discriminator,UnionSelector,void*);
     static bool read_mutable(CdrBuffer&,MemberReader,void*,const uint32_t* required=nullptr,size_t required_count=0);
     static bool selected_union(CdrBuffer&,BranchSelector,void*);
