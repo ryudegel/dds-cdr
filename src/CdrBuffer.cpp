@@ -1,6 +1,7 @@
 #include "dds/cdr/CdrBuffer.h"
 #include <algorithm>
 #include <cstring>
+#include <limits>
 namespace dds::cdr {
 CdrBuffer::CdrBuffer(CdrVersion v, Endianness e, size_t limit):version_(v),endian_(e),limit_(limit){}
 bool CdrBuffer::padding(size_t w,size_t& p) const noexcept {
@@ -12,6 +13,31 @@ bool CdrBuffer::padding(size_t w,size_t& p) const noexcept {
 bool CdrBuffer::swap_needed() const noexcept {
     const uint16_t one=1;
     return (*reinterpret_cast<const uint8_t*>(&one)==1)!=(endian_==Endianness::LITTLE);
+}
+bool CdrBuffer::write_array(const void* v,size_t n,size_t w){
+    size_t p=0;
+    if(!padding(w,p)||(!v&&n)||!limits_.empty()||pos_!=data_.size()||pos_>limit_)return false;
+    if(!n)return true;
+    if(p>limit_-pos_||n>(limit_-pos_-p)/w)return false;
+    const size_t len=n*w;
+    const auto* src=static_cast<const uint8_t*>(v);
+    data_.resize(pos_+p+len,0);
+    auto* dst=data_.data()+pos_+p;
+    if(!swap_needed()||w==1)std::memcpy(dst,src,len);
+    else for(size_t i=0;i<n;++i)for(size_t j=0;j<w;++j)dst[i*w+j]=src[i*w+w-1-j];
+    pos_+=p+len;return true;
+}
+bool CdrBuffer::read_array(void* v,size_t n,size_t w){
+    size_t p=0;
+    if(!padding(w,p)||(!v&&n))return false;
+    if(!n)return true;
+    if(p>remaining()||n>(remaining()-p)/w)return false;
+    const size_t len=n*w;
+    const auto* src=data_.data()+pos_+p;
+    auto* dst=static_cast<uint8_t*>(v);
+    if(!swap_needed()||w==1)std::memcpy(dst,src,len);
+    else for(size_t i=0;i<n;++i)for(size_t j=0;j<w;++j)dst[i*w+j]=src[i*w+w-1-j];
+    pos_+=p+len;return true;
 }
 bool CdrBuffer::write_scalar(const void* v,size_t w){
     size_t p;
