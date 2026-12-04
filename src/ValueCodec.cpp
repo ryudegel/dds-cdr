@@ -56,9 +56,17 @@ bool ValueCodec::write_primitive_sequence(CdrBuffer& b,const void* v,size_t n,si
 bool ValueCodec::read_primitive_sequence(CdrBuffer& b,std::vector<uint8_t>& v,size_t w,size_t bound){
     CdrBuffer::ReadTransaction tx(b);
     if(!b.depth_valid())return false;
+    // Publishing by swap must not free or modify the active borrowed sample.
+    if(b.aliases(&v,sizeof(v))||b.aliases(v.data(),v.capacity()))return false;
     uint32_t n=0;
-    if(!valid_width(w)||!b.read_scalar(&n,4)||n>bound||!valid_count(n,w)||static_cast<size_t>(n)*w>b.remaining()||!b.consume_bulk_sequence(n,static_cast<size_t>(n)*w))return false;
-    std::vector<uint8_t> tmp(static_cast<size_t>(n)*w);
+    if(!valid_width(w)||!b.read_scalar(&n,4)||n>bound||!valid_count(n,w))return false;
+    const size_t len=static_cast<size_t>(n)*w;
+    size_t pad=0;
+    // A zero-count array has no alignment gap. Otherwise validate the entire
+    // aligned wire range before budget charging or allocating a destination.
+    if(n&&(!b.padding(w,pad)||pad>b.remaining()||len>b.remaining()-pad))return false;
+    if(!b.consume_bulk_sequence(n,len))return false;
+    std::vector<uint8_t> tmp(len);
     if(!b.read_array(tmp.data(),n,w)||!tx.commit(true))return false;
     v.swap(tmp);return true;
 }

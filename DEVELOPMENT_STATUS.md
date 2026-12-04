@@ -119,3 +119,6 @@ Added Xcdr2MapProfile::COUNTED alongside existing XTYPES_1_3_PRINTED. Default ov
 
 ## Unicode validity and wide marker policy (F10/C04)
 Added independent detail/UnicodeValidation.h for UTF-8/UTF-16 scalar encoding validity. Strict standard ValueCodec rejects malformed UTF, wide leading FEFF/FFFE and trailing NUL; interior NUL/FEFF preserved. This marker interpretation is an explicit conservative policy because wire data has no separate BOM flag. Narrow existing NUL framing retained. Valid prior encodings unchanged, invalid prior samples now rejected. IDL bound semantics and legacy code-page data must be decided in adapters. New cdr_unicode regression includes >64 KiB strings, both orders/versions, failure publication. CI pending; no benchmark or vendor packet rerun.
+
+## Sequence preflight (R02)
+F05/F10/C04 CI all success (47323012124, 47323207952). Read primitive sequences preflight count, overflow, alignment and entire payload before allocation/budget. Reject destination vector alias to borrowed sample, preventing swap from invalidating input. Zero count has no element padding. Existing staging/rollback semantics preserved. cdr_decode_budget adds 128 KiB aligned/truncated, alias, budget, zero-count cases. Reusable destination optimization remains open; new CI pending.

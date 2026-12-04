@@ -78,6 +78,37 @@ int main(){
         check(!ValueCodec::read_primitive_sequence(b,out,8,2)&&b.position()==0);
         check(b.configure_decode_budgets(0,16,128));
         check(ValueCodec::read_primitive_sequence(b,out,8,2)&&out.size()==16);
+        // R02: enough bytes for raw elements but not their alignment gap.
+        // The aligned XCDR1 payload is four bytes longer than the raw count.
+        for(size_t width:{size_t(8),size_t(16)}){
+            check(b.reset_output()&&b.configure_decode_budgets(0,131072,128));
+            std::vector<uint8_t> data(131072,0x5a);
+            const size_t n=data.size()/width;
+            check(ValueCodec::write_primitive_sequence(b,data.data(),n,width,n));
+            const auto sample=b.bytes();
+            if(version==CdrVersion::XCDR1){
+                check(b.borrow_input(sample.data(),4+data.size()));
+                out={99};const auto cap=out.capacity();
+                check(!ValueCodec::read_primitive_sequence(b,out,width,n)&&b.position()==0&&out==std::vector<uint8_t>{99}&&out.capacity()==cap);
+            }
+            check(b.borrow_input(sample.data(),sample.size()));
+            check(ValueCodec::read_primitive_sequence(b,out,width,n)&&out==data);
+            check(b.reset_output());
+            // Borrowed input must survive a rejected attempt to swap out its
+            // own backing vector. This is a real vector, not type-punned storage.
+            auto alias=sample;
+            check(b.borrow_input(alias.data(),alias.size()));
+            const auto* ptr=alias.data();
+            check(!ValueCodec::read_primitive_sequence(b,alias,width,n)&&alias==sample&&alias.data()==ptr&&b.position()==0);
+            check(ValueCodec::read_primitive_sequence(b,out,width,n)&&out==data);
+            check(b.reset_output());
+            // Empty sequences never demand element alignment or byte budget.
+            check(b.configure_decode_budgets(0,0,128));
+            check(ValueCodec::write_primitive_sequence(b,nullptr,0,width,0));
+            const auto empty=b.bytes();
+            check(b.borrow_input(empty.data(),empty.size()));
+            check(ValueCodec::read_primitive_sequence(b,out,width,0)&&out.empty()&&b.remaining()==0);
+        }
         std::cout<<"decode budget OK version="<<int(version)<<" endian="<<int(endian)<<'\n';
     }
 }
