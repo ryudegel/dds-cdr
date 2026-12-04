@@ -142,3 +142,22 @@ jobs:
               echo "SCALAR CURRENT $i"; ./bench-scalar-current
             fi
           done
+
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: abe48db67e6ac50ec6239c37b6e55065305c3eb4
+          path: string-baseline
+      - name: Compare validated string storage reuse
+        run: |
+          g++ -std=c++17 -O3 -DNDEBUG -Wall -Wextra -Werror -I string-baseline/include tests/bench_string_reuse.cpp string-baseline/src/*.cpp -o bench-string-base
+          g++ -std=c++17 -O3 -DNDEBUG -Wall -Wextra -Werror -I include tests/bench_string_reuse.cpp src/*.cpp -o bench-string-current
+          for i in 1 2 3; do
+            if [ "$i" = 2 ]; then
+              echo "STRING CURRENT $i"; ./bench-string-current
+              echo "STRING BASELINE $i"; ./bench-string-base
+            else
+              echo "STRING BASELINE $i"; ./bench-string-base
+              echo "STRING CURRENT $i"; ./bench-string-current
+            fi
+          done

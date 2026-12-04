@@ -239,3 +239,6 @@ abe48db CI 47357937002 all four jobs passed. Stack scratch experiment rejected: 
 
 ## REV-11 scalar candidate
 Remove redundant swap branch and temporary scalar buffer; native direct memcpy, swapped count-one shared width converter, patch_u32 byte-swap intrinsic. Keep write_bytes live-subrange copy vs scalar/array alias rejection intentional. Independent all-width unaligned golden, bounds, patch regression. 80 scalar benchmark conditions, five internal batches and three alternating parent/current rounds; same compiler and fixture. Candidate only, retain if measured benefit without adverse regression. CI pending.
+
+## Verified scalar and string safety; expand evidence
+5e8a096 CI 47359507348 and 2fe91b2 CI 47359703580 all four jobs passed. Keep REV-11 scalar candidate: 80/80 measured conditions faster, 2.51% minimum improvement, BE read median by width up to 38.28%. Archive 480 raw rows. REV-09 functional verification complete; string performance and actual DSS encoding remain open. REV-07 128B BE reuse remains +7.74% median time vs b6503d7, +10.76% worst; no release waiver. New 64MiB payload test includes wire overhead in limit and checks cleared reuse, exact consumption, budget and truncation; new 72-condition string bench compares pre-string-change abe48db. CI pending. No external vendor run or transfer.
