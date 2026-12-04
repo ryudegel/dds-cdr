@@ -1,6 +1,9 @@
 #include "dds/cdr/CdrBuffer.h"
 #include <cstdlib>
+#include <algorithm>
 #include "dds/cdr/Xcdr2Codec.h"
+#include "dds/cdr/Xcdr1Codec.h"
+#include "dds/cdr/Encapsulation.h"
 using namespace dds::cdr;
 static void check(bool b){if(!b) std::abort();}
 int main(){
@@ -42,4 +45,51 @@ int main(){
     check(b.remaining()==8);
     check(b.load(golden.data(),golden.size()-1));
     check(!Xcdr2Codec::read_delimited(b,end));
+    for(auto e:{Endianness::LITTLE,Endianness::BIG}){
+        const bool le=e==Endianness::LITTLE;
+        for(uint8_t lc=0;lc<8;++lc){
+            CdrBuffer m(CdrVersion::XCDR2,e);
+            const uint32_t length=3;
+            check(Xcdr2Codec::write_member_header(m,0x123,true,lc,length));
+            std::vector<uint8_t> expected={0x23,1,0,static_cast<uint8_t>(0x80u|(lc<<4))};
+            if(!le) std::reverse(expected.begin(),expected.end());
+            if(lc>=4){
+                const uint32_t next=lc==4?length:2;
+                if(lc!=4) check(m.write_scalar(&next,4));
+                if(le) expected.insert(expected.end(),{static_cast<uint8_t>(next),0,0,0});
+                else expected.insert(expected.end(),{0,0,0,static_cast<uint8_t>(next)});
+            }
+            const size_t payload=lc<4?(size_t(1)<<lc):lc==4?3u:lc==5?2u:lc==6?8u:16u;
+            std::vector<uint8_t> data(payload,0x5a);
+            check(m.write_bytes(data.data(),data.size()));
+            expected.insert(expected.end(),data.begin(),data.end());
+            check(m.bytes()==expected);
+            check(m.load(expected.data(),expected.size()));
+            MemberHeader h;
+            check(Xcdr2Codec::read_member_header(m,h)&&h.id==0x123&&h.must_understand&&h.length_code==lc&&h.end==expected.size());
+            check(m.position()==(lc==4?8u:4u));
+            check(m.load(expected.data(),expected.size()-1));
+            check(!Xcdr2Codec::read_member_header(m,h));
+        }
+        for(auto c:{WireContext::RTPS,WireContext::XTYPES})
+        for(auto enc:{Encoding::PLAIN,Encoding::DELIMITED,Encoding::PARAMETER_LIST}){
+            CdrBuffer m(CdrVersion::XCDR2,e);
+            check(write_encapsulation(m,enc,c));
+            const unsigned id=(c==WireContext::RTPS?6u:16u)+(enc==Encoding::PLAIN?0u:enc==Encoding::DELIMITED?2u:4u)+(le?1u:0u);
+            const std::vector<uint8_t> expected={0,static_cast<uint8_t>(id),0,0};
+            check(m.bytes()==expected); check(m.load(expected.data(),expected.size()));
+            Encapsulation h;
+            check(read_encapsulation(m,c,h)&&h.encoding==enc&&h.endian==e);
+        }
+        CdrBuffer p(CdrVersion::XCDR1,e);
+        check(Xcdr1Codec::write_parameter_header(p,7,true,3));
+        const uint8_t payload[3]={1,2,3};
+        check(p.write_bytes(payload,3));
+        check(Xcdr1Codec::write_sentinel(p));
+        const std::vector<uint8_t> expected=le?std::vector<uint8_t>{7,0x40,3,0,1,2,3,0,2,0x3f,0,0}:std::vector<uint8_t>{0x40,7,0,3,1,2,3,0,0x3f,2,0,0};
+        check(p.bytes()==expected); check(p.load(expected.data(),expected.size()));
+        ParameterHeader h;
+        check(Xcdr1Codec::read_parameter_header(p,h)&&h.id==7&&h.must_understand&&h.end==7);
+        check(p.seek(h.end)); check(Xcdr1Codec::read_parameter_header(p,h)&&h.sentinel);
+    }
 }
