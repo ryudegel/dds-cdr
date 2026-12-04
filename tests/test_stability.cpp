@@ -105,4 +105,14 @@ int main(){
  const uint8_t rtps1[]={0,1,0,3,0xaa,0,0,0};
  check(v1.load(rtps1,8));check(read_encapsulation(v1,WireContext::RTPS,h)&&v1.remaining()==1);
  check(!v1.read_scalar(&x,4)&&v1.position()==4);
+ // Staged adapter output must survive partial decode and exceptions.
+ CdrBuffer atomic(CdrVersion::XCDR2,Endianness::LITTLE);
+ check(atomic.load(old.data(),old.size()));
+ std::vector<uint32_t> output{99};
+ auto partial=[](CdrBuffer& buf,std::vector<uint32_t>& dst){uint32_t value=0;check(buf.read_scalar(&value,4));dst.push_back(value);return false;};
+ check(!atomic.decode_atomic(output,partial)&&atomic.position()==0&&output==std::vector<uint32_t>{99});
+ try {atomic.decode_atomic(output,[](CdrBuffer& buf,std::vector<uint32_t>& dst)->bool{uint32_t value=0;check(buf.read_scalar(&value,4));dst.push_back(value);throw 1;});check(false);}catch(int){}
+ check(atomic.position()==0&&output==std::vector<uint32_t>{99});
+ check(atomic.decode_atomic(output,[](CdrBuffer& buf,std::vector<uint32_t>& dst){uint32_t value=0;if(!buf.read_scalar(&value,4))return false;dst.push_back(value);return true;}));
+ check(atomic.position()==4&&output==std::vector<uint32_t>{0x11223344});
 }
