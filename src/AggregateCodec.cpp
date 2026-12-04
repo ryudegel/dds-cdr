@@ -145,28 +145,4 @@ bool AggregateCodec::write_mutable_union(CdrBuffer& b,BodyCodec disc,uint32_t dl
     if(!select(ctx,id,branch)||(branch&&(!id||!write_mutable_member(b,id,false,bl,branch,ctx))))return false;
     return tx.commit(v2?Xcdr2Codec::end_delimited(b,marker):Xcdr1Codec::write_sentinel(b));
 }
-bool AggregateCodec::read_mutable_union(CdrBuffer& b,BodyCodec discriminator,UnionSelector select,void* ctx){
-    if(!discriminator||!select)return false;
-    CdrBuffer::ReadTransaction tx(b);
-    if(!b.depth_valid())return false;
-    struct State{BodyCodec disc;UnionSelector select;void* ctx;bool got_disc=false;uint32_t id=0;BodyCodec branch=nullptr;};
-    State state{discriminator,select,ctx};
-    const size_t start=b.position();
-    auto first=[](CdrBuffer& buf,uint32_t id,void* opaque){
-        auto& s=*static_cast<State*>(opaque);
-        if(id!=0){return buf.seek(buf.position()+buf.remaining())?MemberResult::HANDLED:MemberResult::ERROR;}
-        if(!s.disc(buf,s.ctx)||!s.select(s.ctx,s.id,s.branch)||(s.branch&&s.id==0))return MemberResult::ERROR;
-        s.got_disc=true;return MemberResult::HANDLED;
-    };
-    const uint32_t required=0;
-    if(!read_mutable(b,first,&state,&required,1)||!state.got_disc||!b.seek(start))return false;
-    auto second=[](CdrBuffer& buf,uint32_t id,void* opaque){
-        auto& s=*static_cast<State*>(opaque);
-        if(id==0)return buf.seek(buf.position()+buf.remaining())?MemberResult::HANDLED:MemberResult::ERROR;
-        if(!s.branch||id!=s.id)return MemberResult::UNKNOWN;
-        return s.branch(buf,s.ctx)?MemberResult::HANDLED:MemberResult::ERROR;
-    };
-    const uint32_t ids[]={0,state.id};
-    return tx.commit(read_mutable(b,second,&state,ids,state.branch?2u:1u));
-}
 }
