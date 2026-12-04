@@ -200,3 +200,6 @@ Reject direct output overlap in standalone inspect_encapsulation, invalid WireCo
 
 ## R02 candidate rejected; stronger large-sample measurement
 3de55ad CI 47341204736 all jobs passed. e21a638 CI 47341435590 all jobs passed, but fresh BE 128KiB in-place conversion vs 3de55ad was slower in 7/8 conditions (>5%); worst +31.85% time. Against b6503d7 all 8 conditions slower +14.75% to +41.40%. Reject range-copy/in-place experiment and restore original chunk converter. Keep independent golden/truncation tests. Large batches now at least 16 iterations instead of 2; same compiler/workload on both revisions. 8MiB unrelated measurements varied widely, so no global performance closure. Also use std::addressof in generic atomic alias guard to support overloaded operator&. CI pending.
+
+## Small swapped array branch experiment (F06)
+Route non-native <16KiB payloads directly to original resize/convert body before native append branches. All preflight checks unchanged, large chunk path and native payload behavior unchanged. Compare immediate parent a63ef23 and legacy b6503d7 using 100000 small and >=16 large iterations. No performance claim pending measurement; revert if target does not improve without adverse regressions.
