@@ -43,21 +43,37 @@ bool Xcdr1Codec::read_parameter_header(CdrBuffer& b,ParameterHeader& out){
     const bool le=b.endianness()==Endianness::LITTLE;
     const uint32_t pid=le?h&0xffffu:h>>16;
     uint32_t length=le?h>>16:h&0xffffu;
-    if((pid&0xbfffu)==0x3f03u){
-        if(!b.consume_elements(1)||length>b.remaining()||!b.seek(b.position()+length))return false;
+    const bool impl=(pid&0x8000u)!=0;
+    const bool mu=(pid&0x4000u)!=0;
+    const uint32_t short_id=pid&0x3fffu;
+    // XTypes 1.3 7.4.1.2.1/Table 34: implementation-specific PIDs
+    // never denote the OMG reserved markers, even when the low bits match.
+    // Every ignored header is charged to the same bounded decode budget.
+    auto skip=[&](){return b.consume_elements(1)&&length<=b.remaining()&&b.seek(b.position()+length);};
+    if(impl||short_id>=0x3f04u){
+        if(mu||!skip())return false;
+        continue;
+    }
+    if(short_id==0x3f03u){
+        if(!skip())return false;
         continue;
     }
     ParameterHeader p;
-    if((pid&0xbfffu)==0x3f02u){if(length) return false; p.sentinel=true;}
-    else if((pid&0xbfffu)==0x3f01u){
+    if(short_id==0x3f02u){if(length)return false;p.sentinel=true;}
+    else if(short_id==0x3f01u){
         uint32_t member=0;
-        if(length!=8 || !b.read_scalar(&member,4) || !b.read_scalar(&length,4) || (member&0xb0000000u)) return false;
-        p.id=member&0x0fffffffu; p.must_understand=(member&0x40000000u)!=0;
+        // The outer PID's MU is not the extended member's MU (Figure 24).
+        // The two unspecified high bits remain unsupported in this profile.
+        if(length!=8||!b.read_scalar(&member,4)||!b.read_scalar(&length,4)||(member&0x30000000u))return false;
+        p.id=member&0x0fffffffu;p.must_understand=(member&0x40000000u)!=0;
+        if(member&0x80000000u){
+            if(p.must_understand||!skip())return false;
+            continue;
+        }
     }else{
-        p.id=pid&0x3fffu; p.must_understand=(pid&0x4000u)!=0;
-        if(p.id>0x3f00u || (pid&0x8000u)) return false;
+        p.id=short_id;p.must_understand=mu;
     }
-    if(length>b.remaining()) return false;
+    if(length>b.remaining())return false;
     p.end=b.position()+length;
     if(!tx.commit(true))return false;
     out=p;return true;

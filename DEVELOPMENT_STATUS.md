@@ -113,3 +113,6 @@ F02 exact XCDR2 member handling aligned with union API (no XCDR2 tail skipping),
 
 ## Explicit nonprimitive map profile (C01)
 Added Xcdr2MapProfile::COUNTED alongside existing XTYPES_1_3_PRINTED. Default overloads unchanged; only XCDR2 nonprimitive MAP affected by explicit choice. Both modes bounded and transactional, no autodetection. Golden test matches Codex-reported Fast-CDR 2.3.2 byte vectors, tests multi-entry alignment and malformed count/bounds/rollback; real vendor bidirectional rerun required. No product integration or profile default change. CI pending.
+
+## XCDR1 unknown parameter policy (F05)
+220fd6d and d5da722 all four CI jobs passed (47322123137 / 47322316861). F05 implements unknown non-MU extension skipping under the existing decode budget, after normative verification of 1.3 §7.4.1.2.1 pp.124–127. Separate outer and inner MU, preserve marker handling, length/origin and strict malformed checks. New cdr_xcdr1_extensions regression. Vendor interoperability still pending; unknown future extended flags remain unsupported. No API/layout change. CI pending.
