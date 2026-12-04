@@ -19,3 +19,22 @@ jobs:
       - run: cmake -S . -B build -DDDS_CDR_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer -fno-pie" -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined -no-pie"
       - run: cmake --build build --parallel
       - run: ctest --test-dir build --output-on-failure -E cdr_bulk_benchmark
+  compare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: ba20a73c4020f9d18327fbdd7189b1fb85dd2bdb
+          path: baseline
+      - run: cmake -S baseline -B baseline-build -DDDS_CDR_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build baseline-build --target bench_bulk --parallel
+      - run: cmake -S . -B current-build -DDDS_CDR_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build current-build --target bench_bulk --parallel
+      - run: |
+          for i in 1 2 3; do
+            echo "BASELINE $i"
+            ./baseline-build/bench_bulk
+            echo "CURRENT $i"
+            ./current-build/bench_bulk
+          done
