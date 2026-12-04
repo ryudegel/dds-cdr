@@ -131,6 +131,7 @@ private:
     size_t payload_end_=SIZE_MAX, patch_floor_=0, limit_floor_=0;
     size_t read_depth_=0, write_depth_=0, origin_depth_=0, budget_=1000000;
     size_t max_elements_=1000000, max_depth_=128;
+    friend class ValueCodec; // Validate composite write sources before any buffer growth.
     bool aliases(const void*,size_t) const noexcept;
     bool padding(size_t width, size_t& pad) const noexcept;
     bool swap_needed() const noexcept;

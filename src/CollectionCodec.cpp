@@ -44,14 +44,17 @@ bool CollectionCodec::read(CdrBuffer& b,CollectionKind k,bool primitive,size_t a
     CdrBuffer::ReadTransaction tx(b);
     if(!b.depth_valid())return false;
     
-    return tx.commit([&]()->bool{
+    size_t result=0;
+    const bool ok=[&]()->bool{
     if(!fn)return false;
     const bool delimited=b.version()==CdrVersion::XCDR2&&!primitive;
-    if(!delimited)return read_body(b,k,false,array_count,bound,fn,ctx,count);
+    if(!delimited)return read_body(b,k,false,array_count,bound,fn,ctx,result);
     size_t end=0;
     if(!Xcdr2Codec::read_delimited(b,end))return false;
     CdrBuffer::ScopedReadLimit guard(b,end);
-    return guard.valid()&&read_body(b,k,true,array_count,bound,fn,ctx,count);
-    }());
+    return guard.valid()&&read_body(b,k,true,array_count,bound,fn,ctx,result);
+    }();
+    if(!tx.commit(ok))return false;
+    count=result;return true;
 }
 }

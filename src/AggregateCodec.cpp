@@ -57,11 +57,9 @@ bool AggregateCodec::read_optional(CdrBuffer& b,bool& present,BodyCodec fn,void*
     CdrBuffer::ReadTransaction tx(b);
     if(!b.depth_valid())return false;
     
-    return tx.commit([&]()->bool{
     bool p=false;
-    if(b.version()!=CdrVersion::XCDR2||!ValueCodec::read_bool(b,p)||(p&&(!fn||!fn(b,ctx))))return false;
+    if(b.version()!=CdrVersion::XCDR2||!ValueCodec::read_bool(b,p)||(p&&(!fn||!fn(b,ctx)))||!tx.commit(true))return false;
     present=p;return true;
-    }());
 }
 bool AggregateCodec::read_mutable(CdrBuffer& b,MemberReader fn,void* ctx,const uint32_t* required,size_t required_count){
     if(!fn||(!required&&required_count))return false;
@@ -101,15 +99,18 @@ bool AggregateCodec::read_optional_xcdr1(CdrBuffer& b,uint32_t id,bool& present,
     CdrBuffer::ReadTransaction tx(b);
     if(!b.depth_valid())return false;
     
-    return tx.commit([&]()->bool{
-    ParameterHeader h;
-    if(b.version()!=CdrVersion::XCDR1||!Xcdr1Codec::read_parameter_header(b,h)||h.sentinel||h.id!=id)return false;
-    if(h.end==b.position()){present=false;return true;}
-    CdrBuffer::ScopedReadLimit guard(b,h.end);
-    CdrBuffer::ScopedOrigin origin(b);
-    if(!guard.valid()||!fn||!fn(b,ctx)||b.position()!=h.end)return false;
-    present=true;return true;
-    }());
+    bool p=false;
+    const bool ok=[&]()->bool{
+        ParameterHeader h;
+        if(b.version()!=CdrVersion::XCDR1||!Xcdr1Codec::read_parameter_header(b,h)||h.sentinel||h.id!=id)return false;
+        if(h.end==b.position())return true;
+        CdrBuffer::ScopedReadLimit guard(b,h.end);
+        CdrBuffer::ScopedOrigin origin(b);
+        if(!guard.valid()||!fn||!fn(b,ctx)||b.position()!=h.end)return false;
+        p=true;return true;
+    }();
+    if(!tx.commit(ok))return false;
+    present=p;return true;
 }
 bool AggregateCodec::write_optional_xcdr1(CdrBuffer& b,uint32_t id,bool present,uint32_t length,BodyCodec fn,void* ctx){
     if(b.version()!=CdrVersion::XCDR1||(present&&(!fn||!length)))return false;

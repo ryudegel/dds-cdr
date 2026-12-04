@@ -3,6 +3,7 @@
 #include "dds/cdr/AggregateCodec.h"
 #include "dds/cdr/CollectionCodec.h"
 #include "dds/cdr/Xcdr2Codec.h"
+#include "dds/cdr/Xcdr1Codec.h"
 #include "dds/cdr/ValueCodec.h"
 #include <cstdlib>
 using namespace dds::cdr;
@@ -196,6 +197,70 @@ int main(){
      }
      check(stack.remaining()==256&&stack.idle());
      check(stack.load(bytes,sizeof(bytes)));
+   }
+ }
+ // Depth rejection must not modify outputs; valid decoding still works.
+ for(auto version:{CdrVersion::XCDR1,CdrVersion::XCDR2})for(auto endian:{Endianness::LITTLE,Endianness::BIG}){
+   CdrBuffer q(version,endian);
+   check(q.configure_decode_limits(100,1));
+   auto reject=[&](auto decode){
+     check(q.seek(0));
+     {CdrBuffer::ReadTransaction outer(q);
+      check(!decode()&&q.position()==0);
+     }
+     check(q.position()==0);
+   };
+   const uint8_t one=1;check(q.load(&one,1));
+   bool flag=false;reject([&]{return ValueCodec::read_bool(q,flag);});check(!flag);
+   check(ValueCodec::read_bool(q,flag)&&flag);
+   check(q.load(nullptr,0)&&ValueCodec::write_string(q,"new",8));
+   check(q.load(q.bytes().data(),q.bytes().size()));
+   std::string str="old";reject([&]{return ValueCodec::read_string(q,str,8);});check(str=="old");
+   check(ValueCodec::read_string(q,str,8)&&str=="new");
+   check(q.load(nullptr,0)&&ValueCodec::write_wstring(q,u"new",8));
+   check(q.load(q.bytes().data(),q.bytes().size()));
+   std::u16string wide=u"old";reject([&]{return ValueCodec::read_wstring(q,wide,8);});check(wide==u"old");
+   check(ValueCodec::read_wstring(q,wide,8)&&wide==u"new");
+   check(q.load(nullptr,0)&&ValueCodec::write_primitive_sequence(q,&one,1,1,8));
+   check(q.load(q.bytes().data(),q.bytes().size()));
+   std::vector<uint8_t> data{99};reject([&]{return ValueCodec::read_primitive_sequence(q,data,1,8);});check(data==std::vector<uint8_t>{99});
+   check(ValueCodec::read_primitive_sequence(q,data,1,8)&&data==std::vector<uint8_t>{1});
+   check(q.load(&one,1));uint64_t mask=99;
+   reject([&]{return ValueCodec::read_bitmask(q,mask,8);});check(mask==99);
+   check(ValueCodec::read_bitmask(q,mask,8)&&mask==1);
+   check(q.load(nullptr,0));
+   // Header writers themselves need a depth of one; raw payload is appended afterward.
+   if(version==CdrVersion::XCDR1){
+     check(Xcdr1Codec::write_parameter_header(q,1,false,1)&&q.write_bytes(&one,1));
+     check(q.load(q.bytes().data(),q.bytes().size()));
+     ParameterHeader p;p.id=77;reject([&]{return Xcdr1Codec::read_parameter_header(q,p);});check(p.id==77);
+     check(Xcdr1Codec::read_parameter_header(q,p)&&p.id==1);
+   }else{
+     size_t m=0;check(Xcdr2Codec::begin_delimited(q,m)&&q.write_bytes(&one,1)&&Xcdr2Codec::end_delimited(q,m));
+     check(q.load(q.bytes().data(),q.bytes().size()));
+     size_t end=99;reject([&]{return Xcdr2Codec::read_delimited(q,end);});check(end==99);
+     check(Xcdr2Codec::read_delimited(q,end)&&end==5);
+     check(q.load(nullptr,0)&&Xcdr2Codec::write_member_header(q,1,false,0,1)&&q.write_bytes(&one,1));
+     check(q.load(q.bytes().data(),q.bytes().size()));
+     MemberHeader mh;mh.id=77;reject([&]{return Xcdr2Codec::read_member_header(q,mh);});check(mh.id==77);
+     check(Xcdr2Codec::read_member_header(q,mh)&&mh.id==1);
+   }
+   // Writing a sequence from internal bytes must reject before writing its prefix.
+   check(q.load(nullptr,0)&&q.write_bytes(&one,1));
+   const auto saved=q.bytes();
+   check(!ValueCodec::write_primitive_sequence(q,q.bytes().data(),1,1,8)&&q.bytes()==saved&&q.position()==1);
+   check(q.configure_decode_limits(1,8));
+   {CdrBuffer::WriteTransaction tx(q);check(tx.valid());check(!q.consume_elements(1));check(tx.commit(true));}
+   check(q.consume_elements(1)&&!q.consume_elements(1));
+   // A successful callback that leaks a read limit must not publish the count.
+   check(q.load(&one,1));
+   size_t count=99;
+   auto leak_count=[](CdrBuffer& buf,size_t,void*){return buf.push_read_limit(buf.position()+buf.remaining());};
+   check(!CollectionCodec::read(q,CollectionKind::ARRAY,true,1,1,leak_count,nullptr,count)&&count==99&&q.position()==0&&q.idle());
+   if(version==CdrVersion::XCDR2){
+     bool present=false;
+     auto leak_present=[](CdrBuffer& buf,void*){return buf.push_read_limit(buf.position()+buf.remaining());};
+     check(!AggregateCodec::read_optional(q,present,leak_present,nullptr)&&!present&&q.position()==0&&q.idle());
    }
  }
 }

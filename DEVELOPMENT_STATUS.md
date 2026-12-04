@@ -3,9 +3,9 @@ Updated: 2026-12-04. This is a living handoff, not a certification.
 ## Purpose and constraints
 Common CDR engine for ryudegel/dds-xtypes (SMART DDS) and ryudegel/DynamicType (DSS shared-memory dynamic types). C++17, Linux/Windows, offline build, no external dependencies in CDR. Separate .h/.cpp; compile OBJECT library into product DLL/SO using pinned submodule, no extra runtime library. Preserve existing public API/ABI; no-argument DSS serialization remains XCDR1. Direct adapters, no intermediate type-model conversion; cache type plans and prefer contiguous primitive bulk access. OMG DDS-XTypes 1.3 normative verification required, not inferred from another implementation.
 ## Roadmap (estimated completion, not measured)
-1. Stability 95%: transactions, limits, aliasing, fuzz, output publication.
-2. OMG conformance 0%: independent normative audit and golden vectors.
-3. Performance 30%: microbenchmarks implemented, optimization ongoing.
+1. Stability 75% (re-audit estimate): transactions, limits, aliasing, fuzz, output publication.
+2. OMG conformance 35% (partial implementation, not certification): independent normative audit and golden vectors.
+3. Performance 20% (re-audit estimate): microbenchmarks implemented, optimization ongoing.
 4. Independent Gemini/Claude review and vendor interoperability 0%.
 5. SMART DDS XTypes adapter 0%.
 6. DSS DynamicType adapter 0%.
@@ -49,3 +49,6 @@ acca5ff: Actions 47296797519 completed successfully at workflow level. Added ori
 
 ## Inline read-limit stack optimization
 1f311f8: Actions 47297499014 completed successfully at workflow level. Replaced the private read-limit vector with four inline entries and retained overflow vector storage; maximum depth remains 128. No heap allocation for limit pushes at depths 1–4; deeper nesting can allocate. Added tests for 128 levels, overflow reuse, transaction rollback and reload. Public signatures unchanged, but CdrBuffer object layout changes: rebuild consumers. Four entries selected provisionally, not based on UMAA depth profiling. New CI and benchmark measurements pending. Stability 95%, performance 30% pending verification.
+
+## Re-audit and correctness tranche 1
+Baseline ee15951: Actions 47298172887 completed successfully (Linux, Windows, ASan/UBSan and compare). Review of CDR and legacy DynamicType dd626f6 found output publication before commit, missing write-direction check in budget consumption, sequence source alias invalidation by prefix growth, full input copy, missing output reserve/reuse, primitive bulk budget policy, two-pass mutable union and non-gating benchmarks. This tranche rejects invalid read depth/direction at low-level reads and budget/limit operations, publishes ValueCodec and header results only after commit, stages optional presence and collection count, and checks sequence source overlap before writing the count. Regression tests cover both versions and byte orders, depth rejection, output preservation, callback limit leak, budget isolation and sequence alias. CI pending. External callback state is still caller-owned; no claim of full object rollback. Original review documents, normative issues including bitmask, no-copy reader, writer reuse, primitive budget redesign, union and UMAA integration remain open. Revised progress estimates 75/35/20, not measured completion.

@@ -35,9 +35,7 @@ bool Xcdr1Codec::write_sentinel(CdrBuffer& b){
 }
 bool Xcdr1Codec::read_parameter_header(CdrBuffer& b,ParameterHeader& out){
     CdrBuffer::ReadTransaction tx(b);
-    
-    return tx.commit([&]()->bool{
-    if(b.version()!=CdrVersion::XCDR1) return false;
+    if(!b.depth_valid()||b.version()!=CdrVersion::XCDR1) return false;
     for(;;){
     uint32_t h=0;
     if(!b.read_scalar(&h,4)) return false;
@@ -59,8 +57,9 @@ bool Xcdr1Codec::read_parameter_header(CdrBuffer& b,ParameterHeader& out){
         if(p.id>0x3f00u || (pid&0x8000u)) return false;
     }
     if(length>b.remaining()) return false;
-    p.end=b.position()+length; out=p; return true;
+    p.end=b.position()+length;
+    if(!tx.commit(true))return false;
+    out=p;return true;
     }
-    }());
 }
 }

@@ -10,8 +10,10 @@ bool valid_count(size_t n,size_t w){return valid_width(w)&&n<=std::numeric_limit
 bool ValueCodec::write_bool(CdrBuffer& b,bool v){const uint8_t x=v?1:0;return b.write_scalar(&x,1);}
 bool ValueCodec::read_bool(CdrBuffer& b,bool& v){
     CdrBuffer::ReadTransaction tx(b);
-    
-    return tx.commit([&]()->bool{uint8_t x=0;if(!b.read_scalar(&x,1)||x>1)return false;v=x!=0;return true;    }());
+    if(!b.depth_valid())return false;
+    uint8_t x=0;
+    if(!b.read_scalar(&x,1)||x>1||!tx.commit(true))return false;
+    v=x!=0;return true;
 }
 bool ValueCodec::write_string(CdrBuffer& b,const std::string& s,size_t bound){
     CdrBuffer::WriteTransaction tx(b);
@@ -24,16 +26,14 @@ bool ValueCodec::write_string(CdrBuffer& b,const std::string& s,size_t bound){
 }
 bool ValueCodec::read_string(CdrBuffer& b,std::string& s,size_t bound){
     CdrBuffer::ReadTransaction tx(b);
-    
-    return tx.commit([&]()->bool{
+    if(!b.depth_valid())return false;
     uint32_t n=0;
     if(!b.read_scalar(&n,4)||!n||n-1>bound||n>b.remaining())return false;
     const char* p=reinterpret_cast<const char*>(b.bytes().data()+b.position());
     if(p[n-1]!='\0'||std::memchr(p,0,n-1))return false;
     std::string tmp(p,n-1);
-    if(!b.seek(b.position()+n))return false;
+    if(!b.seek(b.position()+n)||!tx.commit(true))return false;
     s.swap(tmp);return true;
-    }());
 }
 bool ValueCodec::write_primitive_array(CdrBuffer& b,const void* v,size_t n,size_t w){
     if(!valid_count(n,w)||(!v&&n))return false;
@@ -47,21 +47,19 @@ bool ValueCodec::write_primitive_sequence(CdrBuffer& b,const void* v,size_t n,si
     CdrBuffer::WriteTransaction tx(b);
     if(!tx.valid())return false;
     return tx.commit([&]()->bool{
-    if(!valid_count(n,w)||n>bound||n>std::numeric_limits<uint32_t>::max()||(!v&&n))return false;
+    if(!valid_count(n,w)||n>bound||n>std::numeric_limits<uint32_t>::max()||(!v&&n)||b.aliases(v,n*w))return false;
     const uint32_t count=static_cast<uint32_t>(n);
     return b.write_scalar(&count,4)&&write_primitive_array(b,v,n,w);
     }());
 }
 bool ValueCodec::read_primitive_sequence(CdrBuffer& b,std::vector<uint8_t>& v,size_t w,size_t bound){
     CdrBuffer::ReadTransaction tx(b);
-    
-    return tx.commit([&]()->bool{
+    if(!b.depth_valid())return false;
     uint32_t n=0;
     if(!valid_width(w)||!b.read_scalar(&n,4)||n>bound||!valid_count(n,w)||static_cast<size_t>(n)*w>b.remaining()||!b.consume_elements(n))return false;
     std::vector<uint8_t> tmp(static_cast<size_t>(n)*w);
-    if(!b.read_array(tmp.data(),n,w))return false;
+    if(!b.read_array(tmp.data(),n,w)||!tx.commit(true))return false;
     v.swap(tmp);return true;
-    }());
 }
 bool ValueCodec::write_wstring(CdrBuffer& b,const std::u16string& s,size_t bound){
     CdrBuffer::WriteTransaction tx(b);
@@ -71,11 +69,12 @@ bool ValueCodec::write_wstring(CdrBuffer& b,const std::u16string& s,size_t bound
 }
 bool ValueCodec::read_wstring(CdrBuffer& b,std::u16string& s,size_t bound){
     CdrBuffer::ReadTransaction tx(b);
+    if(!b.depth_valid())return false;
     uint32_t n=0;
     if(!b.read_scalar(&n,4)||n%2||n/2>bound||n>b.remaining())return false;
     std::u16string tmp(n/2,u'\0');
-    if(!b.read_array(tmp.data(),tmp.size(),2))return false;
-    s.swap(tmp);return tx.commit(true);
+    if(!b.read_array(tmp.data(),tmp.size(),2)||!tx.commit(true))return false;
+    s.swap(tmp);return true;
 }
 namespace {
 bool host_little(){const uint16_t x=1;return *reinterpret_cast<const uint8_t*>(&x)==1;}
@@ -110,13 +109,14 @@ bool ValueCodec::write_bitmask(CdrBuffer& b,uint64_t v,unsigned bits){
 }
 bool ValueCodec::read_bitmask(CdrBuffer& b,uint64_t& v,unsigned bits){
     if(!bits||bits>64)return false;
-    CdrBuffer::ReadTransaction tx(b);uint64_t x=0;
+    CdrBuffer::ReadTransaction tx(b);if(!b.depth_valid())return false;uint64_t x=0;
     if(bits<=8){uint8_t t=0;if(!b.read_scalar(&t,1))return false;x=t;}
     else if(bits<=16){uint16_t t=0;if(!b.read_scalar(&t,2))return false;x=t;}
     else if(bits<=32){uint32_t t=0;if(!b.read_scalar(&t,4))return false;x=t;}
     else if(!b.read_scalar(&x,8))return false;
     if(bits<64&&(x>>bits))return false;
-    v=x;return tx.commit(true);
+    if(!tx.commit(true))return false;
+    v=x;return true;
 }
 bool ValueCodec::write_alias(CdrBuffer& b,AliasBody fn,void* ctx){
     CdrBuffer::WriteTransaction tx(b);return tx.valid()&&fn&&tx.commit(fn(b,ctx));

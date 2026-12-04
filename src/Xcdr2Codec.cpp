@@ -16,12 +16,10 @@ bool Xcdr2Codec::end_delimited(CdrBuffer& b,size_t marker){
 bool Xcdr2Codec::read_delimited(CdrBuffer& b,size_t& end){
     if(b.version()!=CdrVersion::XCDR2)return false;
     CdrBuffer::ReadTransaction tx(b);
-    
-    return tx.commit([&]()->bool{
+    if(!b.depth_valid())return false;
     uint32_t n=0;
-    if(!b.read_scalar(&n,4) || n>b.remaining()) return false;
+    if(!b.read_scalar(&n,4) || n>b.remaining() || !tx.commit(true)) return false;
     end=b.position()+n; return true;
-    }());
 }
 bool Xcdr2Codec::write_member_header(CdrBuffer& b,uint32_t id,bool mu,uint8_t lc,uint32_t length){
     if(b.version()!=CdrVersion::XCDR2)return false;
@@ -36,8 +34,7 @@ bool Xcdr2Codec::write_member_header(CdrBuffer& b,uint32_t id,bool mu,uint8_t lc
 bool Xcdr2Codec::read_member_header(CdrBuffer& b,MemberHeader& out){
     if(b.version()!=CdrVersion::XCDR2)return false;
     CdrBuffer::ReadTransaction tx(b);
-    
-    return tx.commit([&]()->bool{
+    if(!b.depth_valid())return false;
     uint32_t h=0;
     if(!b.read_scalar(&h,4)) return false;
     MemberHeader m; m.id=h&0x0fffffffu; m.must_understand=(h>>31)!=0;
@@ -56,7 +53,8 @@ bool Xcdr2Codec::read_member_header(CdrBuffer& b,MemberHeader& out){
         }
     }
     if(n>b.remaining()) return false;
-    m.end=b.position()+n; out=m; return true;
-    }());
+    m.end=b.position()+n;
+    if(!tx.commit(true))return false;
+    out=m;return true;
 }
 }
