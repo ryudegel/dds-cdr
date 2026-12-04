@@ -44,4 +44,16 @@ int main(){
         {CdrSizeCalculator::ScopedOrigin origin(c);check(c.scalar(8));}
         check(b.bytes().size()==c.size()&&c.size()==12);
     }
+    for(auto v:{CdrVersion::XCDR1,CdrVersion::XCDR2})
+    for(auto e:{Endianness::LITTLE,Endianness::BIG}){
+        CdrBuffer b(v,e);CdrSizeCalculator c(v);
+        uint8_t x=1;
+        check(b.write_scalar(&x,1)&&c.scalar(1));
+        check(ValueCodec::write_wstring(b,u"AB",2)&&c.wstring(2));
+        check(b.bytes().size()==c.size()&&c.size()==12);
+        check(ValueCodec::write_wstring(b,u"",0)&&c.wstring(0));
+        check(b.bytes().size()==c.size()&&c.size()==16);
+    }
+    CdrSizeCalculator small(CdrVersion::XCDR2,7);
+    check(!small.wstring(2)&&small.size()==0);
 }
