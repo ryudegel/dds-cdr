@@ -24,16 +24,11 @@ bool ValueCodec::read_string(CdrBuffer& b,std::string& s,size_t bound){
 }
 bool ValueCodec::write_primitive_array(CdrBuffer& b,const void* v,size_t n,size_t w){
     if(!valid_count(n,w)||(!v&&n))return false;
-    const auto* p=static_cast<const uint8_t*>(v);
-    for(size_t i=0;i<n;++i)if(!b.write_scalar(p+i*w,w))return false;
-    return true;
+    return b.write_array(v,n,w);
 }
 bool ValueCodec::read_primitive_array(CdrBuffer& b,void* v,size_t n,size_t w){
     if(!valid_count(n,w)||(!v&&n)||n*w>b.remaining())return false;
-    std::vector<uint8_t> tmp(n*w);
-    for(size_t i=0;i<n;++i)if(!b.read_scalar(tmp.data()+i*w,w))return false;
-    if(n)std::memcpy(v,tmp.data(),n*w);
-    return true;
+    return b.read_array(v,n,w);
 }
 bool ValueCodec::write_primitive_sequence(CdrBuffer& b,const void* v,size_t n,size_t w,size_t bound){
     if(!valid_count(n,w)||n>bound||n>std::numeric_limits<uint32_t>::max()||(!v&&n))return false;
@@ -44,7 +39,7 @@ bool ValueCodec::read_primitive_sequence(CdrBuffer& b,std::vector<uint8_t>& v,si
     uint32_t n=0;
     if(!valid_width(w)||!b.read_scalar(&n,4)||n>bound||!valid_count(n,w)||static_cast<size_t>(n)*w>b.remaining())return false;
     std::vector<uint8_t> tmp(static_cast<size_t>(n)*w);
-    for(size_t i=0;i<n;++i)if(!b.read_scalar(tmp.data()+i*w,w))return false;
+    if(!b.read_array(tmp.data(),n,w))return false;
     v.swap(tmp);return true;
 }
 }
