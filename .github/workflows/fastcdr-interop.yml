@@ -1,5 +1,8 @@
 name: Fast-CDR interop
-on: [push, pull_request, workflow_dispatch]
+# Explicitly initiated vendor check; ordinary engine CI remains automatic.
+on: [workflow_dispatch]
+permissions:
+  contents: read
 jobs:
   map-interop:
     strategy:
@@ -8,21 +11,32 @@ jobs:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      # Public dependency is fetched anonymously, with no private checkout or
+      # persisted GitHub credential present. Pin source by full commit SHA.
+      - name: Fetch and build pinned public dependency
+        shell: bash
+        run: |
+          set -eu
+          source_dir="$RUNNER_TEMP/vendor-fastcdr"
+          build_dir="$RUNNER_TEMP/vendor-build"
+          install_dir="$RUNNER_TEMP/vendor-install"
+          export GIT_TERMINAL_PROMPT=0
+          export GIT_CONFIG_NOSYSTEM=1
+          export GIT_CONFIG_GLOBAL=/dev/null
+          git init "$source_dir"
+          git -C "$source_dir" -c credential.helper= fetch --no-tags --depth=1 https://github.com/eProsima/Fast-CDR.git 8df5fbde2889d5244e57f4bb3a97fa70545f5483
+          git -C "$source_dir" checkout --detach FETCH_HEAD
+          test "$(git -C "$source_dir" rev-parse HEAD)" = "8df5fbde2889d5244e57f4bb3a97fa70545f5483"
+          cmake -S "$source_dir" -B "$build_dir" -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -DBUILD_SHARED_LIBS=OFF "-DCMAKE_INSTALL_PREFIX=$install_dir"
+          cmake --build "$build_dir" --config Release --parallel
+          cmake --install "$build_dir" --config Release
       - uses: actions/checkout@v4
         with:
-          repository: eProsima/Fast-CDR
-          ref: 8df5fbde2889d5244e57f4bb3a97fa70545f5483
-          path: vendor-fastcdr
           persist-credentials: false
-      - name: Build pinned Fast-CDR 2.3.2 (static, test only)
-        run: |
-          cmake -S vendor-fastcdr -B vendor-build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -DBUILD_SHARED_LIBS=OFF "-DCMAKE_INSTALL_PREFIX=${{ github.workspace }}/vendor-install"
-          cmake --build vendor-build --config Release --parallel
-          cmake --install vendor-build --config Release
       - name: Build interoperability executable
+        shell: bash
         run: |
-          cmake -S . -B interop-build -DCMAKE_BUILD_TYPE=Release -DDDS_CDR_BUILD_FASTCDR_INTEROP=ON "-DCMAKE_PREFIX_PATH=${{ github.workspace }}/vendor-install"
+          cmake -S . -B interop-build -DCMAKE_BUILD_TYPE=Release -DDDS_CDR_BUILD_FASTCDR_INTEROP=ON "-DCMAKE_PREFIX_PATH=$RUNNER_TEMP/vendor-install"
           cmake --build interop-build --config Release --parallel
       - name: Bidirectional raw CDR map exchange
         run: ctest --test-dir interop-build -C Release --verbose

@@ -1,5 +1,7 @@
 name: CDR CI
 on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
 jobs:
   test:
     strategy:
@@ -9,6 +11,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - run: cmake -S . -B build -DDDS_CDR_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Release
       - run: cmake --build build --config Release
       - run: ctest --test-dir build -C Release --verbose
@@ -16,6 +20,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - run: cmake -S . -B build -DDDS_CDR_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -fno-pie" -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined -no-pie"
       - run: cmake --build build --parallel
       - run: ctest --test-dir build --output-on-failure -E "cdr_(bulk|storage|mutable_union)_benchmark"
@@ -23,12 +29,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/checkout@v4
         with:
+          persist-credentials: false
           ref: ba20a73c4020f9d18327fbdd7189b1fb85dd2bdb
           path: baseline
       - uses: actions/checkout@v4
         with:
+          persist-credentials: false
           ref: f0411d27984cb5c337e9979fb23ee135bf547a72
           path: review-baseline
       - name: Reproduce Gemini F01 and F09 on reviewed revision
@@ -58,6 +68,7 @@ jobs:
 
       - uses: actions/checkout@v4
         with:
+          persist-credentials: false
           ref: 15bdb3337ee6ba3087244c309f591e9f33c80d5d
           path: mutable-struct-baseline
       - name: Compare mutable structure tracker (same workload and compiler)
@@ -73,6 +84,7 @@ jobs:
 
       - uses: actions/checkout@v4
         with:
+          persist-credentials: false
           ref: b6503d7029dc35f2f8372448e4f7afe0bb6773bd
           path: bulk-growth-baseline
       - name: Compare sequence reuse and padded or swapped bulk write

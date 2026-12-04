@@ -7,9 +7,9 @@ Gemini가 보고한 F01~F14는 리뷰어 분류이며 GPT 독립 확인 전이�
 | ID | 리뷰어 우선순위 | 모듈 | 요약 | 검증 계획 | 상태 | 수정 SHA | 시험/CI | 재리뷰 |
 |---|---|---|---|---|---|---|---|---|
 | CDR-F01 | P0 | Encapsulation / CdrBuffer | payload_end 경계 확장 | 경계 단조 축소, F09와 함께 롤백 검토 | CLOSED | 7189ee0 | CI 47311490632 (frame boundary) | Gemini 9141761: resolved |
-| CDR-F02 | P0 | Aggregate / MutableUnionReader | XCDR1 APPENDABLE 진화 및 padding | 타입 인지 정책과 strict 기본 유지 여부 검토 | PARTIAL | 9cb0e9e | XCDR1 tail is an explicit schema-level opt-in; legacy padded length is not adopted; cdr_review_evolution | Gemini 9141761: partial |
+| CDR-F02 | P0 | Aggregate / MutableUnionReader | XCDR1 APPENDABLE 진화 및 padding | 타입 인지 정책과 strict 기본 유지 여부 검토 | VERIFIED | 44db2fa | CI 47320811911 + 47328447103 | Gemini 9141761: partial |
 | CDR-F03 | P0 | MutableUnionReader | 선택 브랜치 생략 | 타입 할당 가능성 및 기본값 정책 검토 | CLOSED | 9cb0e9e | Strict default; opt-in only after sender schema establishes absence; cdr_review_evolution | Gemini 9141761: resolved |
-| CDR-F04 | P1 | Xcdr1Codec | PID_IGNORE budget 우회 | 스킵 과금 및 rollback | PARTIAL | 9cb0e9e | Charge each ignored header as defensive budget enforcement | Gemini 9141761: partial |
+| CDR-F04 | P1 | Xcdr1Codec | PID_IGNORE budget 우회 | 스킵 과금 및 rollback | VERIFIED | 44db2fa | CI 47320811911 + 47328447103 | Gemini 9141761: partial |
 | CDR-F05 | P1 | Xcdr1Codec | 확장/예약 PID 처리 | Table 34와 extended flag 규칙 검증 | VERIFIED | e694fe5 | CI 47323012124; extensions | Gemini 9141761: unresolved |
 | CDR-F06 | P1 | CdrBuffer bulk | padding 및 BE zero-init | 예외 안전성 유지, 동일 조건 측정 | PARTIAL | 11997d1 + this commit | CI 47325427394 pass; performance regressions; retest pending | Gemini 9141761: partial |
 | CDR-F07 | P1 | CdrBuffer endian | uint32 swap 병목 | 이식성 유지, 전후 벤치마크 | CLOSED | 9cb0e9e | Paired uint32 swap and odd-tail golden test; 8 MiB XCDR2 BE read 0.807 -> 0.493 ms, write 0.891 -> 0.833 ms | Gemini 9141761: resolved |
@@ -23,7 +23,7 @@ Gemini가 보고한 F01~F14는 리뷰어 분류이며 GPT 독립 확인 전이�
 | CDR-R01 | P1 | AggregateCodec | mutable hash allocation | 할당 수 및 처리시간 실측 | VERIFIED | b6503d7 | CI 47324307976; 40/40 synthetic conditions 27.0–54.5% lower read time | — |
 | CDR-R02 | P2 | ValueCodec | sequence 할당/정렬 사전 검사 | 범위 검사와 재사용 정책 분리 | PARTIAL | 15bdb33 + 9b6441f | CI 47325223426 pass; reused output improved, fresh BE regression open | — |
 | CDR-R03 | P2 | Encapsulation | RTPS reserved option bits | 표준 및 벤더 패킷 검증 | RECEIVED | — | — | — |
-| CDR-R04 | P2 | CdrBuffer | depth 의미 | 계약 문서화/스키마 깊이 구분 | RECEIVED | — | — | — |
+| CDR-R04 | P2 | CdrBuffer | depth 의미 | 계약 문서화/스키마 깊이 구분 | PARTIAL | — | cdr_depth_contract; CI 47327618672; adapter schema depth remains | — |
 | CDR-R05 | P2–P3 | Aggregate/Collection/Headers/Buffer | LC4, array bound, zero-byte loops, reserved IDs, scalar/alias | 각 하위 항목 별도 판정 | RECEIVED | — | — | — |
 
 ## 상태 정의
@@ -66,9 +66,9 @@ Gemini가 보고한 F01~F14는 리뷰어 분류이며 GPT 독립 확인 전이�
 
 | ID | Reviewer severity | Finding | Related Gemini item | Plan | Status | Fix SHA / tests |
 |---|---|---|---|---|---|---|
-| CDR-C01 | P1 | XCDR2 nonprimitive map count incompatibility with Fast-CDR 2.3.2 | Map Rule 15 / DDSXTY14-72 | Explicit profile, retain prior default until decision; no auto-detection; actual bidirectional test | PARTIAL | d5da722; real vendor CI added, result pending |
+| CDR-C01 | P1 | XCDR2 nonprimitive map count incompatibility with Fast-CDR 2.3.2 | Map Rule 15 / DDSXTY14-72 | Explicit profile, retain prior default until decision; no auto-detection; actual bidirectional test | VERIFIED | d5da722 + c6a9fd6 / vendor CI 47328447150 (32 cases across Linux/Windows); COUNTED only |
 | CDR-C02 | P1 | Mutable union writer loses branch MU | New; related F11 | Additive schema-aware writer API, verify both MU values, versions and orders | VERIFIED | 44db2fa / CI 47320811911 |
-| CDR-C03 | P2 | APPENDABLE read/write depth asymmetry | R04 | Define depth contract and test matched nesting | RECEIVED | — |
+| CDR-C03 | P2 | APPENDABLE read/write depth asymmetry | R04 | Define depth contract and test matched nesting | PARTIAL | cdr_depth_contract / CI 47327618672; internal DHEADER depth fixed |
 | CDR-C04 | P2 | Invalid UTF-8/UTF-16 accepted | Related F10 | Define Unicode validation boundary; separate BOM/NUL policy from encoding validity | VERIFIED | 06679cc / CI 47323207952 |
 | CDR-C05 | Observation (unranked) | RTPS reserved option bits rejected | R03 | Vendor evidence and explicit policy; not a confirmed interoperability defect | RECEIVED | — |
 
@@ -122,3 +122,5 @@ Next: fix F02 exact-consumption asymmetry, F04 repository regression, F08 scalar
 - G2-01/G2-02 dedicated regressions: real typed output objects in borrowed backing storage outside the active sample limit, no type-punned object lifetime; XCDR1 wrapper and both-version mutable union reject before publication/callback, preserve cursor/output; independent header output succeeds. Both orders. No production code change. CI pending.
 
 - b6d4e95 CI 47327618672: all four jobs successful, including full strict Linux/Windows builds and G2-01/02/03/04 and nested APPENDABLE/collection regressions. C03/R04 remain PARTIAL for broader transaction/schema-depth contract; F06/R02 remain PARTIAL for measured regressions. C01: added opt-in actual Fast-CDR 2.3.2 interoperability executable, pinned public source commit 8df5fbde2889d5244e57f4bb3a97fa70545f5483; independent Linux/MSVC static vendor CI, raw maps XCDR1/2 LE/BE empty/single/multi and >128KiB strings, 16 cases each platform, compare bytes and decode both directions plus self roundtrips. No production vendor linkage. Test source written and committed; CI results pending. No claim of vendor exchange until test execution succeeds; no RTPS transport/RTI/Cyclone/product validation.
+
+- c6a9fd6 CI 47328447103 all four jobs passed; actual pinned Fast-CDR 2.3.2 CI 47328447150 succeeded on both Linux and Windows (16 map cases each, self and cross decoding, exact consumption and byte equality; 131105-byte XCDR2 sample). C01 VERIFIED for COUNTED raw maps, not full DDS network interoperability or product profile decision. Independent re-review still pending. Security hardening: private repository visibility confirmed via repository API. Ordinary CI token restricted to contents: read, all checkouts nonpersistent. Vendor workflow is now manual, anonymous public fetch/build before private checkout, pin verification, no uploads. This reduces exposure but is not a sandbox or an air gap. New workflow configuration not yet executed; previous successful vendor result remains pinned to c6a9fd6. See PROJECT_SECURITY.md.
