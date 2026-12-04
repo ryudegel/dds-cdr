@@ -11,6 +11,7 @@ namespace dds::cdr {
 enum class Endianness : uint8_t { LITTLE, BIG };
 enum class CdrVersion : uint8_t { XCDR1, XCDR2 };
 enum class WireContext : uint8_t;
+enum class RtpsOptionsPolicy : uint8_t;
 struct Encapsulation;
 class CdrBuffer {
 public:
@@ -168,6 +169,7 @@ private:
     detail::DecodeBudget budget_;
     // Only framing may change the sample boundary within a read transaction.
     friend bool read_encapsulation(CdrBuffer&,WireContext,Encapsulation&);
+    friend bool read_encapsulation(CdrBuffer&,WireContext,Encapsulation&,RtpsOptionsPolicy);
     friend class AggregateCodec;
     friend class Xcdr1Codec;
     friend class Xcdr2Codec;

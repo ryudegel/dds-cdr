@@ -9,9 +9,19 @@ unsigned xcdr2_encoding_id(Encoding encoding,WireContext context){
 }
 }
 bool inspect_encapsulation(const uint8_t* d,size_t n,WireContext c,Encapsulation& out){
-    if(!d || n<4 || d[0] || d[2] || (c==WireContext::RTPS?(d[3]>3 || (d[3] && (n%4 || n-4<d[3]))):d[3]!=0)) return false;
+    return inspect_encapsulation(d,n,c,out,RtpsOptionsPolicy::STRICT);
+}
+bool inspect_encapsulation(const uint8_t* d,size_t n,WireContext c,Encapsulation& out,RtpsOptionsPolicy policy){
+    if(!d||n<4||d[0]||(c!=WireContext::RTPS&&c!=WireContext::XTYPES)||
+       (policy!=RtpsOptionsPolicy::STRICT&&policy!=RtpsOptionsPolicy::IGNORE_UNASSIGNED))return false;
+    const bool rtps=c==WireContext::RTPS;
+    const uint8_t pad=rtps?static_cast<uint8_t>(d[3]&3u):uint8_t(0);
+    if(!rtps||policy==RtpsOptionsPolicy::STRICT){
+        if(d[2]||(rtps?(d[3]&0xfcu)!=0:d[3]!=0))return false;
+    }
+    if(pad&&(n%4||n-4<pad))return false;
     Encapsulation e;
-    e.padding=d[3];
+    e.padding=pad;
     e.endian=(d[1]&1)?Endianness::LITTLE:Endianness::BIG;
     const unsigned id=d[1]&0xfeu;
     if(id==0 || id==2){e.version=CdrVersion::XCDR1; e.encoding=id==0?Encoding::PLAIN:Encoding::PARAMETER_LIST;}
@@ -38,6 +48,9 @@ bool write_encapsulation(CdrBuffer& b,Encoding e,WireContext c){
     b.reset_origin(); return true;
 }
 bool read_encapsulation(CdrBuffer& b,WireContext c,Encapsulation& out){
+    return read_encapsulation(b,c,out,RtpsOptionsPolicy::STRICT);
+}
+bool read_encapsulation(CdrBuffer& b,WireContext c,Encapsulation& out,RtpsOptionsPolicy policy){
     // Validate the whole framing operation before mutating sample state.
     // remaining() is the active frame length at position zero, not the
     // underlying allocation size. In a read transaction its boundary is
@@ -46,7 +59,7 @@ bool read_encapsulation(CdrBuffer& b,WireContext c,Encapsulation& out){
        !b.limits_.empty()||b.aliases(&out,sizeof(out)))return false;
     const size_t sample_end=b.remaining();
     Encapsulation e;
-    if(!inspect_encapsulation(b.input_data(),sample_end,c,e)||
+    if(!inspect_encapsulation(b.input_data(),sample_end,c,e,policy)||
        e.version!=b.version()||e.endian!=b.endianness())return false;
     // inspect_encapsulation guarantees header + padding fit. No failure
     // path remains, and no additional transaction/depth charge is needed.

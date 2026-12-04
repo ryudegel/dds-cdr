@@ -3,6 +3,8 @@
 namespace dds::cdr {
 enum class Encoding : uint8_t { PLAIN, DELIMITED, PARAMETER_LIST };
 enum class WireContext : uint8_t { RTPS, XTYPES };
+// Explicit receive policy only. XTypes non-RTPS options remain strict.
+enum class RtpsOptionsPolicy : uint8_t { STRICT, IGNORE_UNASSIGNED };
 struct Encapsulation {
     CdrVersion version=CdrVersion::XCDR1;
     Endianness endian=Endianness::LITTLE;
@@ -10,6 +12,7 @@ struct Encapsulation {
     uint8_t padding=0;
 };
 bool inspect_encapsulation(const uint8_t* data,size_t size,WireContext context,Encapsulation& out);
+bool inspect_encapsulation(const uint8_t* data,size_t size,WireContext context,Encapsulation& out,RtpsOptionsPolicy policy);
 bool write_encapsulation(CdrBuffer& b,Encoding encoding,WireContext context);
 // RTPS only: append trailing padding and update options after payload encoding.
 bool finish_rtps_encapsulation(CdrBuffer& b);
@@ -17,4 +20,5 @@ bool finish_rtps_encapsulation(CdrBuffer& b);
 // May run inside a read transaction; cursor/origin/payload boundary roll back.
 // out is caller-owned (use staging for atomic publication).
 bool read_encapsulation(CdrBuffer& b,WireContext context,Encapsulation& out);
+bool read_encapsulation(CdrBuffer& b,WireContext context,Encapsulation& out,RtpsOptionsPolicy policy);
 }

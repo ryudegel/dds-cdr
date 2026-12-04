@@ -1,0 +1,54 @@
+#include "dds/cdr/Encapsulation.h"
+#include <array>
+#include <cstdlib>
+using namespace dds::cdr;
+static void check(bool ok){if(!ok)std::abort();}
+int main(){
+    for(auto v:{CdrVersion::XCDR1,CdrVersion::XCDR2})
+    for(auto e:{Endianness::LITTLE,Endianness::BIG})
+    for(auto enc:{Encoding::PLAIN,Encoding::DELIMITED,Encoding::PARAMETER_LIST}){
+        if(v==CdrVersion::XCDR1&&enc==Encoding::DELIMITED)continue;
+        CdrBuffer b(v,e);
+        check(write_encapsulation(b,enc,WireContext::RTPS));
+        const auto id=b.bytes().at(1);
+        for(uint8_t pad:{uint8_t(0),uint8_t(1),uint8_t(2),uint8_t(3)})
+        for(uint8_t high:{uint8_t(0),uint8_t(1),uint8_t(128),uint8_t(255)})
+        for(uint8_t flags:{uint8_t(0),uint8_t(4),uint8_t(128),uint8_t(252)}){
+            std::array<uint8_t,12> raw{0,id,high,static_cast<uint8_t>(flags|pad),7,8,9,10,1,2,3,4};
+            const bool strict=high==0&&flags==0;
+            Encapsulation out;out.padding=99;
+            check(inspect_encapsulation(raw.data(),8,WireContext::RTPS,out)==strict);
+            check(out.padding==(strict?pad:99));
+            check(inspect_encapsulation(raw.data(),8,WireContext::RTPS,out,RtpsOptionsPolicy::IGNORE_UNASSIGNED));
+            check(out.padding==pad&&out.encoding==enc&&out.version==v&&out.endian==e);
+            check(b.borrow_input(raw.data(),raw.size())&&b.set_payload_end(8));
+            out.padding=99;
+            check(read_encapsulation(b,WireContext::RTPS,out)==strict);
+            if(!strict)check(b.position()==0&&b.remaining()==8&&out.padding==99);
+            check(b.borrow_input(raw.data(),raw.size())&&b.set_payload_end(8));
+            {CdrBuffer::ReadTransaction tx(b);
+                check(read_encapsulation(b,WireContext::RTPS,out,RtpsOptionsPolicy::IGNORE_UNASSIGNED));
+                check(b.position()==4&&b.remaining()==size_t(4-pad)&&out.padding==pad);
+            }
+            check(b.position()==0&&b.remaining()==8);
+            check(read_encapsulation(b,WireContext::RTPS,out,RtpsOptionsPolicy::IGNORE_UNASSIGNED));
+            check(b.remaining()==size_t(4-pad));
+            if(pad){
+                check(b.borrow_input(raw.data(),7));out.padding=99;
+                check(!read_encapsulation(b,WireContext::RTPS,out,RtpsOptionsPolicy::IGNORE_UNASSIGNED)&&b.position()==0&&out.padding==99);
+                check(!inspect_encapsulation(raw.data(),4,WireContext::RTPS,out,RtpsOptionsPolicy::IGNORE_UNASSIGNED));
+            }
+            raw[0]=1;
+            check(!inspect_encapsulation(raw.data(),8,WireContext::RTPS,out,RtpsOptionsPolicy::IGNORE_UNASSIGNED));
+            check(b.reset_output());
+        }
+        check(write_encapsulation(b,enc,WireContext::XTYPES));
+        auto raw=b.bytes();
+        raw.at(2)=1;
+        Encapsulation out;
+        check(!inspect_encapsulation(raw.data(),raw.size(),WireContext::XTYPES,out,RtpsOptionsPolicy::IGNORE_UNASSIGNED));
+        raw.at(2)=0;raw.at(3)=1;
+        check(!inspect_encapsulation(raw.data(),raw.size(),WireContext::XTYPES,out,RtpsOptionsPolicy::IGNORE_UNASSIGNED));
+        check(b.reset_output());
+    }
+}

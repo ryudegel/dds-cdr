@@ -87,3 +87,7 @@ max_depth remains an independent cap on active read/write transactions and read-
 ## Test-only vendor interoperability
 
 DDS_CDR_BUILD_FASTCDR_INTEROP defaults OFF. When enabled, an exact Fast-CDR 2.3.2 package is required only for test_fastcdr_interop. The separate workflow builds a pinned static vendor library on Linux and Windows and verifies raw map bytes, exact consumption, and both directions including large samples. The dds_cdr OBJECT library never links Fast-CDR; normal product builds remain offline and dependency-free.
+
+## RTPS options receive policy
+
+Existing inspect/read encapsulation overloads use STRICT. Explicit RtpsOptionsPolicy::IGNORE_UNASSIGNED interprets only second options byte low two bits for RTPS, leaves other bits uninterpreted, preserves padding/frame validation and transaction rollback. XTYPES context remains strict regardless of selection. Writer and finalization remain strict. Adapters select compatibility policy explicitly; actual peer capture validation remains separate.

@@ -164,3 +164,6 @@ c6a9fd6 normal CI 47328447103 all jobs passed. Fast-CDR 2.3.2 raw map CI 4732844
 
 ## R05 staged output alias guards
 Add pre-publication alias guards to typed headers/marker, collection count, optional present, bool/enum/bitmask and owning strings. New cdr_output_alias verifies borrowed whole-range rejection and independent success, including string storage lifetime. No wire or public signature change. CI pending. Generic callback ownership remains caller contract. Remaining R05 and RTPS policy open.
+
+## Explicit RTPS option receive policy (R03/C05)
+ff17562 CI 47329796482 all four jobs passed. Add IGNORE_UNASSIGNED opt-in for RTPS receive, using lower two padding bits; preserve strict existing API, non-RTPS and writer behavior. Test cdr_rtps_options, CI pending. Normative review of Member ID range: 1.3 has inconsistent leftover restriction and full 28-bit hash; DDSXTY14-8 resolves it. No blanket upper range rejection in generic wire codec; dynamic schema must resolve MEMBER_ID_INVALID separately. R05 alias tests passed; LC and collection review remain. All updates private; no external write or data transfer.
