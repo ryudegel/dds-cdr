@@ -1,0 +1,27 @@
+#pragma once
+#include <cstdint>
+#include <cstddef>
+#include <vector>
+namespace dds::cdr {
+enum class Endianness : uint8_t { LITTLE, BIG };
+enum class CdrVersion : uint8_t { XCDR1, XCDR2 };
+class CdrBuffer {
+public:
+    explicit CdrBuffer(CdrVersion version, Endianness endian, size_t limit = 64u*1024u*1024u);
+    bool write_scalar(const void* value, size_t width);
+    bool read_scalar(void* value, size_t width);
+    bool write_bytes(const uint8_t* value, size_t count);
+    bool read_bytes(uint8_t* value, size_t count);
+    bool load(const uint8_t* value, size_t count);
+    void reset_origin() noexcept;
+    const std::vector<uint8_t>& bytes() const noexcept;
+    size_t position() const noexcept;
+private:
+    bool padding(size_t width, size_t& pad) const noexcept;
+    bool swap_needed() const noexcept;
+    CdrVersion version_;
+    Endianness endian_;
+    size_t limit_, pos_=0, origin_=0;
+    std::vector<uint8_t> data_;
+};
+}
