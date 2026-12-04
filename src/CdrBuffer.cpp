@@ -106,6 +106,12 @@ bool CdrBuffer::patch_u32(size_t p,uint32_t v){
     if(swap_needed()) std::reverse(raw,raw+4);
     std::memcpy(data_.data()+p,raw,4); return true;
 }
+CdrBuffer::ScopedOrigin::ScopedOrigin(CdrBuffer& b) noexcept:b_(b),origin_(b.origin_){b.reset_origin();}
+CdrBuffer::ScopedOrigin::~ScopedOrigin(){b_.origin_=origin_;}
+CdrBuffer::WriteTransaction::WriteTransaction(CdrBuffer& b) noexcept:b_(b),pos_(b.pos_),origin_(b.origin_),active_(b.limits_.empty()&&b.pos_==b.data_.size()),valid_(active_){}
+CdrBuffer::WriteTransaction::~WriteTransaction(){if(active_){b_.data_.resize(pos_);b_.pos_=pos_;b_.origin_=origin_;}}
+bool CdrBuffer::WriteTransaction::valid() const noexcept{return valid_;}
+bool CdrBuffer::WriteTransaction::commit(bool success) noexcept{if(success&&valid_){active_=false;return true;}return false;}
 CdrBuffer::ScopedReadLimit::ScopedReadLimit(CdrBuffer& b,size_t end):b_(b),active_(b.push_read_limit(end)){}
 CdrBuffer::ScopedReadLimit::~ScopedReadLimit(){if(active_) b_.pop_read_limit();}
 bool CdrBuffer::ScopedReadLimit::valid() const noexcept{return active_;}
