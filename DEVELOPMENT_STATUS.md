@@ -37,3 +37,6 @@ Previous head 64414971cb538077917f563fad5045bbb5f0a4d0: Actions run 47294612498 
 
 ## Structured fuzz follow-up
 c19dc81: Actions 47295549795 completed successfully at workflow level. Expanded mutation corpus from 8 to 10 kinds, including real uint32/string map pairs and encoded mutable union/struct, both versions and endiannesses. Total deterministic cases: 2 million random + 1 million corpus mutations. New CI pending; these self-generated fixtures are stability tests, not independent normative golden vectors. Stability estimate remains 95% pending remaining guard/alias audit.
+
+## Direction isolation and alias regression
+fcc7a99: Actions 47296350602 completed successfully at workflow level. Reject read operations (including zero-length array/byte reads) during write transactions and reject nested read transaction commit during write. Added scalar and array alias regression across both CDR versions and endiannesses. New CI pending. Scoped guards still require lexical LIFO lifetime; arbitrary escaped guard ownership is not supported and remains to document/audit. Stability estimate 95% pending verification.

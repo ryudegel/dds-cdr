@@ -15,11 +15,12 @@ public:
     bool idle() const noexcept {return !read_depth_&&!write_depth_&&!origin_depth_&&limits_.empty();}
     bool set_payload_end(size_t end) noexcept;
     bool configure_decode_limits(size_t max_elements,size_t max_depth) noexcept;
-    bool depth_valid() const noexcept {return read_depth_<=max_depth_;}
+    bool depth_valid() const noexcept {return !write_depth_&&read_depth_<=max_depth_;}
     bool consume_elements(size_t n) noexcept;
     // Array source/destination must not alias the internal buffer.
     bool write_array(const void*,size_t count,size_t width);
     bool read_array(void*,size_t count,size_t width);
+    // Scalar source/destination must not alias internal storage, including spare capacity.
     bool write_scalar(const void* value, size_t width);
     bool read_scalar(void* value, size_t width);
     bool write_bytes(const uint8_t* value, size_t count);

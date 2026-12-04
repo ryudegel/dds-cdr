@@ -32,7 +32,7 @@ bool CdrBuffer::write_array(const void* v,size_t n,size_t w){
 }
 bool CdrBuffer::read_array(void* v,size_t n,size_t w){
     size_t p=0;
-    if(!padding(w,p)||(!v&&n))return false;
+    if(write_depth_||!padding(w,p)||(!v&&n))return false;
     if(!n)return true;
     if(p>remaining()||n>(remaining()-p)/w)return false;
     const size_t len=n*w;
@@ -66,7 +66,7 @@ bool CdrBuffer::write_scalar(const void* v,size_t w){
 }
 bool CdrBuffer::read_scalar(void* v,size_t w){
     size_t p;
-    if(!v || aliases(v,w) || !padding(w,p) || p>remaining() || w>remaining()-p) return false;
+    if(write_depth_ || !v || aliases(v,w) || !padding(w,p) || p>remaining() || w>remaining()-p) return false;
     uint8_t raw[16]; std::memcpy(raw,data_.data()+pos_+p,w);
     if(swap_needed()) {
         switch(w) {
@@ -85,7 +85,7 @@ bool CdrBuffer::write_bytes(const uint8_t* v,size_t n){
     pos_+=n; return true;
 }
 bool CdrBuffer::read_bytes(uint8_t* v,size_t n){
-    if(n>remaining() || (!v && n) || aliases(v,n)) return false;
+    if(write_depth_ || n>remaining() || (!v && n) || aliases(v,n)) return false;
     if(n) std::memmove(v,data_.data()+pos_,n);
     pos_+=n; return true;
 }

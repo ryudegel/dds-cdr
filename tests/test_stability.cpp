@@ -143,4 +143,25 @@ int main(){
    {CdrBuffer::ReadTransaction outer(u);check(!AggregateCodec::read_union_body(u,get,get,nullptr)&&u.position()==0);}
    check(AggregateCodec::read_union_body(u,get,get,nullptr)&&u.remaining()==0);
  }
+ // Scalar alias rejection and read/write direction isolation.
+ for(auto version:{CdrVersion::XCDR1,CdrVersion::XCDR2})for(auto endian:{Endianness::LITTLE,Endianness::BIG}){
+   CdrBuffer q(version,endian);
+   uint32_t value=0x12345678;
+   check(q.write_scalar(&value,4));
+   const auto snapshot=q.bytes();
+   check(!q.write_scalar(q.bytes().data()+1,4)&&q.bytes()==snapshot);
+   {CdrBuffer::WriteTransaction tx(q);check(tx.valid());
+    uint32_t dst=0;
+    check(!q.read_scalar(&dst,4));
+    check(!q.read_array(&dst,0,4));
+    check(!q.read_bytes(nullptr,0));
+    {CdrBuffer::ReadTransaction read(q);check(!q.depth_valid());check(!read.commit(true));}
+    check(tx.commit(true));
+   }
+   check(q.load(snapshot.data(),snapshot.size()));
+   check(!q.read_scalar(const_cast<uint8_t*>(q.bytes().data()),4));
+   check(!q.read_array(const_cast<uint8_t*>(q.bytes().data()),1,4));
+   check(q.position()==0&&q.bytes()==snapshot);
+   uint32_t dst=0;check(q.read_scalar(&dst,4)&&dst==value);
+ }
 }
