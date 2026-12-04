@@ -128,3 +128,6 @@ New private detail/MutableMemberTracker eliminates the two per-read hash sets, u
 
 ## Sequence capacity reuse (R02)
 R01 matched comparison CI 47324307976 success: 40/40 conditions faster, 27.0–54.5% lower median read time; R02 preflight CI 47324135830 all success. Reuse destination vector capacity only after all validation and local transaction commit, using private no-fail copy shared with read_array. Growth retains staging, native growth avoids initial zero fill. No wire/API/layout change. New regression tests cover retained capacity, varying sizes, budget and truncation. CI pending, end-to-end performance unverified.
+
+## Bulk write growth and swapped chunk path (F06)
+Padded native writes now pre-reserve bounded geometric growth and append without payload zero fill. Large swapped writes (>=16 KiB) convert via 4 KiB stack chunks and append into reserved vector; small swaps retain existing direct path. Wire and rollback behavior maintained. Boundary/partial-chunk tests and matched b6503d7 comparison for fresh/reuse array writes and sequence reads added. CI pending; chunk threshold is experimental and subject to measured regression review. No global performance claim.

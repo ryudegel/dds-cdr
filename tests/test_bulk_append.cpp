@@ -13,7 +13,7 @@ int main(){
     for(size_t width:{size_t(1),size_t(2),size_t(4),size_t(8),size_t(16)}){
         const size_t alignment=std::min(width,version==CdrVersion::XCDR1?size_t(8):size_t(4));
         const bool reverse=host_le!=(endian==Endianness::LITTLE);
-        const size_t count=131072/width;
+        const size_t count=131088/width; // >64 KiB, also exercises a final partial swap chunk
         std::vector<uint8_t> src(count*width+1); // intentionally unaligned caller buffers
         for(size_t i=0;i<src.size();++i)src[i]=static_cast<uint8_t>((i*17+3)%251);
         for(size_t prefix:{size_t(0),size_t(1),alignment}){
@@ -48,6 +48,27 @@ int main(){
             CdrBuffer too_small(version,endian,expected.size()-1);
             check(too_small.write_bytes(initial.data(),initial.size()));
             check(!too_small.write_array(src.data()+1,count,width)&&too_small.bytes()==initial&&too_small.position()==prefix);
+        }
+    }
+    // Boundary around the swapped-write strategy threshold (16 KiB).
+    for(auto v:{CdrVersion::XCDR1,CdrVersion::XCDR2})
+    for(size_t w:{size_t(2),size_t(4),size_t(8),size_t(16)})
+    for(size_t n:{16384/w-1,16384/w,16384/w+1}){
+        const auto e=host_le?Endianness::BIG:Endianness::LITTLE;
+        std::vector<uint8_t> source(n*w+1);
+        for(size_t i=0;i<source.size();++i)source[i]=static_cast<uint8_t>(i%251);
+        const size_t a=std::min(w,v==CdrVersion::XCDR1?size_t(8):size_t(4));
+        std::vector<uint8_t> expected(a,0);expected[0]=0x91;
+        for(size_t i=0;i<n;++i)
+            for(size_t j=w;j>0;--j)expected.push_back(source[1+i*w+j-1]);
+        for(bool reserved:{false,true}){
+            CdrBuffer b(v,e,expected.size());
+            if(reserved)check(b.reserve_output(expected.size()));
+            const uint8_t prefix=0x91;check(b.write_bytes(&prefix,1));
+            {CdrBuffer::WriteTransaction tx(b);
+                check(tx.valid()&&b.write_array(source.data()+1,n,w)&&b.bytes()==expected);}
+            check(b.position()==1&&b.bytes()==std::vector<uint8_t>{0x91});
+            check(b.write_array(source.data()+1,n,w)&&b.bytes()==expected);
         }
     }
     // Three unaligned uint32 units exercise both the paired swap and odd tail.

@@ -73,3 +73,7 @@ AggregateCodec uses private detail/MutableMemberTracker to consolidate duplicate
 ## Sequence publication and capacity reuse
 
 ValueCodec preflights the complete aligned primitive sequence range, aliasing and budget. If destination capacity suffices, commit the local read transaction before the no-allocation uint8_t resize and no-fail shared bulk copy. Growth remains staged; native growth uses a range constructor. Failed validation/allocation leaves destination unchanged. An outer transaction cannot undo successful publication, so adapters requiring atomic whole-sample publication must stage externally. No direct writes into unconstructed vector capacity.
+
+## Bulk array growth
+
+The common ordered array writer preflights complete size and aliasing. Native padded writes reserve before modification and append live bytes. Large swapped writes reserve once and convert in 4 KiB stack chunks, then append; small swaps retain direct resize/swap. This avoids full payload zero initialization on the selected paths, without writing outside vector size. The 16 KiB threshold is an initial benchmark candidate, not a fixed platform-independent optimum. Existing public APIs, object layouts and wire formats remain unchanged.

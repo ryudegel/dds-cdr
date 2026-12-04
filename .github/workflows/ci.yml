@@ -70,3 +70,21 @@ jobs:
             echo "STRUCT CURRENT $i"
             ./bench-struct-current
           done
+
+      - uses: actions/checkout@v4
+        with:
+          ref: b6503d7029dc35f2f8372448e4f7afe0bb6773bd
+          path: bulk-growth-baseline
+      - name: Compare sequence reuse and padded or swapped bulk write
+        run: |
+          g++ -std=c++17 -O3 -DNDEBUG -I bulk-growth-baseline/include tests/bench_bulk_growth.cpp bulk-growth-baseline/src/*.cpp -o bench-growth-base
+          g++ -std=c++17 -O3 -DNDEBUG -I include tests/bench_bulk_growth.cpp src/*.cpp -o bench-growth-current
+          for i in 1 2 3; do
+            if [ "$i" = 2 ]; then
+              echo "GROWTH CURRENT $i"; ./bench-growth-current
+              echo "GROWTH BASELINE $i"; ./bench-growth-base
+            else
+              echo "GROWTH BASELINE $i"; ./bench-growth-base
+              echo "GROWTH CURRENT $i"; ./bench-growth-current
+            fi
+          done
