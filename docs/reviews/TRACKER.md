@@ -59,3 +59,17 @@ Gemini가 보고한 F01~F14는 리뷰어 분류이며 GPT 독립 확인 전이�
 - Follow-up: F02/F03 use explicit schema-aware opt-ins rather than relaxing the existing strict APIs. The adapter owns default value construction; callback-owned state is not automatically rolled back. Legacy length including external alignment padding is not enabled (1.3 §7.4.1.2 excludes it). Tracked partial/deferred entries and R01–R05 remain open; no independent review sign-off. Benchmark baseline 7189ee0, GCC x86_64 -O3, synthetic already-reserved/borrowed arrays. XCDR1 BE 8 MiB width-4 read improved 31.2%, but write was 4.0% slower on the two sampled runs; no blanket no-regression claim.
 
 - CI 47313657670: Ubuntu GCC 15 emitted a stringop-overflow warning in the pre-existing test_buffer fixture under a new blanket -Werror. Preserve strict warnings on the library and target fuzz/evolution individually; do not suppress the warning globally. Retry CI on this revision.
+
+## Codex review intake — 9141761 (2026-12-04)
+
+[Original report](codex/dds-cdr-review-9141761.ko.md). IDs CDR-C01–C05 assigned here for tracking, not original reviewer identifiers. Reported Fast-CDR 2.3.2 direct bidirectional map interoperability failure is reviewer evidence, not a new execution by GPT. No source changes in intake.
+
+| ID | Reviewer severity | Finding | Related Gemini item | Plan | Status | Fix SHA / tests |
+|---|---|---|---|---|---|---|
+| CDR-C01 | P1 | XCDR2 nonprimitive map count incompatibility with Fast-CDR 2.3.2 | Map Rule 15 / DDSXTY14-72 | Explicit profile, retain prior default until decision; no auto-detection; actual bidirectional test | RECEIVED | — |
+| CDR-C02 | P1 | Mutable union writer loses branch MU | New; related F11 | Additive schema-aware writer API, verify both MU values, versions and orders | RECEIVED | — |
+| CDR-C03 | P2 | APPENDABLE read/write depth asymmetry | R04 | Define depth contract and test matched nesting | RECEIVED | — |
+| CDR-C04 | P2 | Invalid UTF-8/UTF-16 accepted | Related F10 | Define Unicode validation boundary; separate BOM/NUL policy from encoding validity | RECEIVED | — |
+| CDR-C05 | Observation (unranked) | RTPS reserved option bits rejected | R03 | Vendor evidence and explicit policy; not a confirmed interoperability defect | RECEIVED | — |
+
+Remote 9141761 CI 47313824770: Linux/Windows 21/21 each, sanitizer 18/18, compare success; verified by CI log inspection. Prior FIXED/PARTIAL Gemini entries need per-finding evidence and reviewer re-review; do not auto-close. Codex reported local GCC 14.2 17 functional tests and Fast-CDR 2.3.2 tests; original repro code not provided. Possible unpushed Codex local changes cannot be inspected; no overwrite or force push. Final Gemini/Claude gate remains unchanged.
