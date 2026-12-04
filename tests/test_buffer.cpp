@@ -75,7 +75,10 @@ int main(){
         for(auto enc:{Encoding::PLAIN,Encoding::DELIMITED,Encoding::PARAMETER_LIST}){
             CdrBuffer m(CdrVersion::XCDR2,e);
             check(write_encapsulation(m,enc,c));
-            const unsigned id=(c==WireContext::RTPS?6u:16u)+(enc==Encoding::PLAIN?0u:enc==Encoding::DELIMITED?2u:4u)+(le?1u:0u);
+            const unsigned base_id=c==WireContext::RTPS
+                ? (enc==Encoding::PLAIN?0x06u:enc==Encoding::DELIMITED?0x08u:0x0au)
+                : (enc==Encoding::PLAIN?0x10u:enc==Encoding::PARAMETER_LIST?0x12u:0x14u);
+            const unsigned id=base_id+(le?1u:0u);
             const std::vector<uint8_t> expected={0,static_cast<uint8_t>(id),0,0};
             check(m.bytes()==expected); check(m.load(expected.data(),expected.size()));
             Encapsulation h;
