@@ -100,4 +100,32 @@ bool AggregateCodec::write_optional_xcdr1(CdrBuffer& b,uint32_t id,bool present,
     CdrBuffer::ScopedOrigin origin(b);
     return tx.commit(!present||(fn(b,ctx)&&b.position()-start==length));
 }
+bool AggregateCodec::write_mutable_member(CdrBuffer& b,uint32_t id,bool mu,uint32_t length,BodyCodec fn,void* ctx){
+    CdrBuffer::WriteTransaction tx(b);
+    if(!tx.valid()||!fn)return false;
+    const bool v1=b.version()==CdrVersion::XCDR1;
+    if(v1?!Xcdr1Codec::write_parameter_header(b,id,mu,length):!Xcdr2Codec::write_member_header(b,id,mu,4,length))return false;
+    const size_t start=b.position();
+    std::optional<CdrBuffer::ScopedOrigin> origin;
+    if(v1)origin.emplace(b);
+    return tx.commit(fn(b,ctx)&&b.position()-start==length);
+}
+bool AggregateCodec::read_mutable_union(CdrBuffer& b,BodyCodec discriminator,UnionSelector select,void* ctx){
+    if(!discriminator||!select)return false;
+    CdrBuffer::ReadTransaction tx(b);
+    struct State{BodyCodec disc;UnionSelector select;void* ctx;bool got_disc=false,got_branch=false;uint32_t id=0;BodyCodec branch=nullptr;};
+    State state{discriminator,select,ctx};
+    auto reader=[](CdrBuffer& buf,uint32_t id,void* opaque){
+        auto& s=*static_cast<State*>(opaque);
+        if(id==0){
+            if(!s.disc(buf,s.ctx)||!s.select(s.ctx,s.id,s.branch)||(s.branch&&s.id==0))return MemberResult::ERROR;
+            s.got_disc=true;return MemberResult::HANDLED;
+        }
+        if(!s.got_disc||!s.branch||id!=s.id||s.got_branch)return MemberResult::ERROR;
+        if(!s.branch(buf,s.ctx))return MemberResult::ERROR;
+        s.got_branch=true;return MemberResult::HANDLED;
+    };
+    const uint32_t required=0;
+    return tx.commit(read_mutable(b,reader,&state,&required,1)&&state.got_disc&&(!state.branch||state.got_branch));
+}
 }
