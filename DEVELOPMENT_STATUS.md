@@ -209,3 +209,6 @@ Pre-review checklist and neutral request updated; conformance matrix synchronize
 
 ## Independent review candidate prepared (internal)
 Both a63ef23 and b5340e2 completed CI success. Reject b5340e2 small swapped branch as no target benefit, restore a63ef23 CdrBuffer.cpp and CI configuration exactly. Pinned source for independent pre-release review: a63ef2346fe0d774dcf7bf5a6c9da665b7915463. CI 47342027181 passed. Evidence and updated request prepared privately; F06/R02 residual microbenchmark regressions, current vendor recheck, actual product and independent approval gates remain open. No external transfer. Not a final release candidate or freeze.
+
+## Reviewer-specific packages
+Owner requested Claude free-tier quota-conscious reviews. Future packages and prompts are separate: Gemini full source/tests/evidence, Claude production headers/CPP only and short static-review prompt. Same pinned source, independent conclusions, no release gate waiver. See docs/reviews/REVIEW_PROFILES.md.

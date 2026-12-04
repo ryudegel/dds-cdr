@@ -21,3 +21,5 @@ Codex 리뷰는 사용자 제공 Markdown 본문을 별도로 보관한다. 원�
 - [a63ef23 bulk raw evidence](evidence/a63ef23-bulk-47342027181.csv) / [single-pass raw evidence](evidence/a63ef23-single-pass-47342027181.csv), private CI log extraction, not a final candidate.
 
 - [Pinned review evidence](REVIEW_EVIDENCE.txt): a63ef23, private only; [rejected b5340e2 raw measurements](evidence/b5340e2-bulk-47342374940.csv).
+
+- [Reviewer-specific scope and packaging](REVIEW_PROFILES.md): Gemini comprehensive; Claude source-only static review.
