@@ -45,3 +45,7 @@ MutableUnionReader.cpp owns indexed mutable-union decoding, sharing the existing
 ## Classic CDR and output ownership contract
 
 The CDR engine represents Classic PLAIN_CDR through XCDR1 alignment and Encoding::PLAIN (CDR_BE/LE identifiers 0/1). Header-free data is also supported. Legacy DSS baseline dd626f6 emits CDR_LE with no RTPS trailing pad; its one-byte optional presence and other legacy schema conventions are not equivalent to all normative XCDR1 types. Keep legacy DSS compatibility policy in the adapter, never infer it from the shared CDR_LE identifier. cdr_classic uses hand-authored mixed-field vectors and a 131073-byte octet sequence; it is not a test invoking the legacy DSS executable. The exchange_output API lets an adapter transfer owned vector capacity and return a completed sample via swap without copying bytes. Success discards incoming vector contents, failure leaves both unchanged. Adapter must define output-on-failure semantics and must not expose temporary storage while encoding. No codec change is needed for these storage operations.
+
+## Review and freeze policy
+
+See REVIEW_GATE.md. Independent Gemini and Claude review of a common pinned candidate, findings triage and re-review are mandatory before declaring CDR implementation complete. Verified module interfaces remain stable where feasible; full cross-module CI is still required. Prototype integration is not final acceptance.

@@ -24,9 +24,17 @@ bool CdrBuffer::write_array(const void* v,size_t n,size_t w){
     const size_t len=n*w;
     const auto* src=static_cast<const uint8_t*>(v);
     if(aliases(v,len))return false;
+    const bool native=!swap_needed()||w==1;
+    // No alignment gap: append directly instead of zero-initializing the
+    // entire payload and immediately overwriting it. insert on byte storage
+    // preserves the old sample on allocation failure; aliasing checked above.
+    if(native&&p==0){
+        data_.insert(data_.end(),src,src+len);
+        pos_+=len;return true;
+    }
     data_.resize(pos_+p+len,0);
     auto* dst=data_.data()+pos_+p;
-    if(!swap_needed()||w==1)std::memcpy(dst,src,len);
+    if(native)std::memcpy(dst,src,len);
     else for(size_t i=0;i<n;++i)for(size_t j=0;j<w;++j)dst[i*w+j]=src[i*w+w-1-j];
     pos_+=p+len;return true;
 }

@@ -1,0 +1,56 @@
+#include "dds/cdr/CdrBuffer.h"
+#include <algorithm>
+#include <array>
+#include <cstdlib>
+#include <vector>
+using namespace dds::cdr;
+static void check(bool ok){if(!ok)std::abort();}
+int main(){
+    const uint16_t one=1;
+    const bool host_le=*reinterpret_cast<const uint8_t*>(&one)==1;
+    for(auto version:{CdrVersion::XCDR1,CdrVersion::XCDR2})
+    for(auto endian:{Endianness::LITTLE,Endianness::BIG})
+    for(size_t width:{size_t(1),size_t(2),size_t(4),size_t(8),size_t(16)}){
+        const size_t alignment=std::min(width,version==CdrVersion::XCDR1?size_t(8):size_t(4));
+        const bool reverse=host_le!=(endian==Endianness::LITTLE);
+        const size_t count=131072/width;
+        std::vector<uint8_t> src(count*width);
+        for(size_t i=0;i<src.size();++i)src[i]=static_cast<uint8_t>((i*17+3)%251);
+        for(size_t prefix:{size_t(0),size_t(1),alignment}){
+            const std::vector<uint8_t> initial(prefix,0xa5);
+            const size_t pad=(alignment-prefix%alignment)%alignment;
+            std::vector<uint8_t> expected=initial;
+            expected.insert(expected.end(),pad,0);
+            for(size_t i=0;i<count;++i)
+                for(size_t j=0;j<width;++j)
+                    expected.push_back(src[i*width+(reverse?width-1-j:j)]);
+            CdrBuffer b(version,endian,expected.size());
+            for(bool reserve:{false,true}){
+                check(b.release_storage());
+                if(reserve)check(b.reserve_output(expected.size()));
+                check(b.write_bytes(initial.data(),initial.size()));
+                const auto original=b.bytes();
+                {CdrBuffer::WriteTransaction tx(b);
+                 check(tx.valid()&&b.write_array(src.data(),count,width)&&b.bytes()==expected);}
+                check(b.bytes()==original&&b.position()==prefix);
+                check(b.write_array(src.data(),count,width)&&b.bytes()==expected);
+                check(!b.write_array(src.data(),1,width)&&b.bytes()==expected);
+                check(!b.write_array(b.bytes().data(),1,width)&&b.bytes()==expected);
+                check(b.borrow_input(expected.data(),expected.size())&&b.seek(prefix));
+                std::vector<uint8_t> decoded(src.size());
+                check(b.read_array(decoded.data(),count,width)&&decoded==src&&b.remaining()==0);
+                check(b.reset_output());
+            }
+            CdrBuffer too_small(version,endian,expected.size()-1);
+            check(too_small.write_bytes(initial.data(),initial.size()));
+            check(!too_small.write_array(src.data(),count,width)&&too_small.bytes()==initial&&too_small.position()==prefix);
+        }
+    }
+    // Native-order aligned array self-alias must be rejected even if growth
+    // would invalidate the source. Use a limit larger than the original sample.
+    CdrBuffer b(CdrVersion::XCDR1,host_le?Endianness::LITTLE:Endianness::BIG);
+    const std::array<uint8_t,4> value{1,2,3,4};
+    check(b.write_array(value.data(),4,1));
+    const auto original=b.bytes();
+    check(!b.write_array(b.bytes().data(),4,1)&&b.bytes()==original);
+}
