@@ -11,6 +11,12 @@ public:
     bool wstring(size_t length);
     bool sequence(size_t count,size_t width);
     bool encapsulation();
+    // Call only for a complete sample whose RTPS header was counted first.
+    bool finish_rtps_encapsulation();
+    bool sentinel();
+    bool enum_value(unsigned bit_bound);
+    bool bitmask_value(unsigned bit_bound);
+    bool optional_xcdr2();
     bool dheader();
     bool emheader(uint8_t lc);
     bool parameter_header(uint32_t id,uint32_t length);

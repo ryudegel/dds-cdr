@@ -84,6 +84,7 @@ bool ValueCodec::write_float128(CdrBuffer& b,const Float128& bits){
     return b.write_scalar(raw.data(),16);
 }
 bool ValueCodec::read_float128(CdrBuffer& b,Float128& bits){
+    if(b.aliases(&bits,bits.size()))return false;
     Float128 raw{};if(!b.read_scalar(raw.data(),16))return false;
     if(host_little())std::reverse(raw.begin(),raw.end());
     bits=raw;return true;

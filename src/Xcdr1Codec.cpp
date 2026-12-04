@@ -43,7 +43,7 @@ bool Xcdr1Codec::read_parameter_header(CdrBuffer& b,ParameterHeader& out){
     const uint32_t pid=le?h&0xffffu:h>>16;
     uint32_t length=le?h>>16:h&0xffffu;
     if((pid&0xbfffu)==0x3f03u){
-        if(length>b.remaining()||!b.seek(b.position()+length))return false;
+        if(!b.consume_elements(1)||length>b.remaining()||!b.seek(b.position()+length))return false;
         continue;
     }
     ParameterHeader p;

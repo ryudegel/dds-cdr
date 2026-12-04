@@ -40,21 +40,24 @@ public:
     }
 };
 
-bool decode_member(CdrBuffer& b,const MemberRange& member,BodyCodec codec,void* ctx){
+bool decode_member(CdrBuffer& b,const MemberRange& member,BodyCodec codec,void* ctx,Xcdr1MemberTail tail=Xcdr1MemberTail::EXACT){
     if(!b.seek(member.start))return false;
     CdrBuffer::ScopedReadLimit limit(b,member.end);
     if(!limit.valid())return false;
     std::optional<CdrBuffer::ScopedOrigin> origin;
     if(b.version()==CdrVersion::XCDR1)origin.emplace(b);
-    return codec(b,ctx)&&b.position()==member.end;
+    return codec(b,ctx)&&(b.position()==member.end||
+        (b.version()==CdrVersion::XCDR1&&tail==Xcdr1MemberTail::APPENDABLE&&b.seek(member.end)));
 }
 struct UnionReadState {
     BodyCodec discriminator;
     AggregateCodec::UnionSelector select;
     void* context;
+    MutableUnionReadOptions options;
+    bool branch_present=false;
 };
 bool read_union_body_indexed(CdrBuffer& b,void* opaque){
-    const auto& state=*static_cast<UnionReadState*>(opaque);
+    auto& state=*static_cast<UnionReadState*>(opaque);
     const bool v2=b.version()==CdrVersion::XCDR2;
     MemberIndex members;
     size_t required_branch_members=0;
@@ -72,7 +75,7 @@ bool read_union_body_indexed(CdrBuffer& b,void* opaque){
             member={h.id,h.must_understand,b.position(),h.end};
         }
         if(!b.consume_elements(1)||!members.insert(member)||!b.seek(member.end))return false;
-        if(member.id!=0&&member.must_understand)++required_branch_members;
+        if(member.id!=0&&member.must_understand&&++required_branch_members>1)return false;
     }
     const size_t finish=b.position();
     const auto* disc=members.find(0);
@@ -81,17 +84,26 @@ bool read_union_body_indexed(CdrBuffer& b,void* opaque){
     BodyCodec branch=nullptr;
     if(!state.select(state.context,id,branch)||(branch&&id==0))return false;
     const auto* selected=branch?members.find(id):nullptr;
-    if(branch&&!selected)return false;
+    if(branch&&!selected&&!state.options.allow_missing_selected)return false;
     // The discriminator and the selected branch are the only understood members.
     if(required_branch_members!=(selected&&selected->must_understand?size_t(1):size_t(0)))return false;
-    if(selected&&!decode_member(b,*selected,branch,state.context))return false;
-    return b.seek(finish);
+    if(selected&&!decode_member(b,*selected,branch,state.context,state.options.selected_tail))return false;
+    if(!b.seek(finish))return false;
+    state.branch_present=selected!=nullptr;
+    return true;
 }
 }
 bool AggregateCodec::read_mutable_union(CdrBuffer& b,BodyCodec discriminator,UnionSelector select,void* ctx){
+    bool branch_present=false;
+    return read_mutable_union(b,discriminator,select,ctx,{},branch_present);
+}
+bool AggregateCodec::read_mutable_union(CdrBuffer& b,BodyCodec discriminator,UnionSelector select,void* ctx,
+                                         MutableUnionReadOptions options,bool& branch_present){
     if(!discriminator||!select)return false;
-    UnionReadState state{discriminator,select,ctx};
+    UnionReadState state{discriminator,select,ctx,options,false};
     // Aggregate::read provides the transaction and the XCDR2 DHEADER boundary.
-    return read(b,Extensibility::MUTABLE,read_union_body_indexed,&state);
+    if(!read(b,Extensibility::MUTABLE,read_union_body_indexed,&state))return false;
+    branch_present=state.branch_present;
+    return true;
 }
 }

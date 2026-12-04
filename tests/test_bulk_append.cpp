@@ -50,6 +50,14 @@ int main(){
             check(!too_small.write_array(src.data()+1,count,width)&&too_small.bytes()==initial&&too_small.position()==prefix);
         }
     }
+    // Three unaligned uint32 units exercise both the paired swap and odd tail.
+    const std::array<uint8_t,13> odd{{0,1,2,3,4,5,6,7,8,9,10,11,12}};
+    CdrBuffer swapped(CdrVersion::XCDR2,host_le?Endianness::BIG:Endianness::LITTLE);
+    check(swapped.write_array(odd.data()+1,3,4));
+    const std::vector<uint8_t> wire{4,3,2,1,8,7,6,5,12,11,10,9};
+    check(swapped.bytes()==wire&&swapped.borrow_input(wire.data(),wire.size()));
+    std::array<uint8_t,13> result{};
+    check(swapped.read_array(result.data()+1,3,4)&&result==odd);
     // Native-order aligned array self-alias must be rejected even if growth
     // would invalidate the source. Use a limit larger than the original sample.
     CdrBuffer b(CdrVersion::XCDR1,host_le?Endianness::LITTLE:Endianness::BIG);

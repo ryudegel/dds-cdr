@@ -60,7 +60,19 @@ void copy_swapped(uint8_t* dst,const uint8_t* src,size_t n) noexcept {
 void copy_endian_array(uint8_t* dst,const uint8_t* src,size_t n,size_t width) noexcept {
     switch(width){
     case 2: copy_swapped<uint16_t>(dst,src,n);break;
-    case 4: copy_swapped<uint32_t>(dst,src,n);break;
+    case 4: {
+        // Reverse each 4-byte unit without reversing the order of adjacent units.
+        const size_t pairs=n/2;
+        for(size_t i=0;i<pairs;++i){
+            uint64_t x;
+            std::memcpy(&x,src+8*i,8);
+            x=reverse_bits_by_byte(x);
+            x=(x>>32)|(x<<32);
+            std::memcpy(dst+8*i,&x,8);
+        }
+        if(n%2)copy_swapped<uint32_t>(dst+8*pairs,src+8*pairs,1);
+        break;
+    }
     case 8: copy_swapped<uint64_t>(dst,src,n);break;
     case 16:
         for(size_t i=0;i<n;++i){
@@ -91,6 +103,14 @@ bool CdrBuffer::write_array(const void* v,size_t n,size_t w){
     if(native&&p==0){
         data_.insert(data_.end(),src,src+len);
         pos_+=len;return true;
+    }
+    // Stay on the single-allocation legacy path when growth is needed.
+    // When reserved, neither padding nor append can allocate, so preserve the
+    // old exception contract while avoiding zeroing the native payload.
+    if(native&&p&&p+len<=data_.capacity()-pos_){
+        data_.resize(pos_+p,0);
+        data_.insert(data_.end(),src,src+len);
+        pos_+=p+len;return true;
     }
     data_.resize(pos_+p+len,0);
     auto* dst=data_.data()+pos_+p;

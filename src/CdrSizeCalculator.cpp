@@ -26,6 +26,11 @@ bool CdrSizeCalculator::sequence(size_t n,size_t w){
     auto tmp=*this;if(!tmp.scalar(4)||!tmp.array(n,w))return false;*this=tmp;return true;
 }
 bool CdrSizeCalculator::encapsulation(){if(size_||!bytes(4))return false;origin_=size_;return true;}
+bool CdrSizeCalculator::finish_rtps_encapsulation(){return size_>=4&&bytes((size_t(0)-size_) & size_t(3));}
+bool CdrSizeCalculator::sentinel(){return version_==CdrVersion::XCDR1&&scalar(4);}
+bool CdrSizeCalculator::enum_value(unsigned bits){return bits&&bits<=32&&scalar(bits<=8?1u:bits<=16?2u:4u);}
+bool CdrSizeCalculator::bitmask_value(unsigned bits){return bits&&bits<=64&&scalar(bits<=8?1u:bits<=16?2u:bits<=32?4u:8u);}
+bool CdrSizeCalculator::optional_xcdr2(){return version_==CdrVersion::XCDR2&&scalar(1);}
 bool CdrSizeCalculator::dheader(){return version_==CdrVersion::XCDR2&&scalar(4);}
 bool CdrSizeCalculator::emheader(uint8_t lc){return version_==CdrVersion::XCDR2&&lc<=7&&array(lc==4?2:1,4);}
 bool CdrSizeCalculator::parameter_header(uint32_t id,uint32_t length){return version_==CdrVersion::XCDR1&&id<=0x0fffffffu&&array(id<=0x3f00u&&length<=0xffffu?1:3,4);}

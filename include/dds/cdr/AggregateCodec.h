@@ -3,7 +3,14 @@
 namespace dds::cdr {
 enum class Extensibility { FINAL, APPENDABLE, MUTABLE };
 using BodyCodec=bool (*)(CdrBuffer&,void*);
-enum class MemberResult { HANDLED, UNKNOWN, ERROR };
+// HANDLED_APPENDABLE opts into skipping a bounded XCDR1 APPENDABLE tail.
+enum class MemberResult { HANDLED, UNKNOWN, ERROR, HANDLED_APPENDABLE };
+enum class Xcdr1MemberTail { EXACT, APPENDABLE };
+struct MutableUnionReadOptions {
+    Xcdr1MemberTail selected_tail=Xcdr1MemberTail::EXACT;
+    // Only when the writer schema confirms the discriminator had no active branch.
+    bool allow_missing_selected=false;
+};
 using MemberReader=MemberResult (*)(CdrBuffer&,uint32_t,void*);
 using BranchSelector=bool (*)(CdrBuffer&,void*,BodyCodec&);
 class AggregateCodec {
@@ -25,10 +32,15 @@ public:
     using UnionSelector=bool (*)(void*,uint32_t&,BodyCodec&);
     static bool write_mutable_union(CdrBuffer&,BodyCodec discriminator,uint32_t discriminator_length,UnionSelector,uint32_t branch_length,void*);
     static bool read_mutable_union(CdrBuffer&,BodyCodec discriminator,UnionSelector,void*);
+    // On success, reports whether the selected reader branch was on the wire.
+    static bool read_mutable_union(CdrBuffer&,BodyCodec discriminator,UnionSelector,void*,
+                                   MutableUnionReadOptions,bool& branch_present);
     static bool read_mutable(CdrBuffer&,MemberReader,void*,const uint32_t* required=nullptr,size_t required_count=0);
     static bool selected_union(CdrBuffer&,BranchSelector,void*);
     static bool read_optional_xcdr1(CdrBuffer&,uint32_t id,bool& present,BodyCodec,void*);
+    static bool read_optional_xcdr1(CdrBuffer&,uint32_t id,bool& present,BodyCodec,void*,Xcdr1MemberTail);
     static bool write_optional_xcdr1(CdrBuffer&,uint32_t id,bool present,uint32_t length,BodyCodec,void*);
+    static bool write_optional_xcdr1(CdrBuffer&,uint32_t id,bool present,uint32_t length,BodyCodec,void*,bool must_understand);
     static bool write_optional(CdrBuffer&,bool present,BodyCodec,void*);
     static bool read_optional(CdrBuffer&,bool& present,BodyCodec,void*);
 };

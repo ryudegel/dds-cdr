@@ -83,7 +83,12 @@ bool AggregateCodec::read_mutable(CdrBuffer& b,MemberReader fn,void* ctx,const u
             const auto result=state.fn(buf,id,state.ctx);
             if(result==MemberResult::ERROR)return false;
             if(result==MemberResult::UNKNOWN){if(mu||buf.position()!=start)return false;}
-            else {if(buf.position()!=end)return false;handled.insert(id);}
+            else {
+                const bool tail=result==MemberResult::HANDLED_APPENDABLE&&!v2;
+                if(result!=MemberResult::HANDLED&&!tail)return false;
+                if(buf.position()!=end&&!tail)return false;
+                handled.insert(id);
+            }
             if(!buf.seek(end))return false;
         }
         return complete();
@@ -96,6 +101,9 @@ bool AggregateCodec::selected_union(CdrBuffer& b,BranchSelector select,void* ctx
     return select&&select(b,ctx,branch)&&(!branch||branch(b,ctx));
 }
 bool AggregateCodec::read_optional_xcdr1(CdrBuffer& b,uint32_t id,bool& present,BodyCodec fn,void* ctx){
+    return read_optional_xcdr1(b,id,present,fn,ctx,Xcdr1MemberTail::EXACT);
+}
+bool AggregateCodec::read_optional_xcdr1(CdrBuffer& b,uint32_t id,bool& present,BodyCodec fn,void* ctx,Xcdr1MemberTail tail){
     CdrBuffer::ReadTransaction tx(b);
     if(!b.depth_valid())return false;
     
@@ -106,16 +114,20 @@ bool AggregateCodec::read_optional_xcdr1(CdrBuffer& b,uint32_t id,bool& present,
         if(h.end==b.position())return true;
         CdrBuffer::ScopedReadLimit guard(b,h.end);
         CdrBuffer::ScopedOrigin origin(b);
-        if(!guard.valid()||!fn||!fn(b,ctx)||b.position()!=h.end)return false;
+        if(!guard.valid()||!fn||!fn(b,ctx))return false;
+    if(b.position()!=h.end&&(tail!=Xcdr1MemberTail::APPENDABLE||!b.seek(h.end)))return false;
         p=true;return true;
     }();
     if(!tx.commit(ok))return false;
     present=p;return true;
 }
 bool AggregateCodec::write_optional_xcdr1(CdrBuffer& b,uint32_t id,bool present,uint32_t length,BodyCodec fn,void* ctx){
+    return write_optional_xcdr1(b,id,present,length,fn,ctx,false);
+}
+bool AggregateCodec::write_optional_xcdr1(CdrBuffer& b,uint32_t id,bool present,uint32_t length,BodyCodec fn,void* ctx,bool mu){
     if(b.version()!=CdrVersion::XCDR1||(present&&(!fn||!length)))return false;
     CdrBuffer::WriteTransaction tx(b);
-    if(!tx.valid()||!Xcdr1Codec::write_parameter_header(b,id,false,present?length:0))return false;
+    if(!tx.valid()||!Xcdr1Codec::write_parameter_header(b,id,mu,present?length:0))return false;
     const size_t start=b.position();
     const bool ok=[&]{CdrBuffer::ScopedOrigin origin(b);return !present||(fn(b,ctx)&&b.position()-start==length);}();
     return tx.commit(ok);

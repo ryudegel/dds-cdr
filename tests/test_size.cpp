@@ -4,6 +4,7 @@
 #include <cstdlib>
 #include "dds/cdr/AggregateCodec.h"
 #include "dds/cdr/Xcdr2Codec.h"
+#include "dds/cdr/Xcdr1Codec.h"
 using namespace dds::cdr;
 static void check(bool b){if(!b)std::abort();}
 int main(){
@@ -54,6 +55,25 @@ int main(){
         check(ValueCodec::write_wstring(b,u"",0)&&c.wstring(0));
         check(b.bytes().size()==c.size()&&c.size()==16);
     }
+    for(auto v:{CdrVersion::XCDR1,CdrVersion::XCDR2})
+    for(auto e:{Endianness::LITTLE,Endianness::BIG}){
+        for(size_t length=1;length<=4;++length){
+            CdrSizeCalculator c(v);
+            CdrBuffer b(v,e);
+            const uint8_t octets[]={1,2,3,4};
+            check(write_encapsulation(b,Encoding::PLAIN,WireContext::RTPS)&&c.encapsulation());
+            check(b.write_bytes(octets,length)&&c.bytes(length));
+            check(finish_rtps_encapsulation(b)&&c.finish_rtps_encapsulation()&&b.bytes().size()==c.size());
+        }
+        CdrSizeCalculator c(v);CdrBuffer b(v,e);
+        for(unsigned bits:{1u,8u,9u,16u,17u,32u})check(ValueCodec::write_enum(b,1,bits)&&c.enum_value(bits));
+        for(unsigned bits:{1u,8u,9u,16u,17u,32u,33u,64u})check(ValueCodec::write_bitmask(b,1,bits)&&c.bitmask_value(bits));
+        if(v==CdrVersion::XCDR1)check(Xcdr1Codec::write_sentinel(b)&&c.sentinel()&&!c.optional_xcdr2());
+        else check(AggregateCodec::write_optional(b,false,nullptr,nullptr)&&c.optional_xcdr2()&&!c.sentinel());
+        check(b.bytes().size()==c.size());
+    }
+    CdrSizeCalculator tight(CdrVersion::XCDR1,7);
+    check(tight.encapsulation()&&tight.scalar(1)&&!tight.finish_rtps_encapsulation()&&tight.size()==5);
     CdrSizeCalculator small(CdrVersion::XCDR2,7);
     check(!small.wstring(2)&&small.size()==0);
 }

@@ -35,7 +35,8 @@ static std::vector<uint8_t> corpus(CdrVersion v,Endianness e,unsigned kind){
  case 8:ok=AggregateCodec::write_mutable_union(b,put_body,4,put_branch,4,nullptr);break;
  default:ok=AggregateCodec::write(b,Extensibility::MUTABLE,put_struct,nullptr);break;
  }
- if(!ok)std::abort();return b.bytes();
+ if(!ok)std::abort();
+ return b.bytes();
 }
 int main(){
  std::mt19937 rng(20261204);
