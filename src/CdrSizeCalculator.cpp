@@ -5,7 +5,7 @@ namespace dds::cdr {
 CdrSizeCalculator::CdrSizeCalculator(CdrVersion v,size_t limit):version_(v),limit_(limit){}
 bool CdrSizeCalculator::bytes(size_t n){if(n>limit_-size_)return false;size_+=n;return true;}
 bool CdrSizeCalculator::array(size_t n,size_t w){
-    if(w!=1&&w!=2&&w!=4&&w!=8)return false;
+    if(w!=1&&w!=2&&w!=4&&w!=8&&w!=16)return false;
     if(!n)return true;
     const size_t a=std::min(w,version_==CdrVersion::XCDR2?size_t(4):size_t(8));
     const size_t p=(a-(size_-origin_)%a)%a;
