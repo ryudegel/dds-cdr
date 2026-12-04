@@ -1,0 +1,57 @@
+name: Open-source vendor interop
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/opensource-interop.yml', 'tests/interop/vendors/**']
+permissions:
+  contents: read
+jobs:
+  cyclone-python:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Install public dependency before private checkout
+        run: |
+          python3 -m venv "$RUNNER_TEMP/cyclone-venv"
+          "$RUNNER_TEMP/cyclone-venv/bin/pip" install --only-binary=:all: cyclonedds==11.0.1
+          "$RUNNER_TEMP/cyclone-venv/bin/pip" freeze
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build and run offline synthetic exchange
+        run: |
+          g++ -std=c++17 -O2 -Wall -Wextra -Werror -Iinclude tests/interop/vendors/cyclone_probe.cpp src/*.cpp -o cyclone-probe
+          sudo unshare --net --setuid "$(id -u)" --setgid "$(id -g)" "$RUNNER_TEMP/cyclone-venv/bin/python" tests/interop/vendors/test_cyclone.py ./cyclone-probe
+  fastdds-dynamic:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Install public dependency before private checkout
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libfastrtps-dev=2.11.2+ds-6.1build3
+          dpkg-query -W libfastrtps-dev libfastcdr-dev
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build and run offline DynamicPubSubType exchange
+        run: |
+          g++ -std=c++17 -O2 -Wall -Wextra -Iinclude tests/interop/vendors/test_fastdds.cpp src/*.cpp -lfastrtps -lfastcdr -o fastdds-probe
+          sudo unshare --net --setuid "$(id -u)" --setgid "$(id -g)" ./fastdds-probe
+  opendds-serializer:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Pull public image before private checkout
+        run: |
+          docker pull ghcr.io/opendds/opendds:DDS-3.23
+          docker image inspect ghcr.io/opendds/opendds:DDS-3.23 --format '{{json .RepoDigests}}'
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build and run isolated synthetic exchange
+        run: |
+          docker run --rm --network none -v "$PWD:/work:ro" -w /work --entrypoint bash ghcr.io/opendds/opendds:DDS-3.23 -lc '
+            set -e
+            source /opt/OpenDDS/setenv.sh
+            g++ -std=c++17 -O2 -Iinclude -I"$DDS_ROOT" -I"$ACE_ROOT" -I"$TAO_ROOT" tests/interop/vendors/test_opendds.cpp src/*.cpp -L"$DDS_ROOT/lib" -L"$ACE_ROOT/lib" -lOpenDDS_Dcps -lTAO -lACE -o /tmp/opendds-probe
+            /tmp/opendds-probe
+          '

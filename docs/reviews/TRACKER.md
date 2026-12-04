@@ -199,3 +199,6 @@ Source [Gemini a63ef23 report](gemini/a63ef23-2026-12-04-rereview.md), structure
 
 ## Verified disposition after CI 47361248755
 c4b7ebb completed all four jobs successfully. Synthetic 64MiB payload tests passed in Linux/Windows and sanitizer with exact overhead cap, borrowed input, cleared reuse, truncation and byte budget. REV-09 string benchmark 72 conditions against abe48db: narrow live reuse median reductions 31.65/32.80/32.27% at 128B/128KiB/8MiB; wide live reuse 14.60/5.41/5.94%; maximum regression in all conditions 4.38% (128B fresh wide). Results include scalar changes and cannot isolate reuse effect. Archive 432 raw measurements. Actual DSS encoding selection pending. REV-12 vendor LC interop and product validation remain open. REV-07 branch separation candidate retains vector lifetime safety and large chunk path; compare against c4b7ebb and b6503d7. No performance claim pending CI.
+
+## Open-source vendor execution intake
+Owner requests Fast-CDR, Fast DDS, Cyclone DDS and OpenDDS interop; RTI deferred. First-stage synthetic cross-encoding tests and private workflows added, see docs/reviews/OPEN_SOURCE_INTEROP.md. Execution pending; no vendor success claimed. REV-12 remains PARTIAL until results and wider LC/type coverage.

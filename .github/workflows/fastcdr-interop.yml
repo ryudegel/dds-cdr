@@ -1,6 +1,10 @@
 name: Fast-CDR interop
-# Explicitly initiated vendor check; ordinary engine CI remains automatic.
-on: [workflow_dispatch]
+# Owner-authorized rerun when this test/workflow changes; manual otherwise.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/fastcdr-interop.yml', 'tests/interop/test_fastcdr_interop.cpp']
 permissions:
   contents: read
 jobs:
