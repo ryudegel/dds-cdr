@@ -86,10 +86,17 @@ int main(){
         const uint8_t payload[3]={1,2,3};
         check(p.write_bytes(payload,3));
         check(Xcdr1Codec::write_sentinel(p));
-        const std::vector<uint8_t> expected=le?std::vector<uint8_t>{7,0x40,3,0,1,2,3,0,2,0x3f,0,0}:std::vector<uint8_t>{0x40,7,0,3,1,2,3,0,0x3f,2,0,0};
+        const std::vector<uint8_t> expected=le?std::vector<uint8_t>{7,0x40,3,0,1,2,3,0,2,0x7f,0,0}:std::vector<uint8_t>{0x40,7,0,3,1,2,3,0,0x7f,2,0,0};
         check(p.bytes()==expected); check(p.load(expected.data(),expected.size()));
         ParameterHeader h;
         check(Xcdr1Codec::read_parameter_header(p,h)&&h.id==7&&h.must_understand&&h.end==7);
         check(p.seek(h.end)); check(Xcdr1Codec::read_parameter_header(p,h)&&h.sentinel);
+        CdrBuffer ext(CdrVersion::XCDR1,e);
+        check(Xcdr1Codec::write_parameter_header(ext,0x12345,true,3));
+        check(ext.write_bytes(payload,3));
+        const std::vector<uint8_t> eg=le?std::vector<uint8_t>{1,0x7f,8,0,0x45,0x23,1,0x40,3,0,0,0,1,2,3}:std::vector<uint8_t>{0x7f,1,0,8,0x40,1,0x23,0x45,0,0,0,3,1,2,3};
+        check(ext.bytes()==eg); check(ext.load(eg.data(),eg.size()));
+        check(Xcdr1Codec::read_parameter_header(ext,h)&&h.id==0x12345&&h.must_understand&&h.end==15);
+        check(ext.load(eg.data(),eg.size()-1)); check(!Xcdr1Codec::read_parameter_header(ext,h));
     }
 }
