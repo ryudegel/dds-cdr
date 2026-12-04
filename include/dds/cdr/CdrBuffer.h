@@ -45,6 +45,12 @@ public:
     // Reserve total output capacity (not additional bytes); idle append position only.
     // These operations may throw on allocation failure, like write_bytes.
     bool reserve_output(size_t capacity);
+    // Exchange a completed owned sample with a caller vector, then clear the
+    // incoming storage and reset sample state. On an empty buffer, this adopts
+    // the caller's reusable capacity. Caller receives the previous sample.
+    // No byte copy/allocation. Idle append position only; borrowed mode denied.
+    // The caller's previous contents are discarded on success, not on failure.
+    bool exchange_output(std::vector<uint8_t>& output) noexcept;
     // Reset all sample state; retain configured limits and storage capacity.
     bool reset_output() noexcept;
     // Reset sample state and release owned byte storage. Idle only.

@@ -14,6 +14,13 @@ bool CdrBuffer::reserve_output(size_t capacity){
     data_.reserve(capacity);
     return true;
 }
+bool CdrBuffer::exchange_output(std::vector<uint8_t>& output) noexcept {
+    if(&output==&data_||borrowed_||!idle()||payload_end_!=SIZE_MAX||pos_!=data_.size())return false;
+    data_.swap(output);
+    data_.clear();
+    reset_sample_state();
+    return true;
+}
 bool CdrBuffer::reset_output() noexcept {
     if(!idle())return false;
     data_.clear();
