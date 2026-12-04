@@ -22,6 +22,8 @@ jobs:
         run: |
           g++ -std=c++17 -O2 -Wall -Wextra -Werror -Iinclude tests/interop/vendors/cyclone_probe.cpp src/*.cpp -o cyclone-probe
           sudo unshare --net --setuid "$(id -u)" --setgid "$(id -g)" "$RUNNER_TEMP/cyclone-venv/bin/python" tests/interop/vendors/test_cyclone.py ./cyclone-probe
+          g++ -std=c++17 -O2 -Wall -Wextra -Werror -Iinclude tests/interop/vendors/cyclone_mutable.cpp src/*.cpp -o cyclone-mutable
+          sudo unshare --net --setuid "$(id -u)" --setgid "$(id -g)" "$RUNNER_TEMP/cyclone-venv/bin/python" tests/interop/vendors/test_cyclone_mutable.py ./cyclone-mutable
   fastdds-dynamic:
     runs-on: ubuntu-24.04
     steps:

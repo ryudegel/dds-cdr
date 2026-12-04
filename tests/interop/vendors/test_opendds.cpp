@@ -24,7 +24,7 @@ int main(){
         ACE_CDR::ULong tag=0;ACE_CDR::ULongLong stamp=0;ACE_CDR::Char* text=nullptr;
         check((reader>>tag)&&(reader>>stamp)&&(reader>>text),"OpenDDS read");
         const bool equal_values=tag==expected.tag&&stamp==expected.stamp&&text&&expected.text==text;
-        CORBA::string_free(text);
+        reader.free_string(text);
         check(equal_values&&input.length()==0,"OpenDDS exact consumption");
         std::cout<<"OpenDDS XCDR"<<(version==dc::CdrVersion::XCDR1?1:2)<<" "<<(endian==dc::Endianness::LITTLE?"LE":"BE")<<" n="<<n<<" exact="<<(ours==vendor)<<std::endl;
     }
