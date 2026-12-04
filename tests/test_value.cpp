@@ -45,8 +45,8 @@ int main(){
         CdrBuffer flag(v,e);check(ValueCodec::write_bool(flag,true));check(flag.bytes()==std::vector<uint8_t>{1});
         const uint8_t invalid=2;check(flag.load(&invalid,1));bool value=true;check(!ValueCodec::read_bool(flag,value)&&value);
     }
-    // Fresh swapped sequence: verify in-place conversion against independently
-    // constructed wire data, including both sides of each strategy boundary.
+    // Fresh swapped sequence: verify conversion against independently
+    // constructed wire data, including the 16 KiB threshold and 256 KiB sizes.
     const uint16_t one=1;
     const bool host_le=*reinterpret_cast<const uint8_t*>(&one)==1;
     for(auto v:{CdrVersion::XCDR1,CdrVersion::XCDR2})

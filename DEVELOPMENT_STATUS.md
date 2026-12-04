@@ -197,3 +197,6 @@ fafc2db CI 47339978069: all four jobs passed; b6503d7 comparison (288 cases) fre
 
 ## Pre-review public API audit
 Reject direct output overlap in standalone inspect_encapsulation, invalid WireContext in write_encapsulation, and invalid Extensibility before aggregate callbacks. New regression tests use typed output object in supplied input backing storage and invalid enum values, both versions/orders. No valid wire change. Generic callback ownership and correct schema policy remain caller responsibilities. CI pending.
+
+## R02 candidate rejected; stronger large-sample measurement
+3de55ad CI 47341204736 all jobs passed. e21a638 CI 47341435590 all jobs passed, but fresh BE 128KiB in-place conversion vs 3de55ad was slower in 7/8 conditions (>5%); worst +31.85% time. Against b6503d7 all 8 conditions slower +14.75% to +41.40%. Reject range-copy/in-place experiment and restore original chunk converter. Keep independent golden/truncation tests. Large batches now at least 16 iterations instead of 2; same compiler/workload on both revisions. 8MiB unrelated measurements varied widely, so no global performance closure. Also use std::addressof in generic atomic alias guard to support overloaded operator&. CI pending.

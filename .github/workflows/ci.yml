@@ -111,7 +111,7 @@ jobs:
           persist-credentials: false
           ref: 3de55ad62b4465ae6ed5db4ae4244f98b3fba7ae
           path: immediate-bulk-baseline
-      - name: Compare bulk hot-path candidate against immediate parent
+      - name: Compare current engine against pinned pre-experiment baseline
         run: |
           g++ -std=c++17 -O3 -DNDEBUG -I immediate-bulk-baseline/include tests/bench_bulk_growth.cpp immediate-bulk-baseline/src/*.cpp -o bench-growth-parent
           for i in 1 2 3; do

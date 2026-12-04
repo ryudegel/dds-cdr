@@ -28,8 +28,9 @@ int main(){
     for(size_t len:{size_t(128),size_t(131072),size_t(8388608)}){
         const auto e=le?Endianness::LITTLE:Endianness::BIG;
         const size_t n=len/w;
-        // Longer small-sample batches reduce timer and scheduler noise.
-        const size_t iterations=len==128?size_t(100000):std::max(size_t(2),std::min(size_t(2000),size_t(4194304)/len));
+        // Use longer batches at both ends of the size range. Two large
+        // iterations are too sensitive to scheduling and memory placement.
+        const size_t iterations=len==128?size_t(100000):std::max(size_t(16),std::min(size_t(2000),size_t(16*1024*1024)/len));
         std::vector<uint8_t> source(len+1);
         for(size_t i=0;i<source.size();++i)source[i]=static_cast<uint8_t>((i*17+3)%251);
         for(size_t prefix:{size_t(0),size_t(1)})

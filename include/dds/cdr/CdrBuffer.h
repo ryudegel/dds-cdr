@@ -6,6 +6,7 @@
 #include <cassert>
 #include <type_traits>
 #include <utility>
+#include <memory>
 #include "detail/DecodeBudget.h"
 namespace dds::cdr {
 enum class Endianness : uint8_t { LITTLE, BIG };
@@ -93,7 +94,7 @@ public:
     template<class T,class Decoder>
     bool decode_atomic(T& destination,Decoder&& decoder) {
         static_assert(std::is_nothrow_swappable_v<T>,"atomic publication requires noexcept swap");
-        if(!idle()||aliases(&destination,sizeof(destination)))return false;
+        if(!idle()||aliases(std::addressof(destination),sizeof(destination)))return false;
         ReadTransaction tx(*this);
         if(!depth_valid())return false;
         T staging{};
