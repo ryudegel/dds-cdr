@@ -88,10 +88,12 @@ public:
     // Decode into an isolated staging object; publish only after buffer commit.
     // Top-level only: an outer rollback cannot undo publication to destination.
     // Decoder must not mutate external state. Use an owning, non-aliasing T.
+    // Direct object overlap is checked; indirect allocations owned by T must
+    // not overlap the input (the generic template cannot inspect ownership).
     template<class T,class Decoder>
     bool decode_atomic(T& destination,Decoder&& decoder) {
         static_assert(std::is_nothrow_swappable_v<T>,"atomic publication requires noexcept swap");
-        if(!idle())return false;
+        if(!idle()||aliases(&destination,sizeof(destination)))return false;
         ReadTransaction tx(*this);
         if(!depth_valid())return false;
         T staging{};

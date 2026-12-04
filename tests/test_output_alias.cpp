@@ -40,6 +40,10 @@ int main(){
             check(ValueCodec::write_bitmask(b,7,bits));
             reject_alias(b,uint64_t(99),[&](uint64_t& out){return ValueCodec::read_bitmask(b,out,bits);});
         }
+        check(ValueCodec::write_bool(b,true));
+        size_t atomic_calls=0;
+        reject_alias(b,false,[&](bool& out){return b.decode_atomic(out,[&](CdrBuffer& in,bool& staged){++atomic_calls;return ValueCodec::read_bool(in,staged);});});
+        check(atomic_calls==1);
         size_t calls=0;
         auto put=[](CdrBuffer& buf,size_t,void*){uint32_t x=7;return buf.write_scalar(&x,4);};
         auto get=[](CdrBuffer& buf,size_t,void* ctx){++*static_cast<size_t*>(ctx);uint32_t x=0;return buf.read_scalar(&x,4)&&x==7;};

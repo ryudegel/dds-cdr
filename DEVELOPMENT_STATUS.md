@@ -188,3 +188,6 @@ Add explicit opt-in compact writer and matching size helper; LC0–3 for known 1
 
 ## XCDR2 LC5–7 explicit reused-length member path
 Added schema-selected write_mutable_member_reused_length, XCDR2 only. Header uses existing LC5/6/7 forms; verify first body uint32 and actual payload length by division before commit. No automatic schema inference or pre-size walk; existing APIs unchanged. 48 golden cases including >1MiB, both orders/MU, size parity, decode, malformed length and exception rollback. CI pending; normative type-specific selection remains adapter responsibility.
+
+## Pre-review fuzz and atomic output hardening
+fafc2db CI 47339978069 and 48a7c27 CI 47339837461 all four jobs successful. Add direct destination object overlap rejection in generic decode_atomic; indirect allocation overlap remains caller contract. Extend deterministic fuzz with variable and LC5–7 member writers, random body sizes, callback failure/exception, header mutation, truncation, owned/borrowed decode and atomic publication checks (100000 generated attempts). Preserve existing 3-million input mutation suite and seed. CI pending; no final review candidate yet.
