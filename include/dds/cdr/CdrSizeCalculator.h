@@ -8,6 +8,7 @@ public:
     bool array(size_t count,size_t width);
     bool bytes(size_t count);
     bool string(size_t length);
+    bool wstring(size_t length);
     bool sequence(size_t count,size_t width);
     bool encapsulation();
     bool dheader();
