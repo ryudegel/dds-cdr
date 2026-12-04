@@ -87,19 +87,6 @@ void copy_endian_array(uint8_t* dst,const uint8_t* src,size_t n,size_t width) no
         break;
     }
 }
-// A small swapped write can construct its entire payload and padding before
-// a single vector insert. Keep the scratch frame out of the native hot path.
-#if defined(_MSC_VER)
-__declspec(noinline)
-#elif defined(__GNUC__) || defined(__clang__)
-__attribute__((noinline))
-#endif
-void append_small_swapped(std::vector<uint8_t>& data,const uint8_t* src,size_t n,size_t w,size_t p){
-    std::array<uint8_t,512+7> scratch;
-    std::fill_n(scratch.data(),p,uint8_t{0});
-    copy_endian_array(scratch.data()+p,src,n,w);
-    data.insert(data.end(),scratch.data(),scratch.data()+p+n*w);
-}
 // Keep the large scratch frame out of the hot small-array writer. This is a
 // compiler hint only; semantics and portability do not depend on inlining.
 #if defined(_MSC_VER)
@@ -151,11 +138,6 @@ bool CdrBuffer::write_array_ordered(const void* v,size_t n,size_t w,bool reverse
     if(native&&p&&p+len<=data_.capacity()-pos_){
         data_.resize(pos_+p,0);
         data_.insert(data_.end(),src,src+len);
-        pos_+=p+len;return true;
-    }
-    if(!native&&len<=512){
-        if(pos_+p+len>data_.max_size())return false;
-        append_small_swapped(data_,src,n,w,p);
         pos_+=p+len;return true;
     }
     if(len>=16384){

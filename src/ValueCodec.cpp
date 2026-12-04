@@ -125,7 +125,21 @@ bool ValueCodec::read_wstring(CdrBuffer& b,std::u16string& s,size_t bound){
     if(!b.depth_valid())return false;
     uint32_t n=0;
     if(!b.read_scalar(&n,4)||n%2||n/2>bound||n>b.remaining()||!b.consume_string_bytes(n))return false;
-    std::u16string tmp(n/2,u'\0');
+    const size_t count=n/2;
+    if(!count){if(!tx.commit(true))return false;s.clear();return true;}
+    size_t pad=0;
+    if(!b.padding(2,pad)||pad>b.remaining()||n>b.remaining()-pad)return false;
+    if(count<=s.capacity()){
+        // Validate wire units before changing caller-owned storage. No typed
+        // unaligned reads. Resize has strong exception guarantee; the only
+        // subsequent operations are a validated copy and transaction commit.
+        const auto* first=b.input_data()+b.position()+pad;
+        if(!detail::valid_utf16_wire(first,count,b.endianness()==Endianness::LITTLE))return false;
+        s.resize(count);
+        b.copy_validated_array(s.data(),count,2,pad,b.swap_needed());
+        return tx.commit(true);
+    }
+    std::u16string tmp(count,u'\0');
     if(!b.read_array(tmp.data(),tmp.size(),2)||!detail::valid_utf16_string(tmp)||!tx.commit(true))return false;
     s.swap(tmp);return true;
 }

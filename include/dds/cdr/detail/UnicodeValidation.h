@@ -35,15 +35,28 @@ inline bool valid_utf8_string(const char* data,std::size_t size) noexcept {
 // With no separate marker metadata, treat a leading FEFF/FFFE or trailing
 // NUL as a forbidden marker in this strict profile. Interior FEFF and NUL
 // are counted character data; a valid surrogate pair is accepted.
-inline bool valid_utf16_string(const std::u16string& s) noexcept {
-    if(s.empty())return true;
-    if(s.front()==0xfeff||s.front()==0xfffe||s.back()==0)return false;
-    for(std::size_t i=0;i<s.size();++i){
-        const char16_t c=s[i];
+template<class Unit>
+inline bool valid_utf16_units(std::size_t size,Unit unit) noexcept {
+    if(!size)return true;
+    if(unit(0)==0xfeff||unit(0)==0xfffe||unit(size-1)==0)return false;
+    for(std::size_t i=0;i<size;++i){
+        const char16_t c=unit(i);
         if(c>=0xd800&&c<=0xdbff){
-            if(++i==s.size()||s[i]<0xdc00||s[i]>0xdfff)return false;
+            if(++i==size)return false;
+            const char16_t next=unit(i);
+            if(next<0xdc00||next>0xdfff)return false;
         }else if(c>=0xdc00&&c<=0xdfff)return false;
     }
     return true;
+}
+inline bool valid_utf16_string(const std::u16string& s) noexcept {
+    return valid_utf16_units(s.size(),[&](std::size_t i){return s[i];});
+}
+// Read unaligned wire units as bytes, never through a typed pointer.
+inline bool valid_utf16_wire(const uint8_t* p,std::size_t count,bool little) noexcept {
+    return valid_utf16_units(count,[&](std::size_t i){
+        const auto* q=p+2*i;
+        return static_cast<char16_t>(little?(uint16_t(q[1])<<8)|q[0]:(uint16_t(q[0])<<8)|q[1]);
+    });
 }
 }

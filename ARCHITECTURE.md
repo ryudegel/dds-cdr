@@ -109,3 +109,5 @@ Writer and ID-aware size APIs reject the DynamicData invalid-ID sentinel 0x0ffff
 
 ## REV-09 legacy narrow string policy
 Standard UTF-8/UTF-16 APIs remain strict. Explicit write_raw_string/read_raw_string are XCDR1-only octet compatibility helpers, no transcoding or embedded NUL; same bound, terminator, alias, byte budget and rollback checks. Not the XTypes UTF-8 profile; adapters must select by explicit legacy contract, never auto-detect or use for standard DDS traffic. Actual DSS encoding is not yet verified. Narrow read now attempts reuse with assign after full validation and seek; on exception the transaction restores cursor/budget. Growth remains staged. Wide reuse remains open.
+
+REV-09 wide reuse validates raw UTF-16 wire units before publication into an already-capacious u16string; fresh growth retains original staging. Empty strings commit then clear. No writes into unconstructed storage; resize may initialize new units, so this is allocation reuse rather than a claim of zero-init elimination. Strict UTF policy unchanged.

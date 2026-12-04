@@ -189,3 +189,5 @@ Source [Gemini a63ef23 report](gemini/a63ef23-2026-12-04-rereview.md), structure
 - d8d4f1a CI 47356717964 all four jobs passed; REV-05 writer sentinel and REV-10 union regression verified. REV-07 <=512B stack scratch candidate implemented with exact padding, single insert; threshold regression tests and 320 additional write conditions, immediate-parent comparison. CI pending. No performance improvement claim.
 
 - REV-09 partial: explicit XCDR1-only raw octet string API with strict default UTF unchanged, no auto detection or transcoding, same budget; narrow reuse path after full preflight. Tests pending CI. Actual DSS encoding and wide reuse remain open.
+
+- REV-07 abe48db all CI success but scratch rejected due to measured regression (128B BE reuse median +3.89%, 512B +6.96% vs d8d4f1a); restore writer, retain extra cases. REV-09 b3662e6 cdr_unicode failed on both OSes/sanitizer; fixture E9 B0 A1 valid UTF-8, replace invalid continuation. Add validated wide capacity reuse, golden and rollback checks. CI pending. No release performance waiver.

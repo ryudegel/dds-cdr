@@ -95,7 +95,8 @@ int main(){
     for(auto endian:{Endianness::LITTLE,Endianness::BIG}){
         const bool legacy=version==CdrVersion::XCDR1,le=endian==Endianness::LITTLE;
         CdrBuffer buffer(version,endian);
-        const std::string octets=bytes({0xe9,0xb0,0xa1});
+        // E9 B0 A1 is valid UTF-8 (U+9C21); use an invalid continuation.
+        const std::string octets=bytes({0xe9,0xb0,0x41});
         const auto raw=narrow(octets,le);
         check(!ValueCodec::write_string(buffer,octets,octets.size())&&buffer.bytes().empty());
         check(ValueCodec::write_raw_string(buffer,octets,octets.size())==legacy);
@@ -123,6 +124,24 @@ int main(){
         check(ValueCodec::read_string(buffer,out,large.size())&&out==large&&out.capacity()==capacity&&out.data()==ptr);
         check(buffer.borrow_input(good.data(),good.size()-1));
         check(!ValueCodec::read_string(buffer,out,large.size())&&out==large&&buffer.position()==0&&out.data()==ptr);
+        check(buffer.reset_output());
+        // Reused wide string: independent wire, surrogate boundary, invalid
+        // input, byte budget, and output identity after rejection.
+        const std::u16string large_wide=std::u16string(65537,u'A')+std::u16string{0xd800,0xdc00};
+        auto valid=wide(large_wide,le);
+        std::u16string wide_out=u"old";wide_out.reserve(large_wide.size()+64);
+        const auto wide_capacity=wide_out.capacity();
+        const auto* wide_ptr=wide_out.data();
+        check(buffer.configure_decode_budgets(0,valid.size(),16)&&buffer.borrow_input(valid.data(),valid.size()));
+        check(ValueCodec::read_wstring(buffer,wide_out,large_wide.size())&&wide_out==large_wide&&wide_out.capacity()==wide_capacity&&wide_out.data()==wide_ptr);
+        auto invalid=valid;
+        invalid.at(invalid.size()-2)=le?0:0xd8;invalid.at(invalid.size()-1)=le?0xd8:0;
+        check(buffer.borrow_input(invalid.data(),invalid.size()));
+        check(!ValueCodec::read_wstring(buffer,wide_out,large_wide.size())&&wide_out==large_wide&&buffer.position()==0&&wide_out.data()==wide_ptr);
+        check(buffer.borrow_input(valid.data(),valid.size()-1));
+        check(!ValueCodec::read_wstring(buffer,wide_out,large_wide.size())&&wide_out==large_wide&&buffer.position()==0);
+        check(buffer.borrow_input(valid.data(),valid.size())&&buffer.configure_decode_budgets(0,large_wide.size()*2-1,16));
+        check(!ValueCodec::read_wstring(buffer,wide_out,large_wide.size())&&wide_out==large_wide&&buffer.position()==0);
         check(buffer.reset_output());
     }
 
