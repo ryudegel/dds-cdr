@@ -12,6 +12,9 @@ bool Xcdr1Codec::read_plain_header(CdrBuffer& b,Endianness& e){
     e=h.endian; return true;
 }
 bool Xcdr1Codec::write_parameter_header(CdrBuffer& b,uint32_t id,bool mu,uint32_t length){
+    CdrBuffer::WriteTransaction tx(b);
+    if(!tx.valid())return false;
+    return tx.commit([&]()->bool{
     if(b.version()!=CdrVersion::XCDR1 || id>0x0fffffffu) return false;
     // Align the parameter header as a 4-byte unit.
     if(id<=0x3f00u && length<=0xffffu){
@@ -23,6 +26,7 @@ bool Xcdr1Codec::write_parameter_header(CdrBuffer& b,uint32_t id,bool mu,uint32_
     const uint32_t h=b.endianness()==Endianness::LITTLE?0x00087f01u:0x7f010008u;
     const uint32_t member=id|(mu?0x40000000u:0u);
     return b.write_scalar(&h,4)&&b.write_scalar(&member,4)&&b.write_scalar(&length,4);
+    }());
 }
 bool Xcdr1Codec::write_sentinel(CdrBuffer& b){
     if(b.version()!=CdrVersion::XCDR1) return false;
@@ -30,6 +34,9 @@ bool Xcdr1Codec::write_sentinel(CdrBuffer& b){
     return b.write_scalar(&h,4);
 }
 bool Xcdr1Codec::read_parameter_header(CdrBuffer& b,ParameterHeader& out){
+    CdrBuffer::ReadTransaction tx(b);
+    
+    return tx.commit([&]()->bool{
     if(b.version()!=CdrVersion::XCDR1) return false;
     uint32_t h=0;
     if(!b.read_scalar(&h,4)) return false;
@@ -48,5 +55,6 @@ bool Xcdr1Codec::read_parameter_header(CdrBuffer& b,ParameterHeader& out){
     }
     if(length>b.remaining()) return false;
     p.end=b.position()+length; out=p; return true;
+    }());
 }
 }
