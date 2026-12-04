@@ -3,6 +3,7 @@
 | 검토 | 기준 소스 SHA | 접수일 | 보고서 | 상태 |
 |---|---|---|---|---|
 | Gemini | [f0411d2](https://github.com/ryudegel/dds-cdr/commit/f0411d27984cb5c337e9979fb23ee135bf547a72) | 2026-12-04 | [보고서](gemini/f0411d2-2026-12-04.md) | 접수 |
+| Gemini 재리뷰 | [9141761](https://github.com/ryudegel/dds-cdr/commit/914176107bc616c0656f5723b5d78a33bb1d09aa) | 2026-12-04 | [보고서](gemini/9141761-2026-12-04-rereview.md) | 해결 7 / 부분 5 / 미해결 2 |
 | Codex | [9141761](https://github.com/ryudegel/dds-cdr/commit/914176107bc616c0656f5723b5d78a33bb1d09aa) | 2026-12-04 | [보고서](codex/dds-cdr-review-9141761.ko.md) | 접수 (P1 2, P2 2, 추가 관찰 1) |
 | Claude | 미정 (독립 검토용 후보 SHA 명시 예정) | — | 미접수 | 사용 한도 해제 후 진행 |
 

@@ -101,3 +101,6 @@ Run 47313657670 surfaced a GCC 15 warning on the unchanged test_buffer fixture w
 
 ## Codex independent review intake
 9141761 Actions 47313824770 passed Linux/Windows 21/21, sanitizer 18/18 and compare. User provided Codex review of this SHA, archived in docs/reviews/codex/dds-cdr-review-9141761.ko.md. Tracker C01–C04 plus unranked observation C05, cross-linked to Gemini findings. Fast-CDR 2.3.2 map incompatibility directly reported by reviewer; not independently rerun in this intake. No source changes, no release freeze. Codex usage limit prevents checking possible unpushed local commits. Preserve remote history; reconcile local changes when access resumes. Gemini/Claude final gate unchanged.
+
+## Gemini re-review intake
+User supplied re-review of 9141761, archived in docs/reviews/gemini/9141761-2026-12-04-rereview.md. Seven original findings resolved by reviewer (F01/F03/F07/F09/F11/F12/F13), five partial (F02/F04/F06/F08/F14), two unresolved (F05/F10). R01–R05 open. Follow-ups G2-01–04 tracked separately; Codex C01–05 linked. No source changes in intake. Reviewer claims distinguished from CI. Final independent review and product gates remain open.

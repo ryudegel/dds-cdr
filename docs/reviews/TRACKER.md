@@ -6,20 +6,20 @@ Gemini가 보고한 F01~F14는 리뷰어 분류이며 GPT 독립 확인 전이�
 
 | ID | 리뷰어 우선순위 | 모듈 | 요약 | 검증 계획 | 상태 | 수정 SHA | 시험/CI | 재리뷰 |
 |---|---|---|---|---|---|---|---|---|
-| CDR-F01 | P0 | Encapsulation / CdrBuffer | payload_end 경계 확장 | 경계 단조 축소, F09와 함께 롤백 검토 | VERIFIED | 7189ee0 | CI 47311490632 (frame boundary) | — |
-| CDR-F02 | P0 | Aggregate / MutableUnionReader | XCDR1 APPENDABLE 진화 및 padding | 타입 인지 정책과 strict 기본 유지 여부 검토 | FIXED | this revision | XCDR1 tail is an explicit schema-level opt-in; legacy padded length is not adopted; cdr_review_evolution | — |
-| CDR-F03 | P0 | MutableUnionReader | 선택 브랜치 생략 | 타입 할당 가능성 및 기본값 정책 검토 | FIXED | this revision | Strict default; opt-in only after sender schema establishes absence; cdr_review_evolution | — |
-| CDR-F04 | P1 | Xcdr1Codec | PID_IGNORE budget 우회 | 스킵 과금 및 rollback | FIXED | this revision | Charge each ignored header as defensive budget enforcement | — |
-| CDR-F05 | P1 | Xcdr1Codec | 확장/예약 PID 처리 | Table 34와 extended flag 규칙 검증 | DEFERRED | — | Keep strict unknown extension handling pending normative/interop policy | — |
-| CDR-F06 | P1 | CdrBuffer bulk | padding 및 BE zero-init | 예외 안전성 유지, 동일 조건 측정 | PARTIAL | this revision | Reserved native padded path avoids payload zero-init; growth and swapped writes unchanged | — |
-| CDR-F07 | P1 | CdrBuffer endian | uint32 swap 병목 | 이식성 유지, 전후 벤치마크 | FIXED | this revision | Paired uint32 swap and odd-tail golden test; 8 MiB XCDR2 BE read 0.807 -> 0.493 ms, write 0.891 -> 0.833 ms | — |
-| CDR-F08 | P1 | ValueCodec | Float128 배열 표현 및 alias | 별도 MSB-first API, raw array 계약 검토 | PARTIAL | this revision | Scalar reader alias guard only; canonical Float128 array API still open | — |
-| CDR-F09 | P1 | Encapsulation / Transaction | atomic decode와 header 충돌 | F01과 함께 payload_end snapshot | VERIFIED | 7189ee0 | CI 47311490632 (framed decode and rollback) | — |
-| CDR-F10 | P1 | ValueCodec | wstring BOM/NUL | 종료 NUL과 문자열 내부 문자 규칙 구분 | PARTIAL | — | Do not ban all U+0000/leading U+FEFF without separating encoding markers from character data; leave wire policy for review | — |
-| CDR-F11 | P1 | AggregateCodec | XCDR1 optional MU | 표준 검증 후 additive API | FIXED | this revision | Additive explicit XCDR1 optional MU; short and long LE/BE headers verified locally | — |
-| CDR-F12 | P2 | SizeCalculator | RTPS padding/sentinel 크기 | 독립 byte parity | FIXED | this revision | RTPS final alignment, sentinel, enum/bitmask widths and XCDR2 presence; cdr_size | — |
-| CDR-F13 | P2 | MutableUnionReader | MU 검사 전 callback | F03과 함께 조기 검사 | FIXED | this revision | Multiple non-discriminator MU entries rejected before callbacks; cdr_review_evolution | — |
-| CDR-F14 | P3 | Tests / CMake | fuzz 경고 및 warning policy | 전체 시험 타깃 strict build | PARTIAL | this revision | Fuzz indentation corrected; GCC/Clang fuzz and evolution tests enforce warning errors. Repository-wide test flags left open after GCC 15 build diagnostic on unchanged test_buffer fixture | — |
+| CDR-F01 | P0 | Encapsulation / CdrBuffer | payload_end 경계 확장 | 경계 단조 축소, F09와 함께 롤백 검토 | CLOSED | 7189ee0 | CI 47311490632 (frame boundary) | Gemini 9141761: resolved |
+| CDR-F02 | P0 | Aggregate / MutableUnionReader | XCDR1 APPENDABLE 진화 및 padding | 타입 인지 정책과 strict 기본 유지 여부 검토 | PARTIAL | 9cb0e9e | XCDR1 tail is an explicit schema-level opt-in; legacy padded length is not adopted; cdr_review_evolution | Gemini 9141761: partial |
+| CDR-F03 | P0 | MutableUnionReader | 선택 브랜치 생략 | 타입 할당 가능성 및 기본값 정책 검토 | CLOSED | 9cb0e9e | Strict default; opt-in only after sender schema establishes absence; cdr_review_evolution | Gemini 9141761: resolved |
+| CDR-F04 | P1 | Xcdr1Codec | PID_IGNORE budget 우회 | 스킵 과금 및 rollback | PARTIAL | 9cb0e9e | Charge each ignored header as defensive budget enforcement | Gemini 9141761: partial |
+| CDR-F05 | P1 | Xcdr1Codec | 확장/예약 PID 처리 | Table 34와 extended flag 규칙 검증 | DEFERRED | — | Keep strict unknown extension handling pending normative/interop policy | Gemini 9141761: unresolved |
+| CDR-F06 | P1 | CdrBuffer bulk | padding 및 BE zero-init | 예외 안전성 유지, 동일 조건 측정 | PARTIAL | 9cb0e9e | Reserved native padded path avoids payload zero-init; growth and swapped writes unchanged | Gemini 9141761: partial |
+| CDR-F07 | P1 | CdrBuffer endian | uint32 swap 병목 | 이식성 유지, 전후 벤치마크 | CLOSED | 9cb0e9e | Paired uint32 swap and odd-tail golden test; 8 MiB XCDR2 BE read 0.807 -> 0.493 ms, write 0.891 -> 0.833 ms | Gemini 9141761: resolved |
+| CDR-F08 | P1 | ValueCodec | Float128 배열 표현 및 alias | 별도 MSB-first API, raw array 계약 검토 | PARTIAL | 9cb0e9e | Scalar reader alias guard only; canonical Float128 array API still open | Gemini 9141761: partial |
+| CDR-F09 | P1 | Encapsulation / Transaction | atomic decode와 header 충돌 | F01과 함께 payload_end snapshot | CLOSED | 7189ee0 | CI 47311490632 (framed decode and rollback) | Gemini 9141761: resolved |
+| CDR-F10 | P1 | ValueCodec | wstring BOM/NUL | 종료 NUL과 문자열 내부 문자 규칙 구분 | DEFERRED | — | Do not ban all U+0000/leading U+FEFF without separating encoding markers from character data; leave wire policy for review | Gemini 9141761: unresolved |
+| CDR-F11 | P1 | AggregateCodec | XCDR1 optional MU | 표준 검증 후 additive API | CLOSED | 9cb0e9e | Additive explicit XCDR1 optional MU; short and long LE/BE headers verified locally | Gemini 9141761: resolved |
+| CDR-F12 | P2 | SizeCalculator | RTPS padding/sentinel 크기 | 독립 byte parity | CLOSED | 9cb0e9e | RTPS final alignment, sentinel, enum/bitmask widths and XCDR2 presence; cdr_size | Gemini 9141761: resolved |
+| CDR-F13 | P2 | MutableUnionReader | MU 검사 전 callback | F03과 함께 조기 검사 | CLOSED | 9cb0e9e | Multiple non-discriminator MU entries rejected before callbacks; cdr_review_evolution | Gemini 9141761: resolved |
+| CDR-F14 | P3 | Tests / CMake | fuzz 경고 및 warning policy | 전체 시험 타깃 strict build | PARTIAL | 9cb0e9e / 9141761 | Fuzz indentation corrected; GCC/Clang fuzz and evolution tests enforce warning errors. Repository-wide test flags left open after GCC 15 build diagnostic on unchanged test_buffer fixture | Gemini 9141761: partial |
 | CDR-R01 | P1 | AggregateCodec | mutable hash allocation | 할당 수 및 처리시간 실측 | RECEIVED | — | — | — |
 | CDR-R02 | P2 | ValueCodec | sequence 할당/정렬 사전 검사 | 범위 검사와 재사용 정책 분리 | RECEIVED | — | — | — |
 | CDR-R03 | P2 | Encapsulation | RTPS reserved option bits | 표준 및 벤더 패킷 검증 | RECEIVED | — | — | — |
@@ -73,3 +73,16 @@ Gemini가 보고한 F01~F14는 리뷰어 분류이며 GPT 독립 확인 전이�
 | CDR-C05 | Observation (unranked) | RTPS reserved option bits rejected | R03 | Vendor evidence and explicit policy; not a confirmed interoperability defect | RECEIVED | — |
 
 Remote 9141761 CI 47313824770: Linux/Windows 21/21 each, sanitizer 18/18, compare success; verified by CI log inspection. Prior FIXED/PARTIAL Gemini entries need per-finding evidence and reviewer re-review; do not auto-close. Codex reported local GCC 14.2 17 functional tests and Fast-CDR 2.3.2 tests; original repro code not provided. Possible unpushed Codex local changes cannot be inspected; no overwrite or force push. Final Gemini/Claude gate remains unchanged.
+
+## Gemini re-review — 9141761 (2026-12-04)
+
+[Full supplied report](gemini/9141761-2026-12-04-rereview.md). Reviewer resolved F01/F03/F07/F09/F11/F12/F13 (7), partial F02/F04/F06/F08/F14 (5), unresolved F05/F10 (2). R01–R05 remain open. CLOSED applies only to the original finding scope, not final release. The reviewed source CI 47313824770 passed; reviewer independently tested Linux GCC 12.2.0. Raw repro programs and CSV not supplied in this message.
+
+| Follow-up ID | Related finding | Scope | Status |
+|---|---|---|---|
+| G2-01 | F01/F09 | XCDR1 read_plain_header output alias bypass | RECEIVED |
+| G2-02 | F03 | branch_present output alias bypass | RECEIVED |
+| G2-03 | F12 | size calculator finish without encapsulation | RECEIVED |
+| G2-04 | F11 | absent optional MU short/extended regression | RECEIVED |
+
+Next: fix F02 exact-consumption asymmetry, F04 repository regression, F08 scalar alias symmetry, G2-01/02/04 and C02 branch MU; separate commit for Float128 arrays and Map profile. F05 and F10/C04 require independent normative checks. Preserve strict default and legacy wire formats. F06/R01/R02 performance work requires matched measurement; no global no-regression claim. C01 has actual Fast-CDR evidence from Codex, not Gemini. Claude deferred; final gate unchanged.
