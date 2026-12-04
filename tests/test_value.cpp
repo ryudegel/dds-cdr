@@ -32,6 +32,16 @@ int main(){
         std::string s;check(ValueCodec::read_string(str,s,3)&&s=="abc");
         auto bad=sg;bad.back()=1;check(str.load(bad.data(),bad.size()));check(!ValueCodec::read_string(str,s,3)&&s=="abc");
         check(!ValueCodec::write_string(str,"abcd",3));
+        CdrBuffer wide(v,e);
+        const std::u16string ws={u'A',static_cast<char16_t>(0x1234)};
+        const std::vector<uint8_t> wg=le?std::vector<uint8_t>{4,0,0,0,65,0,0x34,0x12}:std::vector<uint8_t>{0,0,0,4,0,65,0x12,0x34};
+        check(ValueCodec::write_wstring(wide,ws,2)&&wide.bytes()==wg);
+        for(size_t n=0;n<wg.size();++n){
+            check(wide.load(wg.data(),n));std::u16string outw=u"old";
+            check(!ValueCodec::read_wstring(wide,outw,2)&&wide.position()==0&&outw==u"old");
+        }
+        check(wide.load(wg.data(),wg.size()));std::u16string outw;
+        check(ValueCodec::read_wstring(wide,outw,2)&&outw==ws);
         CdrBuffer flag(v,e);check(ValueCodec::write_bool(flag,true));check(flag.bytes()==std::vector<uint8_t>{1});
         const uint8_t invalid=2;check(flag.load(&invalid,1));bool value=true;check(!ValueCodec::read_bool(flag,value)&&value);
     }
