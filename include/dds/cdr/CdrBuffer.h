@@ -2,6 +2,8 @@
 #include <cstdint>
 #include <cstddef>
 #include <vector>
+#include <type_traits>
+#include <utility>
 namespace dds::cdr {
 enum class Endianness : uint8_t { LITTLE, BIG };
 enum class CdrVersion : uint8_t { XCDR1, XCDR2 };
@@ -43,6 +45,19 @@ public:
     private:
         CdrBuffer& b_; size_t pos_,origin_,floor_,depth_,budget_; bool active_=true;
     };
+    // Decode into an isolated staging object; publish only after buffer commit.
+    // Decoder must not mutate external state. Use an owning, non-aliasing T.
+    template<class T,class Decoder>
+    bool decode_atomic(T& destination,Decoder&& decoder) {
+        static_assert(std::is_nothrow_swappable_v<T>,"atomic publication requires noexcept swap");
+        ReadTransaction tx(*this);
+        if(!depth_valid())return false;
+        T staging{};
+        if(!tx.commit(std::forward<Decoder>(decoder)(*this,staging)))return false;
+        using std::swap;
+        swap(destination,staging);
+        return true;
+    }
     class ScopedOrigin {
     public:
         explicit ScopedOrigin(CdrBuffer& b) noexcept;
