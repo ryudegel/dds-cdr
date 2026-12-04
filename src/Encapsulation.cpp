@@ -34,6 +34,7 @@ bool read_encapsulation(CdrBuffer& b,WireContext c,Encapsulation& out){
     if(b.position()!=0 || !inspect_encapsulation(b.bytes().data(),b.remaining(),c,e) ||
        e.version!=b.version() || e.endian!=b.endianness()) return false;
     uint8_t h[4]; if(!b.read_bytes(h,4)) return false;
+    if(e.padding&&!b.set_payload_end(b.bytes().size()-e.padding))return false;
     b.reset_origin(); out=e; return true;
 }
 bool finish_rtps_encapsulation(CdrBuffer& b){
