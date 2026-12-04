@@ -1,0 +1,29 @@
+#include "dds/cdr/CdrSizeCalculator.h"
+#include <algorithm>
+#include <limits>
+namespace dds::cdr {
+CdrSizeCalculator::CdrSizeCalculator(CdrVersion v,size_t limit):version_(v),limit_(limit){}
+bool CdrSizeCalculator::bytes(size_t n){if(n>limit_-size_)return false;size_+=n;return true;}
+bool CdrSizeCalculator::array(size_t n,size_t w){
+    if(w!=1&&w!=2&&w!=4&&w!=8)return false;
+    if(!n)return true;
+    const size_t a=std::min(w,version_==CdrVersion::XCDR2?size_t(4):size_t(8));
+    const size_t p=(a-(size_-origin_)%a)%a;
+    if(p>limit_-size_||n>(limit_-size_-p)/w)return false;
+    size_+=p+n*w;return true;
+}
+bool CdrSizeCalculator::scalar(size_t w){return array(1,w);}
+bool CdrSizeCalculator::string(size_t n){
+    if(n>=std::numeric_limits<uint32_t>::max())return false;
+    auto tmp=*this;if(!tmp.scalar(4)||!tmp.bytes(n+1))return false;*this=tmp;return true;
+}
+bool CdrSizeCalculator::sequence(size_t n,size_t w){
+    if(n>std::numeric_limits<uint32_t>::max())return false;
+    auto tmp=*this;if(!tmp.scalar(4)||!tmp.array(n,w))return false;*this=tmp;return true;
+}
+bool CdrSizeCalculator::encapsulation(){if(size_||!bytes(4))return false;origin_=size_;return true;}
+bool CdrSizeCalculator::dheader(){return version_==CdrVersion::XCDR2&&scalar(4);}
+bool CdrSizeCalculator::emheader(uint8_t lc){return version_==CdrVersion::XCDR2&&lc<=7&&array(lc==4?2:1,4);}
+bool CdrSizeCalculator::parameter_header(uint32_t id,uint32_t length){return version_==CdrVersion::XCDR1&&id<=0x0fffffffu&&array(id<=0x3f00u&&length<=0xffffu?1:3,4);}
+size_t CdrSizeCalculator::size() const noexcept{return size_;}
+}
