@@ -133,22 +133,29 @@ bool CdrBuffer::write_array_ordered(const void* v,size_t n,size_t w,bool reverse
         data_.insert(data_.end(),src,src+len);
         pos_+=len;return true;
     }
-    // Keep the original small-array branches. Only a large non-reserved
-    // native append or large swapped append needs the chunked growth path.
-    if(native&&p&&p+len<=data_.capacity()-pos_){
-        data_.resize(pos_+p,0);
-        data_.insert(data_.end(),src,src+len);
-        pos_+=p+len;return true;
+    // Keep native reserved padding optimization separate from the swapped
+    // path. Both small paths use a single resize; large growth delegates to
+    // the existing chunk helper. This is a branch-layout experiment only.
+    if(native){
+        if(p+len<=data_.capacity()-pos_){
+            data_.resize(pos_+p,0);
+            data_.insert(data_.end(),src,src+len);
+        }else if(len>=16384){
+            if(pos_+p+len>data_.max_size())return false;
+            append_large_array(data_,src,n,w,p,true,limit_);
+        }else{
+            data_.resize(pos_+p+len,0);
+            std::memcpy(data_.data()+pos_+p,src,len);
+        }
+    }else{
+        if(len>=16384){
+            if(pos_+p+len>data_.max_size())return false;
+            append_large_array(data_,src,n,w,p,false,limit_);
+        }else{
+            data_.resize(pos_+p+len,0);
+            copy_endian_array(data_.data()+pos_+p,src,n,w);
+        }
     }
-    if(len>=16384){
-        if(pos_+p+len>data_.max_size())return false;
-        append_large_array(data_,src,n,w,p,native,limit_);
-        pos_+=p+len;return true;
-    }
-    data_.resize(pos_+p+len,0);
-    auto* dst=data_.data()+pos_+p;
-    if(native)std::memcpy(dst,src,len);
-    else copy_endian_array(dst,src,n,w);
     pos_+=p+len;return true;
 }
 bool CdrBuffer::read_array(void* v,size_t n,size_t w){
