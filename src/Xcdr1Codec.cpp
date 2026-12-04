@@ -38,11 +38,16 @@ bool Xcdr1Codec::read_parameter_header(CdrBuffer& b,ParameterHeader& out){
     
     return tx.commit([&]()->bool{
     if(b.version()!=CdrVersion::XCDR1) return false;
+    for(;;){
     uint32_t h=0;
     if(!b.read_scalar(&h,4)) return false;
     const bool le=b.endianness()==Endianness::LITTLE;
     const uint32_t pid=le?h&0xffffu:h>>16;
     uint32_t length=le?h>>16:h&0xffffu;
+    if((pid&0xbfffu)==0x3f03u){
+        if(length>b.remaining()||!b.seek(b.position()+length))return false;
+        continue;
+    }
     ParameterHeader p;
     if((pid&0xbfffu)==0x3f02u){if(length) return false; p.sentinel=true;}
     else if((pid&0xbfffu)==0x3f01u){
@@ -55,6 +60,7 @@ bool Xcdr1Codec::read_parameter_header(CdrBuffer& b,ParameterHeader& out){
     }
     if(length>b.remaining()) return false;
     p.end=b.position()+length; out=p; return true;
+    }
     }());
 }
 }
