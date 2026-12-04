@@ -3,9 +3,15 @@
 #include "dds/cdr/Xcdr2Codec.h"
 #include "dds/cdr/Xcdr1Codec.h"
 #include "dds/cdr/Encapsulation.h"
+#include "dds/cdr/AggregateCodec.h"
+#include "dds/cdr/CollectionCodec.h"
 #include <cstdlib>
 #include <random>
 using namespace dds::cdr;
+static bool body(CdrBuffer& b,void*){uint32_t x=0;return b.read_scalar(&x,4);}
+static MemberResult member(CdrBuffer& b,uint32_t id,void*){return id==1?(body(b,nullptr)?MemberResult::HANDLED:MemberResult::ERROR):MemberResult::UNKNOWN;}
+static bool branch(void*,uint32_t& id,BodyCodec& fn){id=1;fn=body;return true;}
+static bool element(CdrBuffer& b,size_t,void*){return body(b,nullptr);}
 int main(){
  std::mt19937 rng(20261204);
  for(auto v:{CdrVersion::XCDR1,CdrVersion::XCDR2})for(auto e:{Endianness::LITTLE,Endianness::BIG}){
@@ -15,11 +21,19 @@ int main(){
  for(auto& x:raw)x=static_cast<uint8_t>(rng());
  if(!b.load(raw.data(),raw.size()))std::abort();
  bool ok=false;
- switch(i%4){
+ switch(i%12){
  case 0:{std::string s;ok=ValueCodec::read_string(b,s,64);break;}
  case 1:{std::u16string s;ok=ValueCodec::read_wstring(b,s,64);break;}
  case 2:{std::vector<uint8_t> s;ok=ValueCodec::read_primitive_sequence(b,s,4,64);break;}
- default:{bool x=false;ok=ValueCodec::read_bool(b,x);break;}
+ case 3:{bool x=false;ok=ValueCodec::read_bool(b,x);break;}
+ case 4:{MemberHeader h;ok=Xcdr2Codec::read_member_header(b,h);break;}
+ case 5:{ParameterHeader h;ok=Xcdr1Codec::read_parameter_header(b,h);break;}
+ case 6:{size_t end=0;ok=Xcdr2Codec::read_delimited(b,end);break;}
+ case 7:ok=AggregateCodec::read_mutable(b,member,nullptr);break;
+ case 8:ok=AggregateCodec::read_mutable_union(b,body,branch,nullptr);break;
+ case 9:{size_t n=0;ok=CollectionCodec::read(b,CollectionKind::SEQUENCE,false,0,64,element,nullptr,n);break;}
+ case 10:{bool p=false;ok=v==CdrVersion::XCDR1?AggregateCodec::read_optional_xcdr1(b,1,p,body,nullptr):AggregateCodec::read_optional(b,p,body,nullptr);break;}
+ default:{Encapsulation h;ok=read_encapsulation(b,WireContext::RTPS,h);break;}
  }
  if(b.position()>raw.size()||(!ok&&b.position()!=0))std::abort();
  }
