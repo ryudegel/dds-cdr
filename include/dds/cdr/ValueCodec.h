@@ -1,9 +1,21 @@
 #pragma once
 #include "CdrBuffer.h"
 #include <string>
+#include <array>
 namespace dds::cdr {
 class ValueCodec {
 public:
+    // Canonical IEEE binary128 bits, most significant byte first.
+    using Float128=std::array<uint8_t,16>;
+    using AliasBody=bool (*)(CdrBuffer&,void*);
+    static bool write_float128(CdrBuffer&,const Float128&);
+    static bool read_float128(CdrBuffer&,Float128&);
+    static bool write_enum(CdrBuffer&,int32_t,unsigned bit_bound);
+    static bool read_enum(CdrBuffer&,int32_t&,unsigned bit_bound);
+    static bool write_bitmask(CdrBuffer&,uint64_t,unsigned bit_bound);
+    static bool read_bitmask(CdrBuffer&,uint64_t&,unsigned bit_bound);
+    static bool write_alias(CdrBuffer&,AliasBody,void*);
+    static bool read_alias(CdrBuffer&,AliasBody,void*);
     static bool write_bool(CdrBuffer&,bool);
     static bool read_bool(CdrBuffer&,bool&);
     static bool write_wstring(CdrBuffer&,const std::u16string&,size_t bound);
