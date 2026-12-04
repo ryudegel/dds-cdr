@@ -179,3 +179,5 @@ REV-01/02/03 P1 accepted for correction. String dynamic payload budget, cleared 
 Source [Gemini a63ef23 report](gemini/a63ef23-2026-12-04-rereview.md), structured intake, not verbatim; original chat retained. Reviewer grades are not release acceptance. No probe source/log attachments received. Claude deferred.
 
 - 0f68c1d CI 47350414048 failed cdr_map_profile on both release OSes and sanitizer; compare passed. REV-01 fix adjusted: preserve existing legacy shared element counts; independent string bytes charged up to buffer limit in legacy or configured split bytes. REV-04 and REV-06 implemented and regression tests added. CI pending.
+
+- REV-08: additive schema-minimum collection read API; legacy zero-byte contract retained, new positive-size schemas reject impossible counts before callbacks. Regression tests added. 33b25ba CI 47351254039 Linux/sanitizer/compare passed, MSVC C4456 test local shadowing fixed. New CI pending. Adapter adoption remains required.

@@ -18,5 +18,10 @@ public:
     // The existing overloads retain the 1.3 printed Rule 15 behavior.
     static bool write(CdrBuffer&,CollectionKind,bool primitive,size_t count,size_t bound,ElementCodec,void*,Xcdr2MapProfile);
     static bool read(CdrBuffer&,CollectionKind,bool primitive,size_t array_count,size_t bound,ElementCodec,void*,size_t& count,Xcdr2MapProfile);
+    // Schema-aware work preflight. min_element_bytes is a conservative
+    // lower bound on bytes consumed per element/pair, excluding inter-element
+    // padding. Zero explicitly permits zero-byte counted elements.
+    // Legacy overloads preserve their existing semantics (zero).
+    static bool read(CdrBuffer&,CollectionKind,bool primitive,size_t array_count,size_t bound,ElementCodec,void*,size_t& count,Xcdr2MapProfile,size_t min_element_bytes);
 };
 }

@@ -218,3 +218,6 @@ REV-01 charge strings against dynamic byte budget before allocation and validati
 
 ## REV-01 CI correction and REV-04/06
 0f68c1d CI 47350414048 compare passed, Linux/Windows/sanitizer failed cdr_map_profile because charging strings as one legacy shared element changed existing budget contract. Preserve legacy element accounting; strings instead charge independent cumulative bytes, default buffer limit in legacy mode and configured split limit otherwise. Do not relax map test. REV-04 raw reset_origin idle-only, ScopedOrigin and sample-start encapsulation retain intentional transitions. REV-06 explicit plain header option overload, strict unchanged. Added regressions; CI pending.
+
+## REV-08 and Windows strict warning correction
+33b25ba CI 47351254039 Linux, sanitizer, compare passed; Windows failed C4456 shadowing in new origin test, not a wire failure. Rename test local. Add schema-aware CollectionCodec::read min_element_bytes overload: O(1) counted preflight and per-callback progress lower bound; zero permits valid empty FINAL types and retains old overload semantics. Adapter must use the new contract for positive-size schemas. Tests cover million-count empty packet zero callbacks, exact count, callback underconsumption, budget rollback and explicit zero-size mode. CI pending.

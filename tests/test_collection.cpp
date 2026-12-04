@@ -57,4 +57,34 @@ int main(){
         check(b.consume_elements(1)&&!b.consume_elements(1));
         check(b.reset_output());
     }
+    // REV-08: a schema with nonempty elements can reject a large count
+    // before callbacks, while explicit zero-size schemas remain supported.
+    for(auto version:{CdrVersion::XCDR1,CdrVersion::XCDR2})
+    for(auto endian:{Endianness::LITTLE,Endianness::BIG}){
+        CdrBuffer b(version,endian);
+        const uint32_t million=1000000;
+        check(b.write_scalar(&million,4));
+        const auto wire=b.bytes();
+        size_t calls=0,count=99;
+        auto empty=[](CdrBuffer&,size_t,void* ctx){++*static_cast<size_t*>(ctx);return true;};
+        check(b.borrow_input(wire.data(),wire.size()));
+        check(!CollectionCodec::read(b,CollectionKind::SEQUENCE,true,0,million,empty,&calls,count,Xcdr2MapProfile::COUNTED,1)&&calls==0&&count==99&&b.position()==0);
+        check(b.consume_elements(million)&&!b.consume_elements(1));
+        check(b.reset_output());
+        const uint32_t two=2;const uint8_t payload[]={1,2};
+        check(b.write_scalar(&two,4)&&b.write_bytes(payload,2));
+        const auto sample=b.bytes();
+        check(b.borrow_input(sample.data(),sample.size()));
+        auto one=[](CdrBuffer& buf,size_t,void* ctx){uint8_t x=0;++*static_cast<size_t*>(ctx);return buf.read_bytes(&x,1);};
+        check(CollectionCodec::read(b,CollectionKind::SEQUENCE,true,0,2,one,&calls,count,Xcdr2MapProfile::COUNTED,1)&&count==2&&calls==2&&b.remaining()==0);
+        check(b.borrow_input(sample.data(),sample.size()));calls=0;count=99;
+        check(!CollectionCodec::read(b,CollectionKind::SEQUENCE,true,0,2,empty,&calls,count,Xcdr2MapProfile::COUNTED,1)&&calls==1&&count==99&&b.position()==0);
+        check(b.borrow_input(wire.data(),wire.size())&&b.configure_decode_limits(3,16));calls=0;
+        check(!CollectionCodec::read(b,CollectionKind::SEQUENCE,true,0,million,empty,&calls,count,Xcdr2MapProfile::COUNTED,0)&&calls==0&&b.position()==0);
+        check(b.reset_output()&&b.write_scalar(&two,4));
+        const auto zero_wire=b.bytes();check(b.borrow_input(zero_wire.data(),zero_wire.size()));
+        check(CollectionCodec::read(b,CollectionKind::SEQUENCE,true,0,2,empty,&calls,count,Xcdr2MapProfile::COUNTED,0)&&calls==2&&count==2);
+        check(b.reset_output());
+    }
+
 }

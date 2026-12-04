@@ -268,27 +268,27 @@ int main(){
  // surrounding aggregate. ScopedOrigin and sample-start framing still work.
  for(auto version:{CdrVersion::XCDR1,CdrVersion::XCDR2})
  for(auto endian:{Endianness::LITTLE,Endianness::BIG}){
-  CdrBuffer b(version,endian);
+  CdrBuffer origin_buffer(version,endian);
   const uint8_t first=1;
   const uint32_t value=0x11223344u;
   auto write=[](CdrBuffer& buf,void*){const uint8_t x=2;if(!buf.write_scalar(&x,1))return false;buf.reset_origin();return true;};
   auto read=[](CdrBuffer& buf,void*){uint8_t x=0;if(!buf.read_scalar(&x,1)||x!=2)return false;buf.reset_origin();return true;};
-  check(b.write_scalar(&first,1)&&AggregateCodec::write(b,Extensibility::FINAL,write,nullptr)&&b.write_scalar(&value,4)&&b.position()==8);
-  const auto wire=b.bytes();
-  check(b.borrow_input(wire.data(),wire.size())&&b.seek(1));
+  check(origin_buffer.write_scalar(&first,1)&&AggregateCodec::write(origin_buffer,Extensibility::FINAL,write,nullptr)&&origin_buffer.write_scalar(&value,4)&&origin_buffer.position()==8);
+  const auto wire=origin_buffer.bytes();
+  check(origin_buffer.borrow_input(wire.data(),wire.size())&&origin_buffer.seek(1));
   uint32_t actual=0;
-  check(AggregateCodec::read(b,Extensibility::FINAL,read,nullptr)&&b.read_scalar(&actual,4)&&actual==value&&b.remaining()==0);
-  check(b.reset_output());
-  {CdrBuffer::WriteTransaction outer(b);
-   check(write_encapsulation(b,Encoding::PLAIN,WireContext::RTPS)&&b.write_scalar(&first,1)&&b.write_scalar(&value,4)&&b.position()==12);
+  check(AggregateCodec::read(origin_buffer,Extensibility::FINAL,read,nullptr)&&origin_buffer.read_scalar(&actual,4)&&actual==value&&origin_buffer.remaining()==0);
+  check(origin_buffer.reset_output());
+  {CdrBuffer::WriteTransaction outer(origin_buffer);
+   check(write_encapsulation(origin_buffer,Encoding::PLAIN,WireContext::RTPS)&&origin_buffer.write_scalar(&first,1)&&origin_buffer.write_scalar(&value,4)&&origin_buffer.position()==12);
    check(outer.commit(true));}
-  check(b.reset_output());
-  {CdrBuffer::WriteTransaction outer(b);
-   check(write_encapsulation(b,Encoding::PLAIN,WireContext::RTPS));}
-  check(b.bytes().empty()&&b.position()==0&&b.write_scalar(&first,1)&&b.write_scalar(&value,4)&&b.position()==8);
-  check(b.reset_output());
-  {CdrBuffer::ScopedOrigin scoped(b);check(!write_encapsulation(b,Encoding::PLAIN,WireContext::RTPS));}
-  check(b.bytes().empty()&&b.position()==0);
+  check(origin_buffer.reset_output());
+  {CdrBuffer::WriteTransaction outer(origin_buffer);
+   check(write_encapsulation(origin_buffer,Encoding::PLAIN,WireContext::RTPS));}
+  check(origin_buffer.bytes().empty()&&origin_buffer.position()==0&&origin_buffer.write_scalar(&first,1)&&origin_buffer.write_scalar(&value,4)&&origin_buffer.position()==8);
+  check(origin_buffer.reset_output());
+  {CdrBuffer::ScopedOrigin scoped(origin_buffer);check(!write_encapsulation(origin_buffer,Encoding::PLAIN,WireContext::RTPS));}
+  check(origin_buffer.bytes().empty()&&origin_buffer.position()==0);
  }
 
 }
