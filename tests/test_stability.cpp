@@ -23,4 +23,20 @@ int main(){
  check(!CollectionCodec::read(b,CollectionKind::SEQUENCE,true,0,SIZE_MAX,empty,nullptr,n)&&b.position()==0);
  std::vector<uint8_t> nested(1024,1);check(b.load(nested.data(),nested.size()));check(!recurse(b,nullptr)&&b.position()==0);
  CdrBuffer v1(CdrVersion::XCDR1,Endianness::LITTLE);size_t marker=0;check(!Xcdr2Codec::begin_delimited(v1,marker));
+ check(b.configure_decode_limits(2,8));
+ const uint8_t three[]={3,0,0,0};check(b.load(three,4));
+ check(!CollectionCodec::read(b,CollectionKind::SEQUENCE,true,0,SIZE_MAX,empty,nullptr,n));
+ check(b.position()==0);
+ check(b.load(nested.data(),nested.size()));check(!recurse(b,nullptr)&&b.position()==0);
+ CdrBuffer w(CdrVersion::XCDR2,Endianness::LITTLE);
+ check(w.write_scalar(&x,4));
+ try {
+   CdrBuffer::WriteTransaction outer(w);check(outer.valid());check(w.write_scalar(&x,4));
+   {CdrBuffer::WriteTransaction inner(w);check(inner.valid());check(!w.patch_u32(4,0));check(w.write_scalar(&x,4));check(inner.commit(true));}
+   throw 1;
+ } catch(int) {}
+ check(w.bytes()==old&&w.position()==4);
+ check(b.load(old.data(),old.size()));
+ try {CdrBuffer::ReadTransaction outer(b);check(b.consume_elements(2));{CdrBuffer::ReadTransaction inner(b);check(b.read_scalar(&x,4));check(inner.commit(true));}throw 1;}catch(int){}
+ check(b.position()==0&&b.consume_elements(2));
 }
