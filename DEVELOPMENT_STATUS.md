@@ -194,3 +194,6 @@ fafc2db CI 47339978069 and 48a7c27 CI 47339837461 all four jobs successful. Add 
 
 ## R02 fresh swapped sequence candidate
 fafc2db CI 47339978069: all four jobs passed; b6503d7 comparison (288 cases) fresh BE 128KiB worst +4.94% time, fresh BE 8MiB worst +14.66%, 128B reused BE write worst +12.32%, 8MiB reused BE sequence upper-middle 44.61% shorter. Immediate comparison noisy at large sizes. Candidate changes only fresh swapped sequences 16–256KiB: copy construct result from wire then convert in place, avoiding chunk append and zero initialization. No changes to small writes or >256KiB conversion. Threshold tests use independent nonuniform golden wire, unaligned XCDR1 padding, truncation, both versions and widths 2/4/8/16. Compare against immediate parent and legacy baseline; candidate must be judged by actual CI. No release sign-off.
+
+## Pre-review public API audit
+Reject direct output overlap in standalone inspect_encapsulation, invalid WireContext in write_encapsulation, and invalid Extensibility before aggregate callbacks. New regression tests use typed output object in supplied input backing storage and invalid enum values, both versions/orders. No valid wire change. Generic callback ownership and correct schema policy remain caller responsibilities. CI pending.

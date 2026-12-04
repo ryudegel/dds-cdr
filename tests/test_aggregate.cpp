@@ -10,6 +10,17 @@ static bool get(CdrBuffer& b,void*){uint32_t x=0;return b.read_scalar(&x,4)&&x==
 static bool put_mut(CdrBuffer& b,void*){return Xcdr2Codec::write_member_header(b,1,false,2)&&put(b,nullptr);}
 static bool get_mut(CdrBuffer& b,void*){MemberHeader h;return Xcdr2Codec::read_member_header(b,h)&&h.id==1&&get(b,nullptr)&&b.position()==h.end;}
 int main(){
+    for(auto version:{CdrVersion::XCDR1,CdrVersion::XCDR2})
+    for(auto endian:{Endianness::LITTLE,Endianness::BIG}){
+        CdrBuffer invalid(version,endian);
+        const auto kind=static_cast<Extensibility>(99);
+        size_t calls=0;
+        auto body=[](CdrBuffer&,void* ctx){++*static_cast<size_t*>(ctx);return true;};
+        check(!AggregateCodec::write(invalid,kind,body,&calls)&&calls==0&&invalid.position()==0&&invalid.bytes().empty());
+        const uint8_t raw[]={0,0,0,0};
+        check(invalid.borrow_input(raw,sizeof(raw)));
+        check(!AggregateCodec::read(invalid,kind,body,&calls)&&calls==0&&invalid.position()==0);
+    }
     for(auto e:{Extensibility::FINAL,Extensibility::APPENDABLE,Extensibility::MUTABLE}){
         CdrBuffer b(CdrVersion::XCDR2,Endianness::LITTLE);
         check(AggregateCodec::write(b,e,e==Extensibility::MUTABLE?put_mut:put,nullptr));

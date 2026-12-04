@@ -7,9 +7,14 @@
 #include <optional>
 #include <limits>
 namespace dds::cdr {
+namespace {
+bool valid_extensibility(Extensibility e) noexcept {
+    return e==Extensibility::FINAL||e==Extensibility::APPENDABLE||e==Extensibility::MUTABLE;
+}
+}
 bool AggregateCodec::write(CdrBuffer& b,Extensibility e,BodyCodec fn,void* ctx){
     CdrBuffer::WriteTransaction tx(b);
-    if(!fn||!tx.valid())return false;
+    if(!fn||!tx.valid()||!valid_extensibility(e))return false;
     if(b.version()!=CdrVersion::XCDR2||e==Extensibility::FINAL)return tx.commit(fn(b,ctx));
     size_t marker=0;
     return tx.commit(Xcdr2Codec::begin_delimited(b,marker)&&fn(b,ctx)&&Xcdr2Codec::end_delimited(b,marker));
@@ -19,7 +24,7 @@ bool AggregateCodec::read(CdrBuffer& b,Extensibility e,BodyCodec fn,void* ctx){
     if(!b.depth_valid())return false;
     
     return tx.commit([&]()->bool{
-    if(!fn)return false;
+    if(!fn||!valid_extensibility(e))return false;
     if(b.version()!=CdrVersion::XCDR2||e==Extensibility::FINAL)return fn(b,ctx);
     size_t end=0;
     if(!Xcdr2Codec::read_delimited_body(b,end))return false;

@@ -11,6 +11,16 @@ int main(){
         CdrBuffer b(v,e);
         check(write_encapsulation(b,enc,WireContext::RTPS));
         const auto id=b.bytes().at(1);
+        struct Sample {std::array<uint8_t,4> header;Encapsulation out;};
+        Sample aliased{{0,id,0,0},{}};
+        aliased.out.padding=99;
+        const auto* sample=reinterpret_cast<const uint8_t*>(&aliased);
+        check(!inspect_encapsulation(sample,sizeof(aliased),WireContext::RTPS,aliased.out)&&aliased.out.padding==99);
+        check(!inspect_encapsulation(sample,sizeof(aliased),WireContext::RTPS,aliased.out,RtpsOptionsPolicy::IGNORE_UNASSIGNED)&&aliased.out.padding==99);
+        Encapsulation independent;
+        check(inspect_encapsulation(sample,sizeof(aliased),WireContext::RTPS,independent)&&independent.padding==0);
+        CdrBuffer invalid(v,e);
+        check(!write_encapsulation(invalid,enc,static_cast<WireContext>(99))&&invalid.position()==0&&invalid.bytes().empty());
         for(uint8_t pad:{uint8_t(0),uint8_t(1),uint8_t(2),uint8_t(3)})
         for(uint8_t high:{uint8_t(0),uint8_t(1),uint8_t(128),uint8_t(255)})
         for(uint8_t flags:{uint8_t(0),uint8_t(4),uint8_t(128),uint8_t(252)}){

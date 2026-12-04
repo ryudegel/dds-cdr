@@ -14,6 +14,11 @@ bool inspect_encapsulation(const uint8_t* d,size_t n,WireContext c,Encapsulation
 bool inspect_encapsulation(const uint8_t* d,size_t n,WireContext c,Encapsulation& out,RtpsOptionsPolicy policy){
     if(!d||n<4||d[0]||(c!=WireContext::RTPS&&c!=WireContext::XTYPES)||
        (policy!=RtpsOptionsPolicy::STRICT&&policy!=RtpsOptionsPolicy::IGNORE_UNASSIGNED))return false;
+    // Standalone inspection also promises read-only input. Reject an
+    // output object anywhere in the supplied sample, not just its header.
+    const auto input=reinterpret_cast<uintptr_t>(d);
+    const auto output=reinterpret_cast<uintptr_t>(&out);
+    if(output>=input?output-input<n:input-output<sizeof(out))return false;
     const bool rtps=c==WireContext::RTPS;
     const uint8_t pad=rtps?static_cast<uint8_t>(d[3]&3u):uint8_t(0);
     if(!rtps||policy==RtpsOptionsPolicy::STRICT){
@@ -35,7 +40,7 @@ bool inspect_encapsulation(const uint8_t* d,size_t n,WireContext c,Encapsulation
     out=e; return true;
 }
 bool write_encapsulation(CdrBuffer& b,Encoding e,WireContext c){
-    if(b.position()!=0 || (e!=Encoding::PLAIN&&e!=Encoding::DELIMITED&&e!=Encoding::PARAMETER_LIST)) return false;
+    if(b.position()!=0 || (c!=WireContext::RTPS&&c!=WireContext::XTYPES) || (e!=Encoding::PLAIN&&e!=Encoding::DELIMITED&&e!=Encoding::PARAMETER_LIST)) return false;
     unsigned id=0;
     if(b.version()==CdrVersion::XCDR1){
         if(e==Encoding::DELIMITED) return false;

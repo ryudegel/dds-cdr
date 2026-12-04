@@ -11,6 +11,7 @@ struct Encapsulation {
     Encoding encoding=Encoding::PLAIN;
     uint8_t padding=0;
 };
+// Read-only input; out must not overlap any byte of the supplied sample.
 bool inspect_encapsulation(const uint8_t* data,size_t size,WireContext context,Encapsulation& out);
 bool inspect_encapsulation(const uint8_t* data,size_t size,WireContext context,Encapsulation& out,RtpsOptionsPolicy policy);
 bool write_encapsulation(CdrBuffer& b,Encoding encoding,WireContext context);
