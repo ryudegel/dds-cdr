@@ -3,6 +3,9 @@
 #include <cstring>
 #include <limits>
 #include <functional>
+#ifdef _MSC_VER
+#include <intrin.h>
+#endif
 namespace dds::cdr {
 CdrBuffer::CdrBuffer(CdrVersion v, Endianness e, size_t limit):budget_(limit),version_(v),endian_(e),limit_(limit){}
 bool CdrBuffer::padding(size_t w,size_t& p) const noexcept {
@@ -15,6 +18,63 @@ bool CdrBuffer::padding(size_t w,size_t& p) const noexcept {
 bool CdrBuffer::swap_needed() const noexcept {
     const uint16_t one=1;
     return (*reinterpret_cast<const uint8_t*>(&one)==1)!=(endian_==Endianness::LITTLE);
+}
+namespace {
+inline uint16_t reverse_bits_by_byte(uint16_t v) noexcept {
+#if defined(_MSC_VER)
+    return _byteswap_ushort(v);
+#else
+    return static_cast<uint16_t>((v>>8)|(v<<8));
+#endif
+}
+inline uint32_t reverse_bits_by_byte(uint32_t v) noexcept {
+#if defined(_MSC_VER)
+    return _byteswap_ulong(v);
+#elif defined(__GNUC__) || defined(__clang__)
+    return __builtin_bswap32(v);
+#else
+    return (v>>24)|((v>>8)&0x0000ff00u)|((v<<8)&0x00ff0000u)|(v<<24);
+#endif
+}
+inline uint64_t reverse_bits_by_byte(uint64_t v) noexcept {
+#if defined(_MSC_VER)
+    return _byteswap_uint64(v);
+#elif defined(__GNUC__) || defined(__clang__)
+    return __builtin_bswap64(v);
+#else
+    return (uint64_t{reverse_bits_by_byte(static_cast<uint32_t>(v))}<<32)
+         | reverse_bits_by_byte(static_cast<uint32_t>(v>>32));
+#endif
+}
+template<class UInt>
+void copy_swapped(uint8_t* dst,const uint8_t* src,size_t n) noexcept {
+    for(size_t i=0;i<n;++i){
+        UInt x;
+        std::memcpy(&x,src+i*sizeof(UInt),sizeof(UInt));
+        x=reverse_bits_by_byte(x);
+        std::memcpy(dst+i*sizeof(UInt),&x,sizeof(UInt));
+    }
+}
+// memcpy loads/stores accept unaligned caller and wire addresses. Aliasing,
+// bounds and the remaining cursor contract are enforced at each caller.
+void copy_endian_array(uint8_t* dst,const uint8_t* src,size_t n,size_t width) noexcept {
+    switch(width){
+    case 2: copy_swapped<uint16_t>(dst,src,n);break;
+    case 4: copy_swapped<uint32_t>(dst,src,n);break;
+    case 8: copy_swapped<uint64_t>(dst,src,n);break;
+    case 16:
+        for(size_t i=0;i<n;++i){
+            uint64_t lo,hi;
+            std::memcpy(&lo,src+16*i,8);
+            std::memcpy(&hi,src+16*i+8,8);
+            lo=reverse_bits_by_byte(lo);
+            hi=reverse_bits_by_byte(hi);
+            std::memcpy(dst+16*i,&hi,8);
+            std::memcpy(dst+16*i+8,&lo,8);
+        }
+        break;
+    }
+}
 }
 bool CdrBuffer::write_array(const void* v,size_t n,size_t w){
     size_t p=0;
@@ -35,7 +95,7 @@ bool CdrBuffer::write_array(const void* v,size_t n,size_t w){
     data_.resize(pos_+p+len,0);
     auto* dst=data_.data()+pos_+p;
     if(native)std::memcpy(dst,src,len);
-    else for(size_t i=0;i<n;++i)for(size_t j=0;j<w;++j)dst[i*w+j]=src[i*w+w-1-j];
+    else copy_endian_array(dst,src,n,w);
     pos_+=p+len;return true;
 }
 bool CdrBuffer::read_array(void* v,size_t n,size_t w){
@@ -48,7 +108,7 @@ bool CdrBuffer::read_array(void* v,size_t n,size_t w){
     if(aliases(v,len))return false;
     auto* dst=static_cast<uint8_t*>(v);
     if(!swap_needed()||w==1)std::memcpy(dst,src,len);
-    else for(size_t i=0;i<n;++i)for(size_t j=0;j<w;++j)dst[i*w+j]=src[i*w+w-1-j];
+    else copy_endian_array(dst,src,n,w);
     pos_+=p+len;return true;
 }
 bool CdrBuffer::write_scalar(const void* v,size_t w){

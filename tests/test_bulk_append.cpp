@@ -14,7 +14,7 @@ int main(){
         const size_t alignment=std::min(width,version==CdrVersion::XCDR1?size_t(8):size_t(4));
         const bool reverse=host_le!=(endian==Endianness::LITTLE);
         const size_t count=131072/width;
-        std::vector<uint8_t> src(count*width);
+        std::vector<uint8_t> src(count*width+1); // intentionally unaligned caller buffers
         for(size_t i=0;i<src.size();++i)src[i]=static_cast<uint8_t>((i*17+3)%251);
         for(size_t prefix:{size_t(0),size_t(1),alignment}){
             const std::vector<uint8_t> initial(prefix,0xa5);
@@ -23,7 +23,7 @@ int main(){
             expected.insert(expected.end(),pad,0);
             for(size_t i=0;i<count;++i)
                 for(size_t j=0;j<width;++j)
-                    expected.push_back(src[i*width+(reverse?width-1-j:j)]);
+                    expected.push_back(src[1+i*width+(reverse?width-1-j:j)]);
             CdrBuffer b(version,endian,expected.size());
             for(bool reserve:{false,true}){
                 check(b.release_storage());
@@ -31,19 +31,23 @@ int main(){
                 check(b.write_bytes(initial.data(),initial.size()));
                 const auto original=b.bytes();
                 {CdrBuffer::WriteTransaction tx(b);
-                 check(tx.valid()&&b.write_array(src.data(),count,width)&&b.bytes()==expected);}
+                 check(tx.valid()&&b.write_array(src.data()+1,count,width)&&b.bytes()==expected);}
                 check(b.bytes()==original&&b.position()==prefix);
-                check(b.write_array(src.data(),count,width)&&b.bytes()==expected);
-                check(!b.write_array(src.data(),1,width)&&b.bytes()==expected);
+                check(b.write_array(src.data()+1,count,width)&&b.bytes()==expected);
+                check(!b.write_array(src.data()+1,1,width)&&b.bytes()==expected);
                 check(!b.write_array(b.bytes().data(),1,width)&&b.bytes()==expected);
                 check(b.borrow_input(expected.data(),expected.size())&&b.seek(prefix));
                 std::vector<uint8_t> decoded(src.size());
-                check(b.read_array(decoded.data(),count,width)&&decoded==src&&b.remaining()==0);
+                check(b.read_array(decoded.data()+1,count,width)&&std::equal(decoded.begin()+1,decoded.end(),src.begin()+1)&&b.remaining()==0);
+                check(b.reset_output());
+                check(b.borrow_input(expected.data(),expected.size()-1)&&b.seek(prefix));
+                const auto before=decoded;
+                check(!b.read_array(decoded.data()+1,count,width)&&decoded==before&&b.position()==prefix);
                 check(b.reset_output());
             }
             CdrBuffer too_small(version,endian,expected.size()-1);
             check(too_small.write_bytes(initial.data(),initial.size()));
-            check(!too_small.write_array(src.data(),count,width)&&too_small.bytes()==initial&&too_small.position()==prefix);
+            check(!too_small.write_array(src.data()+1,count,width)&&too_small.bytes()==initial&&too_small.position()==prefix);
         }
     }
     // Native-order aligned array self-alias must be rejected even if growth
