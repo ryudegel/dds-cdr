@@ -131,3 +131,6 @@ R01 matched comparison CI 47324307976 success: 40/40 conditions faster, 27.0–5
 
 ## Bulk write growth and swapped chunk path (F06)
 Padded native writes now pre-reserve bounded geometric growth and append without payload zero fill. Large swapped writes (>=16 KiB) convert via 4 KiB stack chunks and append into reserved vector; small swaps retain existing direct path. Wire and rollback behavior maintained. Boundary/partial-chunk tests and matched b6503d7 comparison for fresh/reuse array writes and sequence reads added. CI pending; chunk threshold is experimental and subject to measured regression review. No global performance claim.
+
+## Bulk performance regression follow-up
+11997d1/9b6441f all CI jobs passed, but 288-condition compare showed regressions in fresh small writes and fresh BE sequence reads. 8 MiB reused sequence reads improved 47–57%; reused BE writes 7.8–21%. Split large scratch frame out of hot writer and restore small padded growth path; rerun same baseline b6503d7. Fresh BE sequence still requires investigation. F06/R02 remain PARTIAL until measured, no product no-regression claim.

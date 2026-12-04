@@ -87,6 +87,32 @@ void copy_endian_array(uint8_t* dst,const uint8_t* src,size_t n,size_t width) no
         break;
     }
 }
+// Keep the large scratch frame out of the hot small-array writer. This is a
+// compiler hint only; semantics and portability do not depend on inlining.
+#if defined(_MSC_VER)
+__declspec(noinline)
+#elif defined(__GNUC__) || defined(__clang__)
+__attribute__((noinline))
+#endif
+void append_large_array(std::vector<uint8_t>& data,const uint8_t* src,size_t n,size_t w,size_t p,bool native,size_t limit){
+    const size_t pos=data.size(),end=pos+p+n*w;
+    if(end>data.capacity()){
+        const size_t cap=std::min(limit,data.max_size());
+        const size_t growth=pos>cap-pos?cap:pos*2;
+        data.reserve(std::max(end,growth));
+    }
+    data.resize(pos+p,0);
+    if(native){data.insert(data.end(),src,src+n*w);return;}
+    constexpr size_t chunk_bytes=4096;
+    std::array<uint8_t,chunk_bytes> chunk;
+    const size_t per_chunk=chunk_bytes/w;
+    for(size_t done=0;done<n;){
+        const size_t count=std::min(per_chunk,n-done);
+        copy_endian_array(chunk.data(),src+done*w,count,w);
+        data.insert(data.end(),chunk.data(),chunk.data()+count*w);
+        done+=count;
+    }
+}
 }
 bool CdrBuffer::write_array(const void* v,size_t n,size_t w){
     return write_array_ordered(v,n,w,swap_needed());
@@ -107,37 +133,24 @@ bool CdrBuffer::write_array_ordered(const void* v,size_t n,size_t w,bool reverse
         data_.insert(data_.end(),src,src+len);
         pos_+=len;return true;
     }
-    // For padded native writes, reserve before changing size so even growth
-    // preserves the original bytes/cursor on allocation failure.
-    // For large swapped writes, convert bounded chunks and append live bytes.
-    // Small swapped writes keep the direct path to avoid extra copy overhead.
-    constexpr size_t chunk_bytes=4096;
-    if(native||len>=chunk_bytes*4){
-        const size_t end=pos_+p+len;
-        if(end>data_.capacity()){
-            const size_t max_capacity=std::min(limit_,data_.max_size());
-            if(end>max_capacity)return false;
-            // Preserve amortized growth rather than reserve exactly for every
-            // small append. All additions are bounded by max_capacity.
-            const size_t growth=pos_>max_capacity-pos_?max_capacity:pos_*2;
-            data_.reserve(std::max(end,growth));
-        }
+    // Small padded native writes retain the earlier single-growth path.
+    // Reserved native writes need only initialize padding, not payload.
+    if(native&&p+len<=data_.capacity()-pos_){
         data_.resize(pos_+p,0);
-        if(native)data_.insert(data_.end(),src,src+len);
-        else {
-            std::array<uint8_t,chunk_bytes> chunk;
-            const size_t per_chunk=chunk_bytes/w;
-            for(size_t done=0;done<n;){
-                const size_t count=std::min(per_chunk,n-done);
-                copy_endian_array(chunk.data(),src+done*w,count,w);
-                data_.insert(data_.end(),chunk.data(),chunk.data()+count*w);
-                done+=count;
-            }
-        }
-        pos_=end;return true;
+        data_.insert(data_.end(),src,src+len);
+        pos_+=p+len;return true;
+    }
+    // Use the separate large path only where the full payload is substantial.
+    // Reserve before append, so an allocation failure cannot alter live bytes.
+    if(len>=16384){
+        if(pos_+p+len>data_.max_size())return false;
+        append_large_array(data_,src,n,w,p,native,limit_);
+        pos_+=p+len;return true;
     }
     data_.resize(pos_+p+len,0);
-    copy_endian_array(data_.data()+pos_+p,src,n,w);
+    auto* dst=data_.data()+pos_+p;
+    if(native)std::memcpy(dst,src,len);
+    else copy_endian_array(dst,src,n,w);
     pos_+=p+len;return true;
 }
 bool CdrBuffer::read_array(void* v,size_t n,size_t w){
