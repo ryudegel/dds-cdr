@@ -3,10 +3,12 @@
 #include "dds/cdr/AggregateCodec.h"
 #include "dds/cdr/CollectionCodec.h"
 #include "dds/cdr/Xcdr2Codec.h"
+#include "dds/cdr/ValueCodec.h"
 #include <cstdlib>
 using namespace dds::cdr;
 static void check(bool x){if(!x)std::abort();}
 static bool recurse(CdrBuffer& b,void*){bool present=false;return AggregateCodec::read_optional(b,present,recurse,nullptr);}
+static bool alias_recurse(CdrBuffer& b,void*){return ValueCodec::read_alias(b,alias_recurse,nullptr);}
 int main(){
  CdrBuffer b(CdrVersion::XCDR2,Endianness::LITTLE);
  uint32_t x=0x11223344;
@@ -39,4 +41,17 @@ int main(){
  check(b.load(old.data(),old.size()));
  try {CdrBuffer::ReadTransaction outer(b);check(b.consume_elements(2));{CdrBuffer::ReadTransaction inner(b);check(b.read_scalar(&x,4));check(inner.commit(true));}throw 1;}catch(int){}
  check(b.position()==0&&b.consume_elements(2));
+ check(b.load(old.data(),old.size()));
+ check(!alias_recurse(b,nullptr)&&b.position()==0);
+ check(!w.write_bytes(w.bytes().data(),w.bytes().size()+1));
+ check(!w.write_scalar(w.bytes().data(),4));
+ check(w.bytes()==old);
+ CdrBuffer seq(CdrVersion::XCDR2,Endianness::LITTLE);
+ uint32_t values[]={1,2,3};
+ check(ValueCodec::write_primitive_sequence(seq,values,3,4,3));
+ auto encoded=seq.bytes();
+ check(seq.load(encoded.data(),encoded.size()));
+ check(seq.configure_decode_limits(2,8));
+ std::vector<uint8_t> decoded;
+ check(!ValueCodec::read_primitive_sequence(seq,decoded,4,3)&&seq.position()==0&&decoded.empty());
 }
