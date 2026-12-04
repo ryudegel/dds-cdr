@@ -54,4 +54,14 @@ int main(){
  check(seq.configure_decode_limits(2,8));
  std::vector<uint8_t> decoded;
  check(!ValueCodec::read_primitive_sequence(seq,decoded,4,3)&&seq.position()==0&&decoded.empty());
+ CdrBuffer packet(CdrVersion::XCDR2,Endianness::LITTLE);
+ check(packet.load(p,sizeof p));
+ {CdrBuffer::ReadTransaction tx(packet);check(!read_encapsulation(packet,WireContext::RTPS,h));check(packet.position()==0);}
+ check(read_encapsulation(packet,WireContext::RTPS,h)&&packet.remaining()==1);
+ CdrBuffer writer(CdrVersion::XCDR2,Endianness::LITTLE);
+ check(write_encapsulation(writer,Encoding::PLAIN,WireContext::RTPS));
+ uint8_t byte=7;check(writer.write_bytes(&byte,1));
+ const auto before=writer.bytes();
+ {CdrBuffer::WriteTransaction tx(writer);check(tx.valid());check(!finish_rtps_encapsulation(writer));check(writer.bytes()==before);check(tx.commit(true));}
+ check(finish_rtps_encapsulation(writer)&&writer.bytes().size()==8);
 }
