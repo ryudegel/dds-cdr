@@ -114,7 +114,8 @@ bool ValueCodec::read_bitmask(CdrBuffer& b,uint64_t& v,unsigned bits){
     else if(bits<=16){uint16_t t=0;if(!b.read_scalar(&t,2))return false;x=t;}
     else if(bits<=32){uint32_t t=0;if(!b.read_scalar(&t,4))return false;x=t;}
     else if(!b.read_scalar(&x,8))return false;
-    if(bits<64&&(x>>bits))return false;
+    // DDS-XTypes 1.3 Table 33: unused wire bits have unspecified state.
+    if(bits<64)x&=(uint64_t{1}<<bits)-1;
     if(!tx.commit(true))return false;
     v=x;return true;
 }

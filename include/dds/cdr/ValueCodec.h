@@ -12,6 +12,7 @@ public:
     static bool read_float128(CdrBuffer&,Float128&);
     static bool write_enum(CdrBuffer&,int32_t,unsigned bit_bound);
     static bool read_enum(CdrBuffer&,int32_t&,unsigned bit_bound);
+    // Encode rejects out-of-bound API values; decode ignores unused wire bits.
     static bool write_bitmask(CdrBuffer&,uint64_t,unsigned bit_bound);
     static bool read_bitmask(CdrBuffer&,uint64_t&,unsigned bit_bound);
     static bool write_alias(CdrBuffer&,AliasBody,void*);

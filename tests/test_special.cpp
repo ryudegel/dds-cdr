@@ -28,6 +28,25 @@ int main(){
       std::vector<uint8_t> g(bits/8,0);g[le?g.size()-1:0]=128;check(b.bytes()==g);
       check(b.load(g.data(),g.size()));uint64_t y=0;check(ValueCodec::read_bitmask(b,y,bits)&&y==x);
     }
+    // Table 33: nonzero unused wire bits do not belong to the bitmask.
+    for(unsigned bits:{1u,7u,8u,9u,15u,16u,17u,31u,32u,33u,63u,64u}){
+      const unsigned width=bits<=8?1u:bits<=16?2u:bits<=32?4u:8u;
+      const uint64_t mask=bits==64?UINT64_MAX:(uint64_t{1}<<bits)-1;
+      std::vector<uint8_t> wire(width,0xff);
+      wire[le?0u:width-1]=0xfd;
+      CdrBuffer b(v,e);uint64_t value=0;
+      check(b.load(wire.data(),wire.size()));
+      check(ValueCodec::read_bitmask(b,value,bits)&&value==(mask&~uint64_t{2})&&b.remaining()==0);
+      check(b.load(wire.data(),wire.size()-1));value=0x1234;
+      check(!ValueCodec::read_bitmask(b,value,bits)&&value==0x1234&&b.position()==0);
+      check(!ValueCodec::read_bitmask(b,value,0)&&!ValueCodec::read_bitmask(b,value,65)&&value==0x1234&&b.position()==0);
+      CdrBuffer out(v,e);
+      if(bits<64)check(!ValueCodec::write_bitmask(out,uint64_t{1}<<bits,bits)&&out.bytes().empty());
+      check(ValueCodec::write_bitmask(out,mask,bits));
+      std::vector<uint8_t> expected(width,0);
+      for(unsigned i=0;i<width;++i)expected[le?i:width-1-i]=static_cast<uint8_t>(mask>>(8u*i));
+      check(out.bytes()==expected);
+    }
     CdrBuffer a(v,e);uint16_t x=0x1234;
     auto put=[](CdrBuffer& b,void* p){return b.write_scalar(p,2);};
     auto get=[](CdrBuffer& b,void* p){return b.read_scalar(p,2);};

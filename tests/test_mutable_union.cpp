@@ -17,6 +17,23 @@ static bool branch(CdrBuffer& b,void* p){
     return !s.fail;
 }
 static bool select(void* p,uint32_t& id,BodyCodec& fn){id=5;fn=static_cast<State*>(p)->no_branch?nullptr:branch;return true;}
+static bool select_write(void*,uint32_t& id,BodyCodec& fn){id=5;fn=put64;return true;}
+// Independent widths/flags/lengths from XTypes 1.3 rules (22), (24), (27), (28).
+static void golden(CdrVersion v,Endianness e){
+    const bool le=e==Endianness::LITTLE;
+    const bool v2=v==CdrVersion::XCDR2;
+    const std::vector<uint8_t> raw=v2
+        ? (le?std::vector<uint8_t>{28,0,0,0, 0,0,0,0xc0, 4,0,0,0, 7,0,0,0, 5,0,0,0x40, 8,0,0,0, 0xf0,0xde,0xbc,0x9a,0x78,0x56,0x34,0x12}
+             :std::vector<uint8_t>{0,0,0,28, 0xc0,0,0,0, 0,0,0,4, 0,0,0,7, 0x40,0,0,5, 0,0,0,8, 0x12,0x34,0x56,0x78,0x9a,0xbc,0xde,0xf0})
+        : (le?std::vector<uint8_t>{0,0x40,4,0, 7,0,0,0, 5,0,8,0, 0xf0,0xde,0xbc,0x9a,0x78,0x56,0x34,0x12, 2,0x7f,0,0}
+             :std::vector<uint8_t>{0x40,0,0,4, 0,0,0,7, 0,5,0,8, 0x12,0x34,0x56,0x78,0x9a,0xbc,0xde,0xf0, 0x7f,2,0,0});
+    CdrBuffer b(v,e);
+    check(AggregateCodec::write_mutable_union(b,put32,4,select_write,8,nullptr)&&b.bytes()==raw);
+    check(b.borrow_input(raw.data(),raw.size()));
+    State state;
+    check(AggregateCodec::read_mutable_union(b,disc,select,&state)
+          &&b.remaining()==0&&state.disc_calls==1&&state.branch_calls==1);
+}
 struct Spec {uint32_t id;bool mu;};
 static std::vector<uint8_t> make(CdrVersion v,Endianness e,const std::vector<Spec>& specs){
     CdrBuffer b(v,e);size_t marker=0;
@@ -28,6 +45,7 @@ static std::vector<uint8_t> make(CdrVersion v,Endianness e,const std::vector<Spe
 int main(){
     for(auto v:{CdrVersion::XCDR1,CdrVersion::XCDR2})
     for(auto e:{Endianness::LITTLE,Endianness::BIG}){
+        golden(v,e);
         CdrBuffer b(v,e);
         for(const auto& specs:std::vector<std::vector<Spec>>{{{0,true},{5,true}},{{5,true},{0,true}},{{9,false},{5,false},{0,true}}}){
             auto raw=make(v,e,specs);
