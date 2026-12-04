@@ -31,3 +31,6 @@ Sizes 64 B, 256 B, 1/2/4/16/64/128/256/512 KiB, 1/2/4/8/16/32/64 MiB; extend bey
 - DSS product stages: single app first (XML/IDL, UMAA, CRUD up to ~10k per topic, Cond 0-4), then lock crash/performance, then UDP notification (<2 KiB payload, >=2 KiB key and SHM restore; exact threshold semantics to confirm). DDS conversion user verifies.
 ## Handoff procedure
 Read this file and current source, inspect latest commit and Actions, continue actual code changes and regression tests. Commit changes and report verified vs pending results, blockers and assumptions. Update this file at meaningful milestones. Do not claim background monitoring unless configured.
+
+## Union transaction follow-up
+Previous head 64414971cb538077917f563fad5045bbb5f0a4d0: Actions run 47294612498 reported success (workflow-level). Added explicit read/write union-body and selected-union transactional APIs; legacy raw helpers retained for compatibility and require caller-owned transaction. Added XCDR1/XCDR2 regression cases for failure, exception and read-depth rejection. New CI pending; stability remains 95% until verified. Adapter call sites must use directional APIs. External callback state is not rolled back by buffer transactions.

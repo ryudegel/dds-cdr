@@ -30,6 +30,22 @@ bool AggregateCodec::read(CdrBuffer& b,Extensibility e,BodyCodec fn,void* ctx){
 bool AggregateCodec::union_body(CdrBuffer& b,BodyCodec discriminator,BodyCodec branch,void* ctx){
     return discriminator&&branch&&discriminator(b,ctx)&&branch(b,ctx);
 }
+bool AggregateCodec::write_union_body(CdrBuffer& b,BodyCodec disc,BodyCodec branch,void* ctx){
+    CdrBuffer::WriteTransaction tx(b);
+    return tx.valid()&&tx.commit(union_body(b,disc,branch,ctx));
+}
+bool AggregateCodec::read_union_body(CdrBuffer& b,BodyCodec disc,BodyCodec branch,void* ctx){
+    CdrBuffer::ReadTransaction tx(b);
+    return b.depth_valid()&&tx.commit(union_body(b,disc,branch,ctx));
+}
+bool AggregateCodec::write_selected_union(CdrBuffer& b,BranchSelector select,void* ctx){
+    CdrBuffer::WriteTransaction tx(b);
+    return tx.valid()&&tx.commit(selected_union(b,select,ctx));
+}
+bool AggregateCodec::read_selected_union(CdrBuffer& b,BranchSelector select,void* ctx){
+    CdrBuffer::ReadTransaction tx(b);
+    return b.depth_valid()&&tx.commit(selected_union(b,select,ctx));
+}
 bool AggregateCodec::write_optional(CdrBuffer& b,bool present,BodyCodec fn,void* ctx){
     CdrBuffer::WriteTransaction tx(b);
     if(!tx.valid())return false;

@@ -11,6 +11,12 @@ public:
     // Mutable bodies own member iteration, unknown-member policy and XCDR1 sentinel.
     static bool write(CdrBuffer&,Extensibility,BodyCodec,void*);
     static bool read(CdrBuffer&,Extensibility,BodyCodec,void*);
+    // Direction-specific transactional union bodies; callbacks publish external state separately.
+    static bool write_union_body(CdrBuffer&,BodyCodec,BodyCodec,void*);
+    static bool read_union_body(CdrBuffer&,BodyCodec,BodyCodec,void*);
+    static bool write_selected_union(CdrBuffer&,BranchSelector,void*);
+    static bool read_selected_union(CdrBuffer&,BranchSelector,void*);
+    // Legacy raw helpers require a caller-owned transaction.
     // Discriminator callback selects the active branch in context.
     static bool union_body(CdrBuffer&,BodyCodec discriminator,BodyCodec branch,void*);
     // XCDR2 plain/delimited optional presence, not mutable member omission.

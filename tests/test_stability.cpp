@@ -120,4 +120,27 @@ int main(){
  check(atomic.position()==0&&output==std::vector<uint32_t>{99});
  check(atomic.decode_atomic(output,[](CdrBuffer& buf,std::vector<uint32_t>& dst){uint32_t value=0;if(!buf.read_scalar(&value,4))return false;dst.push_back(value);return true;}));
  check(atomic.position()==4&&output==std::vector<uint32_t>{0x11223344});
+ // Direction-specific union rollback, exceptions and depth.
+ for(auto version:{CdrVersion::XCDR1,CdrVersion::XCDR2}){
+   CdrBuffer u(version,Endianness::LITTLE);
+   auto put=[](CdrBuffer& buf,void*){uint32_t v=7;return buf.write_scalar(&v,4);};
+   auto get=[](CdrBuffer& buf,void*){uint32_t v=0;return buf.read_scalar(&v,4)&&v==7;};
+   auto fail=[](CdrBuffer&,void*){return false;};
+   auto boom=[](CdrBuffer&,void*)->bool{throw 1;};
+   check(!AggregateCodec::write_union_body(u,put,fail,nullptr)&&u.bytes().empty());
+   try{AggregateCodec::write_union_body(u,put,boom,nullptr);check(false);}catch(int){}
+   check(u.bytes().empty()&&u.position()==0);
+   auto choose_write=[](CdrBuffer& buf,void*,BodyCodec& branch){uint32_t v=7;branch=[](CdrBuffer&,void*){return false;};return buf.write_scalar(&v,4);};
+   check(!AggregateCodec::write_selected_union(u,choose_write,nullptr)&&u.bytes().empty());
+   check(AggregateCodec::write_union_body(u,put,put,nullptr));
+   const auto wire=u.bytes();check(u.load(wire.data(),wire.size()));
+   check(!AggregateCodec::read_union_body(u,get,fail,nullptr)&&u.position()==0);
+   try{AggregateCodec::read_union_body(u,get,boom,nullptr);check(false);}catch(int){}
+   check(u.position()==0);
+   auto choose_read=[](CdrBuffer& buf,void*,BodyCodec& branch){uint32_t v=0;branch=[](CdrBuffer&,void*){return false;};return buf.read_scalar(&v,4);};
+   check(!AggregateCodec::read_selected_union(u,choose_read,nullptr)&&u.position()==0);
+   check(u.configure_decode_limits(100,1));
+   {CdrBuffer::ReadTransaction outer(u);check(!AggregateCodec::read_union_body(u,get,get,nullptr)&&u.position()==0);}
+   check(AggregateCodec::read_union_body(u,get,get,nullptr)&&u.remaining()==0);
+ }
 }
