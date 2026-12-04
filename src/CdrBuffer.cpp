@@ -17,7 +17,14 @@ bool CdrBuffer::write_scalar(const void* v,size_t w){
     size_t p;
     if(!v || !padding(w,p) || pos_!=data_.size() || pos_>limit_ || p>limit_-pos_ || w>limit_-pos_-p) return false;
     uint8_t raw[8]; std::memcpy(raw,v,w);
-    if(swap_needed()) std::reverse(raw,raw+w);
+    if(swap_needed()) {
+        switch(w) {
+        case 2: std::swap(raw[0],raw[1]); break;
+        case 4: std::reverse(raw,raw+4); break;
+        case 8: std::reverse(raw,raw+8); break;
+        default: break;
+        }
+    }
     data_.resize(pos_+p+w,0);
     std::memcpy(data_.data()+pos_+p,raw,w); pos_+=p+w; return true;
 }
@@ -25,7 +32,14 @@ bool CdrBuffer::read_scalar(void* v,size_t w){
     size_t p;
     if(!v || !padding(w,p) || pos_>data_.size() || p>data_.size()-pos_ || w>data_.size()-pos_-p) return false;
     uint8_t raw[8]; std::memcpy(raw,data_.data()+pos_+p,w);
-    if(swap_needed()) std::reverse(raw,raw+w);
+    if(swap_needed()) {
+        switch(w) {
+        case 2: std::swap(raw[0],raw[1]); break;
+        case 4: std::reverse(raw,raw+4); break;
+        case 8: std::reverse(raw,raw+8); break;
+        default: break;
+        }
+    }
     std::memcpy(v,raw,w); pos_+=p+w; return true;
 }
 bool CdrBuffer::write_bytes(const uint8_t* v,size_t n){
