@@ -15,6 +15,7 @@ bool AggregateCodec::write(CdrBuffer& b,Extensibility e,BodyCodec fn,void* ctx){
 }
 bool AggregateCodec::read(CdrBuffer& b,Extensibility e,BodyCodec fn,void* ctx){
     CdrBuffer::ReadTransaction tx(b);
+    if(!b.depth_valid())return false;
     
     return tx.commit([&]()->bool{
     if(!fn)return false;
@@ -38,6 +39,7 @@ bool AggregateCodec::write_optional(CdrBuffer& b,bool present,BodyCodec fn,void*
 }
 bool AggregateCodec::read_optional(CdrBuffer& b,bool& present,BodyCodec fn,void* ctx){
     CdrBuffer::ReadTransaction tx(b);
+    if(!b.depth_valid())return false;
     
     return tx.commit([&]()->bool{
     bool p=false;
@@ -81,6 +83,7 @@ bool AggregateCodec::selected_union(CdrBuffer& b,BranchSelector select,void* ctx
 }
 bool AggregateCodec::read_optional_xcdr1(CdrBuffer& b,uint32_t id,bool& present,BodyCodec fn,void* ctx){
     CdrBuffer::ReadTransaction tx(b);
+    if(!b.depth_valid())return false;
     
     return tx.commit([&]()->bool{
     ParameterHeader h;
@@ -125,6 +128,7 @@ bool AggregateCodec::write_mutable_union(CdrBuffer& b,BodyCodec disc,uint32_t dl
 bool AggregateCodec::read_mutable_union(CdrBuffer& b,BodyCodec discriminator,UnionSelector select,void* ctx){
     if(!discriminator||!select)return false;
     CdrBuffer::ReadTransaction tx(b);
+    if(!b.depth_valid())return false;
     struct State{BodyCodec disc;UnionSelector select;void* ctx;bool got_disc=false;uint32_t id=0;BodyCodec branch=nullptr;};
     State state{discriminator,select,ctx};
     const size_t start=b.position();
