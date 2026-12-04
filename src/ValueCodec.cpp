@@ -62,4 +62,18 @@ bool ValueCodec::read_primitive_sequence(CdrBuffer& b,std::vector<uint8_t>& v,si
     v.swap(tmp);return true;
     }());
 }
+bool ValueCodec::write_wstring(CdrBuffer& b,const std::u16string& s,size_t bound){
+    CdrBuffer::WriteTransaction tx(b);
+    if(!tx.valid()||s.size()>bound||s.size()>std::numeric_limits<uint32_t>::max()/2u)return false;
+    const uint32_t n=static_cast<uint32_t>(s.size()*2u);
+    return tx.commit(b.write_scalar(&n,4)&&b.write_array(s.data(),s.size(),2));
+}
+bool ValueCodec::read_wstring(CdrBuffer& b,std::u16string& s,size_t bound){
+    CdrBuffer::ReadTransaction tx(b);
+    uint32_t n=0;
+    if(!b.read_scalar(&n,4)||n%2||n/2>bound||n>b.remaining())return false;
+    std::u16string tmp(n/2,u'\0');
+    if(!b.read_array(tmp.data(),tmp.size(),2))return false;
+    s.swap(tmp);return tx.commit(true);
+}
 }
