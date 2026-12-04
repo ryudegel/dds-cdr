@@ -65,12 +65,12 @@ int main(){
         if(counted){
             // Count mismatch is rejected, not auto-detected as an old profile.
             auto bad=expected;
-            bad[le?4:7]=static_cast<uint8_t>(n+1);
+            bad.at(le?4u:7u)=static_cast<uint8_t>(n+1);
             check(b.borrow_input(bad.data(),bad.size())&&b.configure_decode_limits(10,16));
             count=99;state={};
             check(!CollectionCodec::read(b,CollectionKind::MAP,false,0,10,get,&state,count,profile)&&count==99&&b.position()==0);
             if(n){
-                bad=expected;bad[le?4:7]=static_cast<uint8_t>(n-1);
+                bad=expected;bad.at(le?4u:7u)=static_cast<uint8_t>(n-1);
                 check(b.borrow_input(bad.data(),bad.size()));count=99;state={};
                 check(!CollectionCodec::read(b,CollectionKind::MAP,false,0,10,get,&state,count,profile)&&count==99&&b.position()==0);
             }

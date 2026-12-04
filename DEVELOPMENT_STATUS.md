@@ -146,3 +146,6 @@ Record successful encapsulation() and require it in finish_rtps_encapsulation().
 
 ## Fresh swapped sequence candidate (R02)
 03aef68 CI all successful; matched 288-case benchmark against b6503d7 shows 128 KiB and 8 MiB BE bulk writes faster in all tested conditions, but 128B write regressions and 128 KiB fresh BE sequence regressions remain. Fresh swapped sequence now uses prevalidated copy without rechecking range; large fresh results append bounded converted chunks, small results use resize/copy. Still stages new output and preserves destination on failure. Added threshold and truncation regressions. CI and performance evidence pending; F06/R02 remain open. No product no-regression claim.
+
+## GCC 15 fixture follow-up
+Windows strict Release now passes (47326534291 / 47326696438); GCC Release stopped at test_map_profile array-bounds warning. Use checked count-byte access in both malformed fixtures. Sanitizer/compare passed. Full CI pending.
