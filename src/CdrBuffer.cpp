@@ -9,7 +9,7 @@ bool CdrBuffer::padding(size_t w,size_t& p) const noexcept {
     if(pos_<origin_)return false;
     if(w!=1 && w!=2 && w!=4 && w!=8 && w!=16) return false;
     const size_t a=std::min(w,version_==CdrVersion::XCDR2?size_t(4):size_t(8));
-    p=(a-(pos_-origin_)%a)%a;
+    p=(size_t(0)-(pos_-origin_))&(a-1);
     return true;
 }
 bool CdrBuffer::swap_needed() const noexcept {
