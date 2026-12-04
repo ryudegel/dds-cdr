@@ -105,4 +105,35 @@ int main(){
         check(Xcdr1Codec::read_parameter_header(ext,h)&&h.id==0x12345&&h.must_understand&&h.end==15);
         check(ext.load(eg.data(),eg.size()-1)); check(!Xcdr1Codec::read_parameter_header(ext,h));
     }
+    // REV-11: independent scalar wire, unaligned host addresses, all widths.
+    const uint16_t host_one=1;
+    const bool host_le=*reinterpret_cast<const uint8_t*>(&host_one)==1;
+    for(auto version:{CdrVersion::XCDR1,CdrVersion::XCDR2})
+    for(auto endian:{Endianness::LITTLE,Endianness::BIG})
+    for(size_t width:{size_t(1),size_t(2),size_t(4),size_t(8),size_t(16)}){
+        std::array<uint8_t,17> source{};
+        for(size_t i=1;i<source.size();++i)source[i]=static_cast<uint8_t>(i*7);
+        const size_t offset=std::min(width,version==CdrVersion::XCDR1?size_t(8):size_t(4));
+        std::vector<uint8_t> wire(offset+width,0);wire[0]=0x51;
+        for(size_t i=0;i<width;++i)wire[offset+i]=source[1+(host_le==(endian==Endianness::LITTLE)?i:width-1-i)];
+        CdrBuffer buffer(version,endian,wire.size());
+        const uint8_t prefix=0x51;
+        check(buffer.write_bytes(&prefix,1)&&buffer.write_scalar(source.data()+1,width)&&buffer.bytes()==wire);
+        check(!buffer.write_scalar(source.data()+1,width)&&buffer.bytes()==wire);
+        check(buffer.borrow_input(wire.data(),wire.size())&&buffer.seek(1));
+        std::array<uint8_t,17> out{};
+        check(buffer.read_scalar(out.data()+1,width)&&buffer.remaining()==0);
+        check(std::equal(out.begin()+1,out.begin()+1+width,source.begin()+1));
+        const auto prior=out;
+        check(buffer.borrow_input(wire.data(),wire.size()-1)&&buffer.seek(1));
+        check(!buffer.read_scalar(out.data()+1,width)&&out==prior&&buffer.position()==1);
+        check(buffer.reset_output());
+        const uint32_t value=0x01020304u;
+        const uint8_t zeros[4]={};
+        CdrBuffer patch_buffer(version,endian);
+        check(patch_buffer.write_bytes(zeros,4)&&patch_buffer.patch_u32(0,value));
+        const bool le=endian==Endianness::LITTLE;
+        for(unsigned i=0;i<4;++i)check(patch_buffer.bytes()[i]==static_cast<uint8_t>(value>>(8u*(le?i:3u-i))));
+    }
+
 }

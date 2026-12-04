@@ -123,3 +123,22 @@ jobs:
               echo "HOTPATH CURRENT $i"; ./bench-growth-current
             fi
           done
+
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: 5e8a0967fa8d739302cba2e19b9aa158923245ee
+          path: scalar-baseline
+      - name: Compare scalar conversion candidate
+        run: |
+          g++ -std=c++17 -O3 -DNDEBUG -Wall -Wextra -Werror -I scalar-baseline/include tests/bench_scalar.cpp scalar-baseline/src/*.cpp -o bench-scalar-base
+          g++ -std=c++17 -O3 -DNDEBUG -Wall -Wextra -Werror -I include tests/bench_scalar.cpp src/*.cpp -o bench-scalar-current
+          for i in 1 2 3; do
+            if [ "$i" = 2 ]; then
+              echo "SCALAR CURRENT $i"; ./bench-scalar-current
+              echo "SCALAR BASELINE $i"; ./bench-scalar-base
+            else
+              echo "SCALAR BASELINE $i"; ./bench-scalar-base
+              echo "SCALAR CURRENT $i"; ./bench-scalar-current
+            fi
+          done
