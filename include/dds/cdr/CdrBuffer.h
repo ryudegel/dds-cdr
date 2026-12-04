@@ -16,7 +16,24 @@ public:
     void reset_origin() noexcept;
     const std::vector<uint8_t>& bytes() const noexcept;
     size_t position() const noexcept;
+    size_t remaining() const noexcept;
+    bool seek(size_t pos) noexcept;
+    bool push_read_limit(size_t end);
+    void pop_read_limit() noexcept;
+    bool patch_u32(size_t pos, uint32_t value);
+    class ScopedReadLimit {
+    public:
+        ScopedReadLimit(CdrBuffer& b,size_t end);
+        ~ScopedReadLimit();
+        ScopedReadLimit(const ScopedReadLimit&)=delete;
+        ScopedReadLimit& operator=(const ScopedReadLimit&)=delete;
+        bool valid() const noexcept;
+    private:
+        CdrBuffer& b_;
+        bool active_;
+    };
 private:
+    std::vector<size_t> limits_;
     bool padding(size_t width, size_t& pad) const noexcept;
     bool swap_needed() const noexcept;
     CdrVersion version_;
