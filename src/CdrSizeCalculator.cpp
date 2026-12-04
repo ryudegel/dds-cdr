@@ -17,6 +17,10 @@ bool CdrSizeCalculator::string(size_t n){
     if(n>=std::numeric_limits<uint32_t>::max())return false;
     auto tmp=*this;if(!tmp.scalar(4)||!tmp.bytes(n+1))return false;*this=tmp;return true;
 }
+bool CdrSizeCalculator::wstring(size_t n){
+    if(n>std::numeric_limits<uint32_t>::max()/2u)return false;
+    auto tmp=*this;if(!tmp.scalar(4)||!tmp.array(n,2))return false;*this=tmp;return true;
+}
 bool CdrSizeCalculator::sequence(size_t n,size_t w){
     if(n>std::numeric_limits<uint32_t>::max())return false;
     auto tmp=*this;if(!tmp.scalar(4)||!tmp.array(n,w))return false;*this=tmp;return true;
