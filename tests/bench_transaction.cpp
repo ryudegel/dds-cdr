@@ -106,4 +106,29 @@ int main(){
             std::cout<<"array_bytes="<<n<<" mode="<<names[m]<<" mean_ns="<<elapsed[m]/repeats
                 <<" alloc_per_op="<<double(allocs[m])/repeats<<" samples="<<repeats<<"\n";
     }
+    // Large payloads: bounded total traffic, both wire byte orders.
+    for(size_t n:{131072u,262144u,524288u,1048576u,2097152u,4194304u,8388608u,16777216u,33554432u,67108864u}){
+        const size_t repeats=std::max<size_t>(3,134217728u/n);
+        std::vector<uint64_t> values(n/8,0x1122334455667788ULL),decoded(n/8);
+        for(auto endian:{Endianness::LITTLE,Endianness::BIG}){
+            double enc=0,dec=0;size_t ea=0,da=0;
+            for(size_t i=0;i<repeats+1;++i){
+                CdrBuffer b(CdrVersion::XCDR2,endian);
+                alloc_count=0;track_alloc=true;
+                auto a=Clock::now();
+                bool ok=b.write_array(values.data(),values.size(),8);
+                auto z=Clock::now();track_alloc=false;
+                if(i){enc+=std::chrono::duration<double,std::nano>(z-a).count();ea+=alloc_count;}
+                check(ok&&b.position()==n&&b.seek(0));
+                alloc_count=0;track_alloc=true;a=Clock::now();
+                ok=b.read_array(decoded.data(),decoded.size(),8);
+                z=Clock::now();track_alloc=false;
+                if(i){dec+=std::chrono::duration<double,std::nano>(z-a).count();da+=alloc_count;}
+                check(ok&&b.position()==n&&decoded==values);
+            }
+            std::cout<<"large_bytes="<<n<<" endian="<<(endian==Endianness::LITTLE?"LE":"BE")
+                <<" encode_mean_ns="<<enc/repeats<<" decode_mean_ns="<<dec/repeats
+                <<" encode_alloc="<<double(ea)/repeats<<" decode_alloc="<<double(da)/repeats<<" samples="<<repeats<<"\n";
+        }
+    }
 }
