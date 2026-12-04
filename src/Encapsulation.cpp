@@ -40,7 +40,7 @@ bool inspect_encapsulation(const uint8_t* d,size_t n,WireContext c,Encapsulation
     out=e; return true;
 }
 bool write_encapsulation(CdrBuffer& b,Encoding e,WireContext c){
-    if(b.position()!=0 || (c!=WireContext::RTPS&&c!=WireContext::XTYPES) || (e!=Encoding::PLAIN&&e!=Encoding::DELIMITED&&e!=Encoding::PARAMETER_LIST)) return false;
+    if(b.position()!=0 || b.origin_!=0 || b.origin_depth_ || (c!=WireContext::RTPS&&c!=WireContext::XTYPES) || (e!=Encoding::PLAIN&&e!=Encoding::DELIMITED&&e!=Encoding::PARAMETER_LIST)) return false;
     unsigned id=0;
     if(b.version()==CdrVersion::XCDR1){
         if(e==Encoding::DELIMITED) return false;
@@ -50,7 +50,7 @@ bool write_encapsulation(CdrBuffer& b,Encoding e,WireContext c){
     }
     const uint8_t h[4]={0,static_cast<uint8_t>(id+(b.endianness()==Endianness::LITTLE?1u:0u)),0,0};
     if(!b.write_bytes(h,4)) return false;
-    b.reset_origin(); return true;
+    b.origin_=b.pos_; return true;
 }
 bool read_encapsulation(CdrBuffer& b,WireContext c,Encapsulation& out){
     return read_encapsulation(b,c,out,RtpsOptionsPolicy::STRICT);

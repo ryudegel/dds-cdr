@@ -9,8 +9,8 @@ public:
     struct Snapshot {std::size_t elements,bytes;};
     explicit DecodeBudget(std::size_t byte_limit) noexcept
         :max_bytes_(byte_limit),bytes_(byte_limit){}
-    void configure_shared(std::size_t elements) noexcept {
-        shared_=true;max_elements_=elements;reset();
+    void configure_shared(std::size_t elements,std::size_t bytes) noexcept {
+        shared_=true;max_elements_=elements;max_bytes_=bytes;reset();
     }
     void configure_split(std::size_t elements,std::size_t bytes) noexcept {
         shared_=false;max_elements_=elements;max_bytes_=bytes;reset();
@@ -24,6 +24,10 @@ public:
     }
     bool consume_bulk(std::size_t count,std::size_t bytes) noexcept {
         if(shared_)return consume_elements(count);
+        return consume_bytes(bytes);
+    }
+    // Strings charge encoded bytes even in legacy shared-element mode.
+    bool consume_bytes(std::size_t bytes) noexcept {
         if(bytes>bytes_)return false;
         bytes_-=bytes;return true;
     }

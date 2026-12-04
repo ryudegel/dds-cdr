@@ -14,6 +14,8 @@ struct Encapsulation {
 // Read-only input; out must not overlap any byte of the supplied sample.
 bool inspect_encapsulation(const uint8_t* data,size_t size,WireContext context,Encapsulation& out);
 bool inspect_encapsulation(const uint8_t* data,size_t size,WireContext context,Encapsulation& out,RtpsOptionsPolicy policy);
+// Sample-start framing; may execute under a write transaction, never inside
+// a member-origin scope. The outer transaction snapshots the origin.
 bool write_encapsulation(CdrBuffer& b,Encoding encoding,WireContext context);
 // RTPS only: append trailing padding and update options after payload encoding.
 bool finish_rtps_encapsulation(CdrBuffer& b);

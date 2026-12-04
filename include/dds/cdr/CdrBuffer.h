@@ -12,6 +12,7 @@ namespace dds::cdr {
 enum class Endianness : uint8_t { LITTLE, BIG };
 enum class CdrVersion : uint8_t { XCDR1, XCDR2 };
 enum class WireContext : uint8_t;
+enum class Encoding : uint8_t;
 enum class RtpsOptionsPolicy : uint8_t;
 struct Encapsulation;
 class CdrBuffer {
@@ -28,8 +29,9 @@ public:
     // Legacy shared element budget (including primitive sequence counts).
     bool configure_decode_limits(size_t max_elements,size_t max_depth) noexcept;
     // Independent callback/member count and dynamic payload byte budgets.
-    // Strings charge encoded payload bytes (narrow includes terminator); legacy
-    // shared mode charges one element per string, including empty strings.
+    // Strings charge encoded payload bytes (narrow includes terminator).
+    // Legacy shared mode preserves element counting and uses the buffer byte
+    // limit for cumulative string bytes, independent of primitive counts.
     bool configure_decode_budgets(size_t callback_elements,size_t bulk_bytes,size_t max_depth) noexcept;
     bool depth_valid() const noexcept {return !write_depth_&&read_depth_<=max_depth_;}
     bool consume_elements(size_t n) noexcept;
@@ -67,6 +69,8 @@ public:
     bool release_storage() noexcept;
     CdrVersion version() const noexcept { return version_; }
     Endianness endianness() const noexcept { return endian_; }
+    // Idle-only raw reset; nested bodies must use ScopedOrigin. A raw reset
+    // during a transaction or scoped guard has no effect.
     void reset_origin() noexcept;
     // Owned bytes only. Empty in borrowed mode; use input_data/input_size for readers.
     const std::vector<uint8_t>& bytes() const noexcept;
@@ -173,6 +177,7 @@ private:
     size_t max_depth_=128;
     detail::DecodeBudget budget_;
     // Only framing may change the sample boundary within a read transaction.
+    friend bool write_encapsulation(CdrBuffer&,Encoding,WireContext);
     friend bool read_encapsulation(CdrBuffer&,WireContext,Encapsulation&);
     friend bool read_encapsulation(CdrBuffer&,WireContext,Encapsulation&,RtpsOptionsPolicy);
     friend class AggregateCodec;
@@ -181,6 +186,7 @@ private:
     friend class CollectionCodec;
     friend class ValueCodec; // Composite source validation and bulk sequence charging.
     bool consume_bulk_sequence(size_t count,size_t bytes) noexcept;
+    bool consume_string_bytes(size_t bytes) noexcept;
     bool aliases_owned(const void*,size_t) const noexcept;
     bool aliases(const void*,size_t) const noexcept;
     void reset_sample_state() noexcept;

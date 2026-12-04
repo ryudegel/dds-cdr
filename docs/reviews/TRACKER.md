@@ -177,3 +177,5 @@ REV-01/02/03 P1 accepted for correction. String dynamic payload budget, cleared 
 | REV-12 | P3 | Add non-sequence LC5, cleared reuse and current vendor evidence | PARTIAL |
 
 Source [Gemini a63ef23 report](gemini/a63ef23-2026-12-04-rereview.md), structured intake, not verbatim; original chat retained. Reviewer grades are not release acceptance. No probe source/log attachments received. Claude deferred.
+
+- 0f68c1d CI 47350414048 failed cdr_map_profile on both release OSes and sanitizer; compare passed. REV-01 fix adjusted: preserve existing legacy shared element counts; independent string bytes charged up to buffer limit in legacy or configured split bytes. REV-04 and REV-06 implemented and regression tests added. CI pending.

@@ -264,4 +264,31 @@ int main(){
      check(!AggregateCodec::read_optional(q,present,leak_present,nullptr)&&!present&&q.position()==0&&q.idle());
    }
  }
+ // REV-04: raw origin reset inside a callback cannot leak into the
+ // surrounding aggregate. ScopedOrigin and sample-start framing still work.
+ for(auto version:{CdrVersion::XCDR1,CdrVersion::XCDR2})
+ for(auto endian:{Endianness::LITTLE,Endianness::BIG}){
+  CdrBuffer b(version,endian);
+  const uint8_t first=1;
+  const uint32_t value=0x11223344u;
+  auto write=[](CdrBuffer& buf,void*){const uint8_t x=2;if(!buf.write_scalar(&x,1))return false;buf.reset_origin();return true;};
+  auto read=[](CdrBuffer& buf,void*){uint8_t x=0;if(!buf.read_scalar(&x,1)||x!=2)return false;buf.reset_origin();return true;};
+  check(b.write_scalar(&first,1)&&AggregateCodec::write(b,Extensibility::FINAL,write,nullptr)&&b.write_scalar(&value,4)&&b.position()==8);
+  const auto wire=b.bytes();
+  check(b.borrow_input(wire.data(),wire.size())&&b.seek(1));
+  uint32_t actual=0;
+  check(AggregateCodec::read(b,Extensibility::FINAL,read,nullptr)&&b.read_scalar(&actual,4)&&actual==value&&b.remaining()==0);
+  check(b.reset_output());
+  {CdrBuffer::WriteTransaction outer(b);
+   check(write_encapsulation(b,Encoding::PLAIN,WireContext::RTPS)&&b.write_scalar(&first,1)&&b.write_scalar(&value,4)&&b.position()==12);
+   check(outer.commit(true));}
+  check(b.reset_output());
+  {CdrBuffer::WriteTransaction outer(b);
+   check(write_encapsulation(b,Encoding::PLAIN,WireContext::RTPS));}
+  check(b.bytes().empty()&&b.position()==0&&b.write_scalar(&first,1)&&b.write_scalar(&value,4)&&b.position()==8);
+  check(b.reset_output());
+  {CdrBuffer::ScopedOrigin scoped(b);check(!write_encapsulation(b,Encoding::PLAIN,WireContext::RTPS));}
+  check(b.bytes().empty()&&b.position()==0);
+ }
+
 }

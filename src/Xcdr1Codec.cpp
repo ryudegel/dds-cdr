@@ -5,11 +5,14 @@ bool Xcdr1Codec::write_plain_header(CdrBuffer& b,Endianness e){
     return b.version()==CdrVersion::XCDR1 && b.endianness()==e && write_encapsulation(b,Encoding::PLAIN,WireContext::RTPS);
 }
 bool Xcdr1Codec::read_plain_header(CdrBuffer& b,Endianness& e){
+    return read_plain_header(b,e,RtpsOptionsPolicy::STRICT);
+}
+bool Xcdr1Codec::read_plain_header(CdrBuffer& b,Endianness& e,RtpsOptionsPolicy policy){
     if(b.aliases(&e,sizeof(e)))return false;
     Encapsulation h;
-    if(!inspect_encapsulation(b.input_data(),b.remaining(),WireContext::RTPS,h) ||
+    if(!inspect_encapsulation(b.input_data(),b.remaining(),WireContext::RTPS,h,policy) ||
        h.version!=CdrVersion::XCDR1 || h.encoding!=Encoding::PLAIN ||
-       !read_encapsulation(b,WireContext::RTPS,h)) return false;
+       !read_encapsulation(b,WireContext::RTPS,h,policy)) return false;
     e=h.endian; return true;
 }
 bool Xcdr1Codec::write_parameter_header(CdrBuffer& b,uint32_t id,bool mu,uint32_t length){

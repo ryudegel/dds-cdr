@@ -1,4 +1,5 @@
 #include "dds/cdr/Encapsulation.h"
+#include "dds/cdr/Xcdr1Codec.h"
 #include <array>
 #include <cstdlib>
 using namespace dds::cdr;
@@ -43,6 +44,14 @@ int main(){
             check(b.position()==0&&b.remaining()==8);
             check(read_encapsulation(b,WireContext::RTPS,out,RtpsOptionsPolicy::IGNORE_UNASSIGNED));
             check(b.remaining()==size_t(4-pad));
+            if(v==CdrVersion::XCDR1&&enc==Encoding::PLAIN){
+                check(b.borrow_input(raw.data(),raw.size())&&b.set_payload_end(8));
+                auto parsed=e==Endianness::LITTLE?Endianness::BIG:Endianness::LITTLE;
+                check(Xcdr1Codec::read_plain_header(b,parsed)==strict);
+                if(!strict)check(parsed!=e&&b.position()==0);
+                check(b.borrow_input(raw.data(),raw.size())&&b.set_payload_end(8));
+                check(Xcdr1Codec::read_plain_header(b,parsed,RtpsOptionsPolicy::IGNORE_UNASSIGNED)&&parsed==e&&b.remaining()==size_t(4-pad));
+            }
             if(pad){
                 check(b.borrow_input(raw.data(),7));out.padding=99;
                 check(!read_encapsulation(b,WireContext::RTPS,out,RtpsOptionsPolicy::IGNORE_UNASSIGNED)&&b.position()==0&&out.padding==99);

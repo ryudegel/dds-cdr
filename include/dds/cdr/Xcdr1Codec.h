@@ -13,5 +13,6 @@ public:
     static bool read_parameter_header(CdrBuffer&,ParameterHeader&);
     static bool write_plain_header(CdrBuffer&,Endianness);
     static bool read_plain_header(CdrBuffer&,Endianness&);
+    static bool read_plain_header(CdrBuffer&,Endianness&,RtpsOptionsPolicy);
 };
 }

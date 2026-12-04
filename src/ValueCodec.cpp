@@ -31,7 +31,7 @@ bool ValueCodec::read_string(CdrBuffer& b,std::string& s,size_t bound){
     CdrBuffer::ReadTransaction tx(b);
     if(!b.depth_valid())return false;
     uint32_t n=0;
-    if(!b.read_scalar(&n,4)||!n||n-1>bound||n>b.remaining()||!b.consume_bulk_sequence(1,n))return false;
+    if(!b.read_scalar(&n,4)||!n||n-1>bound||n>b.remaining()||!b.consume_string_bytes(n))return false;
     const char* p=reinterpret_cast<const char*>(b.input_data()+b.position());
     if(p[n-1]!='\0'||!detail::valid_utf8_string(p,n-1))return false;
     std::string tmp(p,n-1);
@@ -103,7 +103,7 @@ bool ValueCodec::read_wstring(CdrBuffer& b,std::u16string& s,size_t bound){
     CdrBuffer::ReadTransaction tx(b);
     if(!b.depth_valid())return false;
     uint32_t n=0;
-    if(!b.read_scalar(&n,4)||n%2||n/2>bound||n>b.remaining()||!b.consume_bulk_sequence(1,n))return false;
+    if(!b.read_scalar(&n,4)||n%2||n/2>bound||n>b.remaining()||!b.consume_string_bytes(n))return false;
     std::u16string tmp(n/2,u'\0');
     if(!b.read_array(tmp.data(),tmp.size(),2)||!detail::valid_utf16_string(tmp)||!tx.commit(true))return false;
     s.swap(tmp);return true;

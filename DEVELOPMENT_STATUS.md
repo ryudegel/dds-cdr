@@ -215,3 +215,6 @@ Owner requested Claude free-tier quota-conscious reviews. Future packages and pr
 
 ## Gemini a63ef23 review P1 fixes
 REV-01 charge strings against dynamic byte budget before allocation and validation scan (legacy shared mode one element/string). REV-02 optimize cleared/growing reused vector capacity using range insert or existing swapped chunk path, without unconstructed storage access; add separate cleared benchmark mode, preserve existing live-size measurement. REV-03 additive sized_member_header matches forced XCDR1 extended header and XCDR2 LC4 with caller origin scope. Exact-limit and rollback tests. CI pending; performance not claimed.
+
+## REV-01 CI correction and REV-04/06
+0f68c1d CI 47350414048 compare passed, Linux/Windows/sanitizer failed cdr_map_profile because charging strings as one legacy shared element changed existing budget contract. Preserve legacy element accounting; strings instead charge independent cumulative bytes, default buffer limit in legacy mode and configured split limit otherwise. Do not relax map test. REV-04 raw reset_origin idle-only, ScopedOrigin and sample-start encapsulation retain intentional transitions. REV-06 explicit plain header option overload, strict unchanged. Added regressions; CI pending.

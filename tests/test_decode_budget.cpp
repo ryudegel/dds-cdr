@@ -50,7 +50,7 @@ int main(){
         check(ValueCodec::read_string(b,out,s.size())&&ValueCodec::read_wstring(b,wide,w.size())&&wide==w&&b.remaining()==0);
         check(b.seek(0)&&!ValueCodec::read_string(b,out,s.size())&&b.position()==0);
         check(b.borrow_input(wire.data(),wire.size())&&b.configure_decode_limits(1,16));
-        check(ValueCodec::read_string(b,out,s.size())&&!ValueCodec::read_wstring(b,wide,w.size()));
+        check(ValueCodec::read_string(b,out,s.size())&&ValueCodec::read_wstring(b,wide,w.size())&&b.consume_elements(1)&&!b.consume_elements(1));
         check(b.reset_output()&&b.configure_decode_budgets(0,0,16));
         check(ValueCodec::write_wstring(b,u"",0));
         const auto empty=b.bytes();check(b.borrow_input(empty.data(),empty.size()));
@@ -65,7 +65,8 @@ int main(){
     policy.restore(snapshot);
     check(policy.consume_elements(2)&&policy.consume_bulk(4,8));
     policy.reset();check(policy.consume_bulk(1,8)&&policy.consume_elements(2));
-    policy.configure_shared(3);
+    policy.configure_shared(3,10);
+    check(policy.consume_bytes(10)&&!policy.consume_bytes(1));
     check(policy.consume_bulk(2,100)&&policy.consume_elements(1)&&!policy.consume_bulk(1,1));
     for(auto version:{CdrVersion::XCDR1,CdrVersion::XCDR2})
     for(auto endian:{Endianness::LITTLE,Endianness::BIG}){
