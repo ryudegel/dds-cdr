@@ -18,22 +18,43 @@ bool ValueCodec::read_bool(CdrBuffer& b,bool& v){
     v=x!=0;return true;
 }
 bool ValueCodec::write_string(CdrBuffer& b,const std::string& s,size_t bound){
+    return write_string_impl(b,s,bound,true);
+}
+bool ValueCodec::write_raw_string(CdrBuffer& b,const std::string& s,size_t bound){
+    return b.version()==CdrVersion::XCDR1&&write_string_impl(b,s,bound,false);
+}
+bool ValueCodec::write_string_impl(CdrBuffer& b,const std::string& s,size_t bound,bool utf8){
     CdrBuffer::WriteTransaction tx(b);
     if(!tx.valid())return false;
     return tx.commit([&]()->bool{
-    if(s.size()>bound||s.size()>=std::numeric_limits<uint32_t>::max()||!detail::valid_utf8_string(s.data(),s.size()))return false;
+    if(s.size()>bound||s.size()>=std::numeric_limits<uint32_t>::max()||(utf8?!detail::valid_utf8_string(s.data(),s.size()):std::memchr(s.data(),0,s.size())!=nullptr))return false;
     const uint32_t n=static_cast<uint32_t>(s.size()+1);
     return b.write_scalar(&n,4)&&b.write_bytes(reinterpret_cast<const uint8_t*>(s.c_str()),n);
     }());
 }
 bool ValueCodec::read_string(CdrBuffer& b,std::string& s,size_t bound){
+    return read_string_impl(b,s,bound,true);
+}
+bool ValueCodec::read_raw_string(CdrBuffer& b,std::string& s,size_t bound){
+    return b.version()==CdrVersion::XCDR1&&read_string_impl(b,s,bound,false);
+}
+bool ValueCodec::read_string_impl(CdrBuffer& b,std::string& s,size_t bound,bool utf8){
     if(b.aliases(&s,sizeof(s))||s.capacity()==std::numeric_limits<size_t>::max()||b.aliases(s.data(),s.capacity()+1))return false;
     CdrBuffer::ReadTransaction tx(b);
     if(!b.depth_valid())return false;
     uint32_t n=0;
     if(!b.read_scalar(&n,4)||!n||n-1>bound||n>b.remaining()||!b.consume_string_bytes(n))return false;
     const char* p=reinterpret_cast<const char*>(b.input_data()+b.position());
-    if(p[n-1]!='\0'||!detail::valid_utf8_string(p,n-1))return false;
+    if(p[n-1]!='\0'||(utf8?!detail::valid_utf8_string(p,n-1):std::memchr(p,0,n-1)!=nullptr))return false;
+    if(n-1<=s.capacity()){
+        // Fully validated, independent input. Seek before publication; no
+        // callbacks or scope changes remain, so commit cannot fail.
+        // basic_string::assign has a strong exception guarantee; if it
+        // throws, the active transaction restores cursor and budget.
+        if(!b.seek(b.position()+n))return false;
+        s.assign(p,n-1);
+        return tx.commit(true);
+    }
     std::string tmp(p,n-1);
     if(!b.seek(b.position()+n)||!tx.commit(true))return false;
     s.swap(tmp);return true;

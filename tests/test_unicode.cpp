@@ -89,4 +89,41 @@ int main(){
         std::u16string out16;check(ValueCodec::read_wstring(b,out16,long16.size())&&out16==long16);
         check(b.reset_output());
     }
+    // REV-09: raw octets are an explicit legacy-only path, not a weakening
+    // of the standard UTF-8 API. Budget and termination rules remain.
+    for(auto version:{CdrVersion::XCDR1,CdrVersion::XCDR2})
+    for(auto endian:{Endianness::LITTLE,Endianness::BIG}){
+        const bool legacy=version==CdrVersion::XCDR1,le=endian==Endianness::LITTLE;
+        CdrBuffer buffer(version,endian);
+        const std::string octets=bytes({0xe9,0xb0,0xa1});
+        const auto raw=narrow(octets,le);
+        check(!ValueCodec::write_string(buffer,octets,octets.size())&&buffer.bytes().empty());
+        check(ValueCodec::write_raw_string(buffer,octets,octets.size())==legacy);
+        if(legacy)check(buffer.bytes()==raw);
+        check(buffer.borrow_input(raw.data(),raw.size()));
+        std::string out="old";out.reserve(1024);
+        check(!ValueCodec::read_string(buffer,out,octets.size())&&out=="old"&&buffer.position()==0);
+        check(ValueCodec::read_raw_string(buffer,out,octets.size())==legacy);
+        if(legacy)check(out==octets&&buffer.remaining()==0&&out.capacity()>=1024);
+        else check(out=="old"&&buffer.position()==0);
+        check(buffer.borrow_input(raw.data(),raw.size())&&buffer.configure_decode_budgets(0,octets.size(),16));
+        out="old";check(!ValueCodec::read_raw_string(buffer,out,octets.size())&&out=="old"&&buffer.position()==0);
+        const auto embedded=narrow(bytes({0xe9,0,0x41}),le);
+        check(buffer.borrow_input(embedded.data(),embedded.size())&&buffer.configure_decode_budgets(0,64,16));
+        check(!ValueCodec::read_raw_string(buffer,out,3)&&out=="old"&&buffer.position()==0);
+        check(buffer.reset_output());
+        check(!ValueCodec::write_raw_string(buffer,bytes({0xe9,0,0x41}),3)&&buffer.bytes().empty());
+        // Reused narrow storage, including invalid and truncated input.
+        const std::string large(131073,'A');
+        const auto good=narrow(large,le);
+        out.reserve(large.size()+64);
+        const auto capacity=out.capacity();
+        const auto* ptr=out.data();
+        check(buffer.configure_decode_budgets(0,good.size(),16)&&buffer.borrow_input(good.data(),good.size()));
+        check(ValueCodec::read_string(buffer,out,large.size())&&out==large&&out.capacity()==capacity&&out.data()==ptr);
+        check(buffer.borrow_input(good.data(),good.size()-1));
+        check(!ValueCodec::read_string(buffer,out,large.size())&&out==large&&buffer.position()==0&&out.data()==ptr);
+        check(buffer.reset_output());
+    }
+
 }

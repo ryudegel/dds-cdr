@@ -106,3 +106,6 @@ New CollectionCodec::read overload accepts a conservative min_element_bytes lowe
 
 ## REV-05 and REV-10
 Writer and ID-aware size APIs reject the DynamicData invalid-ID sentinel 0x0fffffff (and larger values); retain other 28-bit IDs including 0x0fffc000..0x0ffffffe because DDSXTY14-8 removed the outdated reserved range. This is an explicit writer API policy, not a claim that the raw 28-bit header field cannot represent the sentinel; reader raw parsing remains unchanged. Schema hash collision/sentinel handling remains adapter-owned. New write_mutable_union_sized uses compact known-length discriminator and sized branch, preserving legacy overload and rollback. XCDR1 extended branch overhead is explicit. No branch prepass.
+
+## REV-09 legacy narrow string policy
+Standard UTF-8/UTF-16 APIs remain strict. Explicit write_raw_string/read_raw_string are XCDR1-only octet compatibility helpers, no transcoding or embedded NUL; same bound, terminator, alias, byte budget and rollback checks. Not the XTypes UTF-8 profile; adapters must select by explicit legacy contract, never auto-detect or use for standard DDS traffic. Actual DSS encoding is not yet verified. Narrow read now attempts reuse with assign after full validation and seek; on exception the transaction restores cursor/budget. Growth remains staged. Wide reuse remains open.

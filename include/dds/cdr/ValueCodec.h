@@ -31,6 +31,11 @@ public:
     static bool read_wstring(CdrBuffer&,std::u16string&,size_t bound);
     static bool write_string(CdrBuffer&,const std::string&,size_t bound);
     static bool read_string(CdrBuffer&,std::string&,size_t bound);
+    // Explicit legacy XCDR1/Classic CDR octet-string compatibility.
+    // Byte bound, required final NUL, no embedded NUL; no transcoding.
+    // Not an OMG XTypes UTF-8 codec. XCDR2 rejects this opt-in.
+    static bool write_raw_string(CdrBuffer&,const std::string&,size_t bound);
+    static bool read_raw_string(CdrBuffer&,std::string&,size_t bound);
     // Raw primitive array/sequence elements are host-endian byte representations,
     // including width=16. Use the typed Float128 APIs for canonical MSB-first bits.
     static bool write_primitive_array(CdrBuffer&,const void*,size_t count,size_t width);
@@ -40,5 +45,8 @@ public:
     // Failure leaves destination unchanged. Outer transaction rollback does not
     // undo publication to caller-owned output; use decode_atomic staging.
     static bool read_primitive_sequence(CdrBuffer&,std::vector<uint8_t>&,size_t width,size_t bound);
+private:
+    static bool write_string_impl(CdrBuffer&,const std::string&,size_t,bool utf8);
+    static bool read_string_impl(CdrBuffer&,std::string&,size_t,bool utf8);
 };
 }
