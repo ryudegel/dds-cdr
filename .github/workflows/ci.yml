@@ -105,3 +105,21 @@ jobs:
         run: |
           cmake --build current-build --target bench_sized_member --parallel
           ./current-build/bench_sized_member
+
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: 7122b089bcde3628dce2b015d86372e9dd599f4a
+          path: immediate-bulk-baseline
+      - name: Compare bulk hot-path candidate against immediate parent
+        run: |
+          g++ -std=c++17 -O3 -DNDEBUG -I immediate-bulk-baseline/include tests/bench_bulk_growth.cpp immediate-bulk-baseline/src/*.cpp -o bench-growth-parent
+          for i in 1 2 3; do
+            if [ "$i" = 2 ]; then
+              echo "HOTPATH CURRENT $i"; ./bench-growth-current
+              echo "HOTPATH PARENT $i"; ./bench-growth-parent
+            else
+              echo "HOTPATH PARENT $i"; ./bench-growth-parent
+              echo "HOTPATH CURRENT $i"; ./bench-growth-current
+            fi
+          done

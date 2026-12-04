@@ -57,6 +57,12 @@ void copy_swapped(uint8_t* dst,const uint8_t* src,size_t n) noexcept {
 }
 // memcpy loads/stores accept unaligned caller and wire addresses. Aliasing,
 // bounds and the remaining cursor contract are enforced at each caller.
+// Keep width-specialized conversion code out of the small native write path.
+#if defined(_MSC_VER)
+__declspec(noinline)
+#elif defined(__GNUC__) || defined(__clang__)
+__attribute__((noinline))
+#endif
 void copy_endian_array(uint8_t* dst,const uint8_t* src,size_t n,size_t width) noexcept {
     switch(width){
     case 2: copy_swapped<uint16_t>(dst,src,n);break;
@@ -133,15 +139,13 @@ bool CdrBuffer::write_array_ordered(const void* v,size_t n,size_t w,bool reverse
         data_.insert(data_.end(),src,src+len);
         pos_+=len;return true;
     }
-    // Small padded native writes retain the earlier single-growth path.
-    // Reserved native writes need only initialize padding, not payload.
-    if(native&&p+len<=data_.capacity()-pos_){
+    // Keep the original small-array branches. Only a large non-reserved
+    // native append or large swapped append needs the chunked growth path.
+    if(native&&p&&p+len<=data_.capacity()-pos_){
         data_.resize(pos_+p,0);
         data_.insert(data_.end(),src,src+len);
         pos_+=p+len;return true;
     }
-    // Use the separate large path only where the full payload is substantial.
-    // Reserve before append, so an allocation failure cannot alter live bytes.
     if(len>=16384){
         if(pos_+p+len>data_.max_size())return false;
         append_large_array(data_,src,n,w,p,native,limit_);
