@@ -35,4 +35,13 @@ int main(){
         check(!AggregateCodec::write(b,Extensibility::APPENDABLE,fail,nullptr));
         check(b.bytes()==before&&b.position()==before.size());
     }
+    for(auto e:{Endianness::LITTLE,Endianness::BIG}){
+        CdrBuffer b(CdrVersion::XCDR1,e);
+        CdrSizeCalculator c(CdrVersion::XCDR1);
+        auto put=[](CdrBuffer& buf,void*){uint64_t x=1;return buf.write_scalar(&x,8);};
+        check(AggregateCodec::write_mutable_member(b,1,false,8,put,nullptr));
+        check(c.parameter_header(1,8));
+        {CdrSizeCalculator::ScopedOrigin origin(c);check(c.scalar(8));}
+        check(b.bytes().size()==c.size()&&c.size()==12);
+    }
 }
