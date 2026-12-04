@@ -26,6 +26,27 @@ public:
     bool push_read_limit(size_t end);
     void pop_read_limit() noexcept;
     bool patch_u32(size_t pos, uint32_t value);
+    class ScopedOrigin {
+    public:
+        explicit ScopedOrigin(CdrBuffer& b) noexcept;
+        ~ScopedOrigin();
+        ScopedOrigin(const ScopedOrigin&)=delete;
+        ScopedOrigin& operator=(const ScopedOrigin&)=delete;
+    private:
+        CdrBuffer& b_; size_t origin_;
+    };
+    // Append-only transaction: callbacks must not patch earlier bytes or load a new buffer.
+    class WriteTransaction {
+    public:
+        explicit WriteTransaction(CdrBuffer& b) noexcept;
+        ~WriteTransaction();
+        bool valid() const noexcept;
+        bool commit(bool success) noexcept;
+        WriteTransaction(const WriteTransaction&)=delete;
+        WriteTransaction& operator=(const WriteTransaction&)=delete;
+    private:
+        CdrBuffer& b_; size_t pos_,origin_; bool active_,valid_;
+    };
     class ScopedReadLimit {
     public:
         ScopedReadLimit(CdrBuffer& b,size_t end);
