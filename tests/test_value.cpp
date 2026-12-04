@@ -45,4 +45,33 @@ int main(){
         CdrBuffer flag(v,e);check(ValueCodec::write_bool(flag,true));check(flag.bytes()==std::vector<uint8_t>{1});
         const uint8_t invalid=2;check(flag.load(&invalid,1));bool value=true;check(!ValueCodec::read_bool(flag,value)&&value);
     }
+    // Fresh swapped sequence: verify in-place conversion against independently
+    // constructed wire data, including both sides of each strategy boundary.
+    const uint16_t one=1;
+    const bool host_le=*reinterpret_cast<const uint8_t*>(&one)==1;
+    for(auto v:{CdrVersion::XCDR1,CdrVersion::XCDR2})
+    for(size_t width:{size_t(2),size_t(4),size_t(8),size_t(16)})
+    for(size_t threshold:{size_t(16384),size_t(262144)})
+    for(size_t count:{threshold/width-1,threshold/width,threshold/width+1}){
+        const auto e=host_le?Endianness::BIG:Endianness::LITTLE;
+        const bool le=e==Endianness::LITTLE;
+        std::vector<uint8_t> source(count*width);
+        for(size_t i=0;i<source.size();++i)source[i]=static_cast<uint8_t>((i*17+3)%251);
+        std::vector<uint8_t> wire;
+        const auto n=static_cast<uint32_t>(count);
+        for(unsigned i=0;i<4;++i)wire.push_back(static_cast<uint8_t>(n>>(8u*(le?i:3u-i))));
+        if(v==CdrVersion::XCDR1&&width>=8)wire.insert(wire.end(),4,0);
+        for(size_t i=0;i<count;++i)
+            for(size_t j=width;j>0;--j)wire.push_back(source[i*width+j-1]);
+        CdrBuffer b(v,e,wire.size());
+        check(b.borrow_input(wire.data(),wire.size()));
+        std::vector<uint8_t> out{7};
+        check(ValueCodec::read_primitive_sequence(b,out,width,count)&&out==source&&b.remaining()==0);
+        check(b.borrow_input(wire.data(),wire.size()-1));
+        std::vector<uint8_t> small{9};
+        const auto* prior=small.data();
+        check(!ValueCodec::read_primitive_sequence(b,small,width,count)&&small==std::vector<uint8_t>{9}&&small.data()==prior&&b.position()==0);
+        check(b.reset_output());
+    }
+
 }

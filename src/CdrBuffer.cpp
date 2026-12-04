@@ -173,9 +173,17 @@ void CdrBuffer::copy_validated_array(void* v,size_t n,size_t w,size_t p,bool rev
 void CdrBuffer::copy_validated_swapped_sequence(std::vector<uint8_t>& out,size_t n,size_t w,size_t p){
     assert(out.empty());
     const size_t len=n*w;
-    if(len>=16384){
-        // Same bounded chunk conversion as the large writer, but no padding
-        // in the host-order result. All size and alias checks precede this.
+    if(len>=16384&&len<=256*1024){
+        // A cache-sized fresh result: construct from input without zero fill,
+        // then swap in place. The converter loads each entire element (or
+        // pair of uint32 elements) before overwriting it. No chunk appends.
+        const auto* first=input_data()+pos_+p;
+        out.assign(first,first+len);
+        copy_endian_array(out.data(),out.data(),n,w);
+        pos_+=p+len;
+    }else if(len>=16384){
+        // For larger results keep the bounded chunk conversion, avoiding
+        // a second full pass over the destination.
         append_large_array(out,input_data()+pos_+p,n,w,0,false,len);
         pos_+=p+len;
     }else{
