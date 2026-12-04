@@ -35,6 +35,8 @@ public:
     // Single-pass variable body: XCDR1 extended PID, XCDR2 LC4.
     // Body is called once; patch actual length after successful encoding.
     // XCDR1 always uses the extended header, even for small members.
+    // Size parity: CdrSizeCalculator::sized_member_header(id), then body
+    // with a member-local ScopedOrigin for XCDR1.
     static bool write_mutable_member_sized(CdrBuffer&,uint32_t id,bool mu,BodyCodec,void*);
     // XCDR2 only: schema-selected LC5/6/7, reusing the body's first
     // uint32 as NEXTINT. Verify exact encoded length before commit.

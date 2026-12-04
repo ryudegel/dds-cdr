@@ -36,7 +36,7 @@ Borrowed input now shares the checked CdrBuffer cursor/codec path via active inp
 
 ## Decode budget policy
 
-`detail/DecodeBudget.h` owns work-budget accounting only. By default callback/member iterations have a one-million-element budget, while primitive sequences charge a separate cumulative byte budget equal to the configured CdrBuffer byte limit. The old configure_decode_limits(elements,depth) explicitly selects the historical shared element budget. configure_decode_budgets(elements,bytes,depth) explicitly selects independent budgets. Both counters reset on sample rebind/reset and restore on read rollback. Fixed arrays and raw reads retain their existing bounds checks, not sequence budget charging; this is not a universal CPU or allocation quota. Wire bounds and alignment checks remain independent. cdr_decode_budget tests policy and integration; no aggregate, collection or header wire codec change.
+`detail/DecodeBudget.h` owns work-budget accounting only. By default callback/member iterations have a one-million-element budget, while primitive sequences and narrow/wide strings charge a separate cumulative byte budget equal to the configured CdrBuffer byte limit. Narrow strings charge their encoded payload including the terminator; wide strings charge encoded bytes. The shared legacy mode charges one element per string (including empty strings). The old configure_decode_limits(elements,depth) explicitly selects the historical shared element budget. configure_decode_budgets(elements,bytes,depth) explicitly selects independent budgets. Both counters reset on sample rebind/reset and restore on read rollback. Fixed arrays and raw reads retain their existing bounds checks, not sequence budget charging; this is not a universal CPU or allocation quota. Wire bounds and alignment checks remain independent. cdr_decode_budget tests policy and integration; no aggregate, collection or header wire codec change.
 
 ## Mutable union reader contract
 
@@ -95,3 +95,6 @@ Existing inspect/read encapsulation overloads use STRICT. Explicit RtpsOptionsPo
 ## Single-pass mutable member
 
 write_mutable_member_sized is an opt-in path for unknown body length. It emits final-width XCDR1 extended PID or XCDR2 LC4 with placeholder length, calls the body once (XCDR1 member-local origin), then patches actual length before commit. No relocation, no preliminary size walk. Existing known-length and compact APIs remain unchanged. Small XCDR1 members pay extended-header overhead; adapters choose by schema. Callback external side effects remain caller responsibility.
+
+## REV-02/03 publication and sized header parity
+Validated reused sequences with live size >= requested size retain direct copy; native growth within capacity uses clear + range insert, large swapped growth uses clear + bounded chunk append. No writes into unconstructed vector capacity. All checks and commit precede publication; no allocation on these paths. Small swapped growth retains resize. Benchmark distinguishes fresh (0), live reuse (1) and cleared reuse (2). sized_member_header(id) matches the forced extended XCDR1/LC4 XCDR2 header; XCDR1 body uses ScopedOrigin.

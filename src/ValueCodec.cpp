@@ -31,7 +31,7 @@ bool ValueCodec::read_string(CdrBuffer& b,std::string& s,size_t bound){
     CdrBuffer::ReadTransaction tx(b);
     if(!b.depth_valid())return false;
     uint32_t n=0;
-    if(!b.read_scalar(&n,4)||!n||n-1>bound||n>b.remaining())return false;
+    if(!b.read_scalar(&n,4)||!n||n-1>bound||n>b.remaining()||!b.consume_bulk_sequence(1,n))return false;
     const char* p=reinterpret_cast<const char*>(b.input_data()+b.position());
     if(p[n-1]!='\0'||!detail::valid_utf8_string(p,n-1))return false;
     std::string tmp(p,n-1);
@@ -68,13 +68,12 @@ bool ValueCodec::read_primitive_sequence(CdrBuffer& b,std::vector<uint8_t>& v,si
     // aligned wire range before budget charging or allocating a destination.
     if(n&&(!b.padding(w,pad)||pad>b.remaining()||len>b.remaining()-pad))return false;
     if(!b.consume_bulk_sequence(n,len))return false;
-    // All checks and the transaction commit must precede publication.
-    // uint8_t resize within capacity cannot allocate or throw; no callbacks
-    // intervene between commit and the validated no-fail bulk copy.
+    // Commit before publishing to a non-aliasing destination. Reused
+    // storage never grows beyond capacity; uint8_t operations cannot throw.
     if(len<=v.capacity()){
         if(!tx.commit(true))return false;
-        v.resize(len);
-        if(n)b.copy_validated_array(v.data(),n,w,pad,b.swap_needed());
+        if(!n){v.clear();return true;}
+        b.publish_validated_sequence(v,n,w,pad);
         return true;
     }
     // Growth retains staging, so allocation failure preserves destination
@@ -104,7 +103,7 @@ bool ValueCodec::read_wstring(CdrBuffer& b,std::u16string& s,size_t bound){
     CdrBuffer::ReadTransaction tx(b);
     if(!b.depth_valid())return false;
     uint32_t n=0;
-    if(!b.read_scalar(&n,4)||n%2||n/2>bound||n>b.remaining())return false;
+    if(!b.read_scalar(&n,4)||n%2||n/2>bound||n>b.remaining()||!b.consume_bulk_sequence(1,n))return false;
     std::u16string tmp(n/2,u'\0');
     if(!b.read_array(tmp.data(),tmp.size(),2)||!detail::valid_utf16_string(tmp)||!tx.commit(true))return false;
     s.swap(tmp);return true;

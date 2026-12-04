@@ -155,3 +155,6 @@ Next: fix F02 exact-consumption asymmetry, F04 repository regression, F08 scalar
 - F06 localized small swapped writer candidate: early direct resize/convert path below 16KiB after existing full preflight, no change to wire or large conversion. Compare a63ef23 and b6503d7. CI pending; candidate acceptance requires actual evidence.
 
 - a63ef23 CI 47342027181 and b5340e2 CI 47342374940 completed all jobs successfully. b5340e2 small swapped branch has no target improvement vs a63ef23; reject experiment, restore exact a63ef23 writer. Archive raw evidence. Pin a63ef23 for independent pre-release review, not final freeze. F06/R02 remain PARTIAL; user performance gate unchanged. See PRE_REVIEW.md.
+
+## Gemini a63ef23 re-review intake (REV-01..12)
+REV-01/02/03 P1 accepted for correction. String dynamic payload budget, cleared reuse sequence path and sized header size parity implemented; CI pending. REV-04..12 triage pending. Reviewer reports 28 Release and 27 sanitizer tests, independent probes and 64MiB sample; not owner re-execution. Claude deferred (quota), no external transmission.

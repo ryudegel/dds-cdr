@@ -28,6 +28,34 @@ int main(){
             check(b.reset_output());
         }
     }
+    // REV-01: both string codecs participate in cumulative dynamic byte
+    // accounting. Failed validation and enclosing transactions restore it.
+    for(auto version:{CdrVersion::XCDR1,CdrVersion::XCDR2})
+    for(auto endian:{Endianness::LITTLE,Endianness::BIG}){
+        CdrBuffer b(version,endian);
+        const std::string s(65,'A');
+        const std::u16string w(33,u'B');
+        check(ValueCodec::write_string(b,s,s.size())&&ValueCodec::write_wstring(b,w,w.size()));
+        const auto wire=b.bytes();
+        std::string out="old";std::u16string wide=u"old";
+        check(b.borrow_input(wire.data(),wire.size())&&b.configure_decode_budgets(0,65,16));
+        check(!ValueCodec::read_string(b,out,s.size())&&out=="old"&&b.position()==0);
+        check(b.configure_decode_budgets(0,66,16));
+        {CdrBuffer::ReadTransaction outer(b);
+         check(ValueCodec::read_string(b,out,s.size())&&out==s);
+         const auto p=b.position();
+         check(!ValueCodec::read_wstring(b,wide,w.size())&&wide==u"old"&&b.position()==p);}
+        check(b.position()==0&&ValueCodec::read_string(b,out,s.size())&&out==s);
+        check(b.borrow_input(wire.data(),wire.size())&&b.configure_decode_budgets(0,132,16));
+        check(ValueCodec::read_string(b,out,s.size())&&ValueCodec::read_wstring(b,wide,w.size())&&wide==w&&b.remaining()==0);
+        check(b.seek(0)&&!ValueCodec::read_string(b,out,s.size())&&b.position()==0);
+        check(b.borrow_input(wire.data(),wire.size())&&b.configure_decode_limits(1,16));
+        check(ValueCodec::read_string(b,out,s.size())&&!ValueCodec::read_wstring(b,wide,w.size()));
+        check(b.reset_output()&&b.configure_decode_budgets(0,0,16));
+        check(ValueCodec::write_wstring(b,u"",0));
+        const auto empty=b.bytes();check(b.borrow_input(empty.data(),empty.size()));
+        check(ValueCodec::read_wstring(b,wide,0)&&wide.empty());
+    }
     detail::DecodeBudget policy(10);
     check(policy.consume_bulk(10,10)&&!policy.consume_bulk(1,1));
     check(policy.consume_elements(1000000)&&!policy.consume_elements(1));
@@ -124,6 +152,9 @@ int main(){
                 check(b.reset_output()&&ValueCodec::write_primitive_sequence(b,data.data(),len/width,width,len/width));
                 const auto sample=b.bytes();
                 check(b.borrow_input(sample.data(),sample.size()));
+                // Exercise the caller's cleared-vector reuse as well as
+                // growing/shrinking live output. Capacity must stay unchanged.
+                if(len==131088)out.clear();
                 const auto previous=out;
                 if(len){
                     check(b.set_payload_end(sample.size()-1));

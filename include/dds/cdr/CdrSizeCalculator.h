@@ -21,6 +21,9 @@ public:
     bool emheader(uint8_t lc);
     bool compact_emheader(uint32_t fixed_length);
     bool parameter_header(uint32_t id,uint32_t length);
+    // Header only, matching AggregateCodec::write_mutable_member_sized.
+    // For XCDR1, scope the subsequent body with ScopedOrigin.
+    bool sized_member_header(uint32_t id);
     class ScopedOrigin {
     public:
         explicit ScopedOrigin(CdrSizeCalculator& s) noexcept:s_(s),old_(s.origin_){s.origin_=s.size_;}

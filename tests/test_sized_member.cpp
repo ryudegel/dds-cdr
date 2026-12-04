@@ -2,6 +2,7 @@
 #include "dds/cdr/Xcdr1Codec.h"
 #include "dds/cdr/Xcdr2Codec.h"
 #include "dds/cdr/ValueCodec.h"
+#include "dds/cdr/CdrSizeCalculator.h"
 #include <cstdlib>
 #include <stdexcept>
 #include <vector>
@@ -24,8 +25,11 @@ int main(){
         const bool le=endian==Endianness::LITTLE,v1=version==CdrVersion::XCDR1;
         State state{std::vector<uint8_t>(n,0x51),0};
         const uint8_t prefix=7;
-        CdrBuffer b(version,endian);
-        check(b.write_bytes(&prefix,1));
+        CdrSizeCalculator size(version);
+        check(size.bytes(1)&&size.sized_member_header(id));
+        check(size.bytes(n));
+        CdrBuffer b(version,endian,size.size());
+        check(b.reserve_output(size.size())&&b.write_bytes(&prefix,1));
         check(AggregateCodec::write_mutable_member_sized(b,id,mu,put,&state)&&state.calls==1);
         std::vector<uint8_t> expected{prefix,0,0,0};
         if(v1){
@@ -34,7 +38,7 @@ int main(){
         }else word(expected,id|0x40000000u|(mu?0x80000000u:0u),le);
         word(expected,static_cast<uint32_t>(n),le);
         expected.insert(expected.end(),state.data.begin(),state.data.end());
-        check(b.bytes()==expected&&b.position()==expected.size());
+        check(b.bytes()==expected&&b.position()==expected.size()&&size.size()==expected.size());
         check(b.borrow_input(expected.data(),expected.size())&&b.seek(1));
         if(v1){ParameterHeader h;check(Xcdr1Codec::read_parameter_header(b,h)&&h.id==id&&h.must_understand==mu&&h.end==expected.size());}
         else{MemberHeader h;check(Xcdr2Codec::read_member_header(b,h)&&h.id==id&&h.must_understand==mu&&h.length_code==4&&h.end==expected.size());}
@@ -57,12 +61,16 @@ int main(){
     // Nested encoding and XCDR1 member-origin alignment.
     for(auto version:{CdrVersion::XCDR1,CdrVersion::XCDR2})
     for(auto endian:{Endianness::LITTLE,Endianness::BIG}){
-        CdrBuffer b(version,endian);
+        CdrSizeCalculator size(version);
+        check(size.bytes(1)&&size.sized_member_header(5));
+        if(version==CdrVersion::XCDR1){CdrSizeCalculator::ScopedOrigin scope(size);check(size.scalar(8));}
+        else check(size.scalar(8));
+        CdrBuffer b(version,endian,size.size());
         const uint8_t prefix=7;
         auto scalar=[](CdrBuffer& buf,void*){const uint64_t x=123;return buf.write_scalar(&x,8);};
         auto nested=[&](CdrBuffer& buf){return AggregateCodec::write_mutable_member_sized(buf,5,true,scalar,nullptr);};
         check(b.write_bytes(&prefix,1)&&nested(b));
-        auto wire=b.bytes();
+        auto wire=b.bytes();check(wire.size()==size.size());
         check(b.borrow_input(wire.data(),wire.size())&&b.seek(1));
         if(version==CdrVersion::XCDR1){
             ParameterHeader h;check(Xcdr1Codec::read_parameter_header(b,h)&&h.end==wire.size());

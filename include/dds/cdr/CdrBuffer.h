@@ -27,7 +27,9 @@ public:
     // containing transaction. Adapters enforce schema depth separately.
     // Legacy shared element budget (including primitive sequence counts).
     bool configure_decode_limits(size_t max_elements,size_t max_depth) noexcept;
-    // Independent callback/member count and primitive sequence byte budgets.
+    // Independent callback/member count and dynamic payload byte budgets.
+    // Strings charge encoded payload bytes (narrow includes terminator); legacy
+    // shared mode charges one element per string, including empty strings.
     bool configure_decode_budgets(size_t callback_elements,size_t bulk_bytes,size_t max_depth) noexcept;
     bool depth_valid() const noexcept {return !write_depth_&&read_depth_<=max_depth_;}
     bool consume_elements(size_t n) noexcept;
@@ -190,6 +192,9 @@ private:
     bool read_array_ordered(void*,size_t count,size_t width,bool reverse);
     // No-fail copy after full range/alias validation; count must be nonzero.
     void copy_validated_array(void*,size_t count,size_t width,size_t pad,bool reverse) noexcept;
+    // Nonzero validated range, independent destination and sufficient capacity.
+    // No allocation or writes beyond live vector elements.
+    void publish_validated_sequence(std::vector<uint8_t>&,size_t count,size_t width,size_t pad);
     // Fresh staging vector, nonzero count and prevalidated aligned wire range.
     // Allocation may throw; caller owns transaction and publication.
     void copy_validated_swapped_sequence(std::vector<uint8_t>&,size_t count,size_t width,size_t pad);

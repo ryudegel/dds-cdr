@@ -54,11 +54,13 @@ int main(){
         CdrBuffer b(v,e,len+16);
         check(ValueCodec::write_primitive_sequence(b,source.data()+1,n,w,n));
         const auto wire=b.bytes();check(b.borrow_input(wire.data(),wire.size()));
-        for(bool reuse:{false,true}){
+        // 0=fresh, 1=live size reused, 2=cleared capacity reused.
+        for(int reuse:{0,1,2}){
             std::vector<uint8_t> out;
             if(reuse)out.reserve(len);
             auto read=[&](){
                 if(!reuse)std::vector<uint8_t>().swap(out);
+                else if(reuse==2)out.clear();
                 check(b.borrow_input(wire.data(),wire.size())&&ValueCodec::read_primitive_sequence(b,out,w,n)&&b.remaining()==0);
             };
             read();check(std::equal(out.begin(),out.end(),source.begin()+1,source.end()));

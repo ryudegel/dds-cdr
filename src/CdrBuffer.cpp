@@ -170,6 +170,28 @@ void CdrBuffer::copy_validated_array(void* v,size_t n,size_t w,size_t p,bool rev
     else copy_endian_array(dst,src,n,w);
     pos_+=p+len;
 }
+void CdrBuffer::publish_validated_sequence(std::vector<uint8_t>& out,size_t n,size_t w,size_t p){
+    const size_t len=n*w;
+    assert(n&&len<=out.capacity());
+    const bool native=w==1||!swap_needed();
+    if(len<=out.size()){
+        out.resize(len);
+        copy_validated_array(out.data(),n,w,p,!native);
+    }else if(native){
+        const auto* first=input_data()+pos_+p;
+        // C++17 insert constructs live uint8_t elements; capacity suffices.
+        out.clear();
+        out.insert(out.end(),first,first+len);
+        pos_+=p+len;
+    }else if(len>=16384){
+        out.clear();
+        append_large_array(out,input_data()+pos_+p,n,w,0,false,len);
+        pos_+=p+len;
+    }else{
+        out.resize(len);
+        copy_validated_array(out.data(),n,w,p,true);
+    }
+}
 void CdrBuffer::copy_validated_swapped_sequence(std::vector<uint8_t>& out,size_t n,size_t w,size_t p){
     assert(out.empty());
     const size_t len=n*w;

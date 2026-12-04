@@ -212,3 +212,6 @@ Both a63ef23 and b5340e2 completed CI success. Reject b5340e2 small swapped bran
 
 ## Reviewer-specific packages
 Owner requested Claude free-tier quota-conscious reviews. Future packages and prompts are separate: Gemini full source/tests/evidence, Claude production headers/CPP only and short static-review prompt. Same pinned source, independent conclusions, no release gate waiver. See docs/reviews/REVIEW_PROFILES.md.
+
+## Gemini a63ef23 review P1 fixes
+REV-01 charge strings against dynamic byte budget before allocation and validation scan (legacy shared mode one element/string). REV-02 optimize cleared/growing reused vector capacity using range insert or existing swapped chunk path, without unconstructed storage access; add separate cleared benchmark mode, preserve existing live-size measurement. REV-03 additive sized_member_header matches forced XCDR1 extended header and XCDR2 LC4 with caller origin scope. Exact-limit and rollback tests. CI pending; performance not claimed.
