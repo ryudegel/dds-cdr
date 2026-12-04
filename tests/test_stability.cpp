@@ -178,4 +178,24 @@ int main(){
   {CdrBuffer::ReadTransaction inner(guards);check(!outer.commit(true));check(inner.commit(true));}
   check(outer.commit(true));check(!outer.commit(true));
  }
+ // Inline read-limit stack, overflow, rollback and reuse.
+ for(auto version:{CdrVersion::XCDR1,CdrVersion::XCDR2}){
+   CdrBuffer stack(version,Endianness::LITTLE);
+   uint8_t bytes[256]={};
+   check(stack.load(bytes,sizeof(bytes)));
+   check(stack.configure_decode_limits(100,128));
+   for(unsigned pass=0;pass<2;++pass){
+     for(size_t i=0;i<128;++i)check(stack.push_read_limit(256-i));
+     check(stack.remaining()==129);
+     check(!stack.push_read_limit(128));
+     for(size_t i=128;i>0;--i){check(stack.remaining()==257-i);stack.pop_read_limit();}
+     check(stack.remaining()==256&&stack.idle());
+     {CdrBuffer::ReadTransaction tx(stack);
+      for(size_t i=0;i<12;++i)check(stack.push_read_limit(256-i));
+      check(!tx.commit(true));
+     }
+     check(stack.remaining()==256&&stack.idle());
+     check(stack.load(bytes,sizeof(bytes)));
+   }
+ }
 }

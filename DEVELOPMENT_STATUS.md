@@ -46,3 +46,6 @@ acca5ff: Actions 47296797519 completed successfully at workflow level. Added ori
 
 ## Scoped guard regression correction
 6a4e704: run 47297025282 failed Linux, Windows and sanitizer; Linux aggregate/size/fuzz aborted (7/10 passed), compare job succeeded. Source inspection identified two XCDR1 writer call sites committing before local ScopedOrigin destruction. End origin scope before commit in write_optional_xcdr1 and write_mutable_member; preserve strict guard validation. New CI pending; no stability closure yet. Legacy DynamicType main observed at dd626f6ca699eb2ee8dffe7ff269cacf1f153063; candidate benchmark baseline, not yet benchmarked.
+
+## Inline read-limit stack optimization
+1f311f8: Actions 47297499014 completed successfully at workflow level. Replaced the private read-limit vector with four inline entries and retained overflow vector storage; maximum depth remains 128. No heap allocation for limit pushes at depths 1–4; deeper nesting can allocate. Added tests for 128 levels, overflow reuse, transaction rollback and reload. Public signatures unchanged, but CdrBuffer object layout changes: rebuild consumers. Four entries selected provisionally, not based on UMAA depth profiling. New CI and benchmark measurements pending. Stability 95%, performance 30% pending verification.

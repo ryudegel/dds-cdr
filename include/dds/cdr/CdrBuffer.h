@@ -2,6 +2,8 @@
 #include <cstdint>
 #include <cstddef>
 #include <vector>
+#include <array>
+#include <cassert>
 #include <type_traits>
 #include <utility>
 namespace dds::cdr {
@@ -98,7 +100,34 @@ public:
     };
 private:
     struct Limit {size_t start,end;};
-    std::vector<Limit> limits_;
+    // Common shallow nesting needs no heap allocation. Overflow storage is retained
+    // across pops and loads. Only push_back may allocate.
+    class LimitStack {
+        static constexpr size_t inline_count=4;
+        std::array<Limit,inline_count> local_{};
+        std::vector<Limit> overflow_;
+        size_t size_=0;
+    public:
+        bool empty() const noexcept {return size_==0;}
+        size_t size() const noexcept {return size_;}
+        const Limit& back() const noexcept {
+            assert(size_);
+            return size_<=inline_count?local_[size_-1]:overflow_[size_-inline_count-1];
+        }
+        void push_back(Limit v){
+            if(size_<inline_count)local_[size_]=v;
+            else {
+                const size_t i=size_-inline_count;
+                if(i==overflow_.size())overflow_.push_back(v);
+                else overflow_[i]=v;
+            }
+            ++size_;
+        }
+        void resize(size_t n) noexcept {assert(n<=size_);size_=n;}
+        void pop_back() noexcept {assert(size_);--size_;}
+        void clear() noexcept {size_=0;}
+    };
+    LimitStack limits_;
     size_t payload_end_=SIZE_MAX, patch_floor_=0, limit_floor_=0;
     size_t read_depth_=0, write_depth_=0, origin_depth_=0, budget_=1000000;
     size_t max_elements_=1000000, max_depth_=128;
