@@ -45,4 +45,19 @@ int main(){
         std::cout<<"decode bytes="<<n*8<<" endian="<<(e==Endianness::LITTLE?"LE":"BE")<<" kind="<<(seq?"seq":"array")<<" scalar_us="<<decode[0]<<" bulk_us="<<decode[1]<<" speedup="<<decode[0]/decode[1]<<'\n';
         std::cout<<"bytes="<<n*8<<" endian="<<(e==Endianness::LITTLE?"LE":"BE")<<" kind="<<(seq?"seq":"array")<<" scalar_us="<<elapsed[0]<<" bulk_us="<<elapsed[1]<<" speedup="<<elapsed[0]/elapsed[1]<<'\n';
     }
+    for(size_t n:{size_t(1),size_t(256),size_t(8192)}){
+        std::vector<uint64_t> a(n,7);
+        double us[2]={};
+        for(int mode=0;mode<2;++mode){
+            auto start=clock::now();
+            for(int i=0;i<2000;++i){
+                CdrBuffer b(CdrVersion::XCDR2,Endianness::LITTLE);
+                if(mode){CdrBuffer::WriteTransaction tx(b);if(!tx.valid()||!tx.commit(b.write_array(a.data(),n,8)))std::abort();}
+                else if(!b.write_array(a.data(),n,8))std::abort();
+                if(b.bytes().size()!=n*8)std::abort();
+            }
+            us[mode]=std::chrono::duration<double,std::micro>(clock::now()-start).count()/2000;
+        }
+        std::cout<<"transaction bytes="<<n*8<<" baseline_us="<<us[0]<<" guarded_us="<<us[1]<<" ratio="<<us[1]/us[0]<<'\n';
+    }
 }
