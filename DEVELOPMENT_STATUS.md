@@ -110,3 +110,6 @@ F02 exact XCDR2 member handling aligned with union API (no XCDR2 tail skipping),
 
 ## Float128 canonical bulk (F08)
 44db2fa Actions 47320811911 all four jobs successful. Added typed write_float128_array/read_float128_array; scalar now delegates to same ordered bulk machinery. Byte order parameter is private to CdrBuffer/ValueCodec, preserving public host-order primitive API, layout and wire bytes. No extra temporary array, no per-element callback; all bounds and alias checks inherited. Existing native/padded/swapped growth policy retained. Dedicated golden vectors and >128 KiB regression; new CI pending. No performance claim before measurement. Map compatibility remains next. See tracker.
+
+## Explicit nonprimitive map profile (C01)
+Added Xcdr2MapProfile::COUNTED alongside existing XTYPES_1_3_PRINTED. Default overloads unchanged; only XCDR2 nonprimitive MAP affected by explicit choice. Both modes bounded and transactional, no autodetection. Golden test matches Codex-reported Fast-CDR 2.3.2 byte vectors, tests multi-entry alignment and malformed count/bounds/rollback; real vendor bidirectional rerun required. No product integration or profile default change. CI pending.

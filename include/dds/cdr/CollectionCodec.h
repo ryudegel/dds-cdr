@@ -2,11 +2,17 @@
 #include "CdrBuffer.h"
 namespace dds::cdr {
 enum class CollectionKind { ARRAY, SEQUENCE, MAP };
+// Applies only to XCDR2 nonprimitive maps. Select explicitly from schema/peer
+// configuration; the wire bytes do not reliably identify the profile.
+enum class Xcdr2MapProfile { XTYPES_1_3_PRINTED, COUNTED };
 // Callback handles one element (or one key/value pair for MAP).
 using ElementCodec=bool (*)(CdrBuffer&,size_t,void*);
 class CollectionCodec {
 public:
     static bool write(CdrBuffer&,CollectionKind,bool primitive,size_t count,size_t bound,ElementCodec,void*);
     static bool read(CdrBuffer&,CollectionKind,bool primitive,size_t array_count,size_t bound,ElementCodec,void*,size_t& count);
+    // The existing overloads retain the 1.3 printed Rule 15 behavior.
+    static bool write(CdrBuffer&,CollectionKind,bool primitive,size_t count,size_t bound,ElementCodec,void*,Xcdr2MapProfile);
+    static bool read(CdrBuffer&,CollectionKind,bool primitive,size_t array_count,size_t bound,ElementCodec,void*,size_t& count,Xcdr2MapProfile);
 };
 }

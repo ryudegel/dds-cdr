@@ -57,3 +57,7 @@ The public set_payload_end is idle-only and monotonic within a bound sample. Reb
 ## Canonical binary128 values
 
 ValueCodec::Float128 is a canonical MSB-first 16-byte object representation independent of the CPU. Typed scalar/array APIs use the common private ordered bulk path, with reversal only for little-endian wire output/input. Raw primitive arrays and sequences (including width=16) remain host-order; they must not be used with canonical Float128 directly. Typed array operations do not write/read a count prefix. Sequence framing and decode budget for typed collections remain the collection/adapter responsibility. No additional runtime library or buffer layout change.
+
+## XCDR2 nonprimitive map profile
+
+CollectionCodec accepts an explicit Xcdr2MapProfile at each map operation. XTYPES_1_3_PRINTED (legacy overload default) writes DHEADER and pairs without a count. COUNTED writes DHEADER, UInt32 count, then pairs (DDSXTY14-72 correction / Fast-CDR 2.3.2 reported wire layout). All other collections are unchanged. The adapter must select one profile consistently for write/read/size calculation, including nested maps; there is no reliable automatic distinction in the wire. For counted maps, size calculation uses dheader(), scalar(4), then member size operations. Golden vectors do not substitute for actual vendor exchange. No global configuration or additional buffer state.
