@@ -33,31 +33,34 @@ bool AggregateCodec::read_optional(CdrBuffer& b,bool& present,BodyCodec fn,void*
     if(b.version()!=CdrVersion::XCDR2||!ValueCodec::read_bool(b,p)||(p&&(!fn||!fn(b,ctx))))return false;
     present=p;return true;
 }
-bool AggregateCodec::read_mutable(CdrBuffer& b,MemberReader fn,void* ctx){
-    if(!fn)return false;
+bool AggregateCodec::read_mutable(CdrBuffer& b,MemberReader fn,void* ctx,const uint32_t* required,size_t required_count){
+    if(!fn||(!required&&required_count))return false;
+    struct State {MemberReader fn;void* ctx;const uint32_t* required;size_t count;};
     auto body=[](CdrBuffer& buf,void* opaque)->bool{
-        auto& state=*static_cast<std::pair<MemberReader,void*>*>(opaque);
+        auto& state=*static_cast<State*>(opaque);
         const bool v2=buf.version()==CdrVersion::XCDR2;
         std::unordered_set<uint32_t> seen;
+        std::unordered_set<uint32_t> handled;
+        auto complete=[&](){for(size_t i=0;i<state.count;++i)if(!handled.count(state.required[i]))return false;return true;};
         while(!v2||buf.remaining()){
             uint32_t id=0;bool mu=false;size_t end=0;
             if(v2){MemberHeader h;if(!Xcdr2Codec::read_member_header(buf,h))return false;id=h.id;mu=h.must_understand;end=h.end;}
-            else{ParameterHeader h;if(!Xcdr1Codec::read_parameter_header(buf,h))return false;if(h.sentinel)return true;id=h.id;mu=h.must_understand;end=h.end;}
+            else{ParameterHeader h;if(!Xcdr1Codec::read_parameter_header(buf,h))return false;if(h.sentinel)return complete();id=h.id;mu=h.must_understand;end=h.end;}
             if(!seen.insert(id).second)return false;
             CdrBuffer::ScopedReadLimit guard(buf,end);
             std::optional<CdrBuffer::ScopedOrigin> origin;
             if(!v2)origin.emplace(buf);
             if(!guard.valid())return false;
             const size_t start=buf.position();
-            const auto result=state.first(buf,id,state.second);
+            const auto result=state.fn(buf,id,state.ctx);
             if(result==MemberResult::ERROR)return false;
             if(result==MemberResult::UNKNOWN){if(mu||buf.position()!=start)return false;}
-            else if(buf.position()!=end)return false;
+            else {if(buf.position()!=end)return false;handled.insert(id);}
             if(!buf.seek(end))return false;
         }
-        return true;
+        return complete();
     };
-    std::pair<MemberReader,void*> state{fn,ctx};
+    State state{fn,ctx,required,required_count};
     return read(b,Extensibility::MUTABLE,body,&state);
 }
 bool AggregateCodec::selected_union(CdrBuffer& b,BranchSelector select,void* ctx){
