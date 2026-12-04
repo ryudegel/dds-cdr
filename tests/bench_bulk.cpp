@@ -26,6 +26,23 @@ int main(){
             }
             elapsed[mode]=std::chrono::duration<double,std::micro>(clock::now()-start).count()/200;
         }
+        double decode[2]={};
+        std::vector<uint64_t> dest(n);
+        CdrBuffer reader(CdrVersion::XCDR2,e);
+        if(!reader.load(golden.data(),golden.size()))std::abort();
+        for(int mode=0;mode<2;++mode){
+            auto start=clock::now();
+            for(int r=0;r<200;++r){
+                if(!reader.seek(0))std::abort();
+                uint32_t count=static_cast<uint32_t>(n);
+                if(seq&&(!reader.read_scalar(&count,4)||count!=n))std::abort();
+                if(mode==0){for(auto& x:dest)if(!reader.read_scalar(&x,8))std::abort();}
+                else if(!reader.read_array(dest.data(),n,8))std::abort();
+                if(dest!=a)std::abort();
+            }
+            decode[mode]=std::chrono::duration<double,std::micro>(clock::now()-start).count()/200;
+        }
+        std::cout<<"decode bytes="<<n*8<<" endian="<<(e==Endianness::LITTLE?"LE":"BE")<<" kind="<<(seq?"seq":"array")<<" scalar_us="<<decode[0]<<" bulk_us="<<decode[1]<<" speedup="<<decode[0]/decode[1]<<'\\n';
         std::cout<<"bytes="<<n*8<<" endian="<<(e==Endianness::LITTLE?"LE":"BE")<<" kind="<<(seq?"seq":"array")<<" scalar_us="<<elapsed[0]<<" bulk_us="<<elapsed[1]<<" speedup="<<elapsed[0]/elapsed[1]<<'\n';
     }
 }
