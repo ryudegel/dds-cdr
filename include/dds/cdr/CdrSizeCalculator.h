@@ -13,6 +13,15 @@ public:
     bool dheader();
     bool emheader(uint8_t lc);
     bool parameter_header(uint32_t id,uint32_t length);
+    class ScopedOrigin {
+    public:
+        explicit ScopedOrigin(CdrSizeCalculator& s) noexcept:s_(s),old_(s.origin_){s.origin_=s.size_;}
+        ~ScopedOrigin(){s_.origin_=old_;}
+        ScopedOrigin(const ScopedOrigin&)=delete;
+        ScopedOrigin& operator=(const ScopedOrigin&)=delete;
+    private:
+        CdrSizeCalculator& s_;size_t old_;
+    };
     size_t size() const noexcept;
 private:
     CdrVersion version_;
