@@ -10,6 +10,7 @@ public:
     explicit CdrBuffer(CdrVersion version, Endianness endian, size_t limit = 64u*1024u*1024u);
     CdrBuffer(const CdrBuffer&)=delete;
     CdrBuffer& operator=(const CdrBuffer&)=delete;
+    bool idle() const noexcept {return !read_depth_&&!write_depth_&&!origin_depth_&&limits_.empty();}
     bool set_payload_end(size_t end) noexcept;
     bool configure_decode_limits(size_t max_elements,size_t max_depth) noexcept;
     bool depth_valid() const noexcept {return read_depth_<=max_depth_;}
