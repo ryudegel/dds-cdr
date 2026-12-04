@@ -28,12 +28,12 @@ bool read_body(CdrBuffer& b,CollectionKind k,bool delimited,size_t array_count,s
         n=0;
         while(b.remaining()){
             const size_t p=b.position();
-            if(n>=bound||!fn(b,n,ctx)||b.position()<=p)return false;
+            if(n>=bound||!b.consume_elements(1)||!fn(b,n,ctx)||b.position()<=p)return false;
             ++n;
         }
     }else{
         if(k!=CollectionKind::ARRAY){uint32_t count=0;if(!b.read_scalar(&count,4))return false;n=count;}
-        if(n>bound)return false;
+        if(n>bound||!b.consume_elements(n))return false;
         for(size_t i=0;i<n;++i)if(!fn(b,i,ctx))return false;
     }
     if(delimited&&b.remaining()!=0)return false;
@@ -42,6 +42,7 @@ bool read_body(CdrBuffer& b,CollectionKind k,bool delimited,size_t array_count,s
 }
 bool CollectionCodec::read(CdrBuffer& b,CollectionKind k,bool primitive,size_t array_count,size_t bound,ElementCodec fn,void* ctx,size_t& count){
     CdrBuffer::ReadTransaction tx(b);
+    if(!b.depth_valid())return false;
     
     return tx.commit([&]()->bool{
     if(!fn)return false;
