@@ -1,0 +1,57 @@
+#include "dds/cdr/AggregateCodec.h"
+#include <algorithm>
+#include <chrono>
+#include <cstdlib>
+#include <iostream>
+#include <numeric>
+#include <vector>
+using namespace dds::cdr;
+using Clock=std::chrono::steady_clock;
+struct Payload {std::vector<uint8_t> bytes;};
+static bool body(CdrBuffer& b,void* p){
+    auto& v=static_cast<Payload*>(p)->bytes;
+    return b.write_bytes(v.data(),v.size());
+}
+static BodyCodec volatile indirect=body;
+static bool nested(CdrBuffer& b,void* p){
+    return AggregateCodec::write(b,Extensibility::FINAL,indirect,p);
+}
+static void check(bool ok){if(!ok)std::abort();}
+int main(){
+    constexpr size_t iterations=20000;
+    for(size_t n:{64u,256u,1024u,2048u,4096u,16384u,65536u}){
+        Payload input{std::vector<uint8_t>(n,42)},output{std::vector<uint8_t>(n)};
+        std::vector<double> samples[8];
+        for(auto& s:samples)s.reserve(iterations);
+        CdrBuffer b(CdrVersion::XCDR2,Endianness::LITTLE);
+        for(size_t i=0;i<iterations+1000;++i){
+            for(size_t j=0;j<8;++j){
+                const size_t mode=(j+i)%8;
+                check(b.load(mode>=5?input.bytes.data():nullptr,mode>=5?n:0));
+                const auto start=Clock::now();
+                bool ok=false;
+                switch(mode){
+                case 0:ok=b.write_bytes(input.bytes.data(),n);break;
+                case 1:{CdrBuffer::WriteTransaction tx(b);ok=tx.valid()&&tx.commit(b.write_bytes(input.bytes.data(),n));break;}
+                case 2:ok=indirect(b,&input);break;
+                case 3:ok=AggregateCodec::write(b,Extensibility::FINAL,indirect,&input);break;
+                case 4:ok=AggregateCodec::write(b,Extensibility::FINAL,nested,&input);break;
+                case 5:ok=b.read_bytes(output.bytes.data(),n);break;
+                case 6:{CdrBuffer::ReadTransaction tx(b);ok=tx.commit(b.read_bytes(output.bytes.data(),n));break;}
+                case 7:ok=b.decode_atomic(output,[n](CdrBuffer& buf,Payload& dst){dst.bytes.resize(n);return buf.read_bytes(dst.bytes.data(),n);});break;
+                }
+                const auto end=Clock::now();
+                check(ok&&b.position()==n);
+                if(mode<5)check(b.bytes()==input.bytes);else check(output.bytes==input.bytes);
+                if(i>=1000)samples[mode].push_back(std::chrono::duration<double,std::nano>(end-start).count());
+            }
+        }
+        const char* names[]={"A_direct","B_transaction","C_callback","D_combined","E_nested","R_direct","R_transaction","F_atomic"};
+        for(size_t m=0;m<8;++m){
+            auto& s=samples[m];std::sort(s.begin(),s.end());
+            std::cout<<"bytes="<<n<<" mode="<<names[m]<<" mean_ns="<<std::accumulate(s.begin(),s.end(),0.0)/s.size()
+                <<" p50_ns="<<s[s.size()/2]<<" p99_ns="<<s[(s.size()*99)/100-1]
+                <<" p999_ns="<<s[(s.size()*999)/1000-1]<<" max_ns="<<s.back()<<" samples="<<s.size()<<"\n";
+        }
+    }
+}
