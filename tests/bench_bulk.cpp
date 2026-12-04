@@ -42,7 +42,7 @@ int main(){
             }
             decode[mode]=std::chrono::duration<double,std::micro>(clock::now()-start).count()/200;
         }
-        std::cout<<"decode bytes="<<n*8<<" endian="<<(e==Endianness::LITTLE?"LE":"BE")<<" kind="<<(seq?"seq":"array")<<" scalar_us="<<decode[0]<<" bulk_us="<<decode[1]<<" speedup="<<decode[0]/decode[1]<<'\\n';
+        std::cout<<"decode bytes="<<n*8<<" endian="<<(e==Endianness::LITTLE?"LE":"BE")<<" kind="<<(seq?"seq":"array")<<" scalar_us="<<decode[0]<<" bulk_us="<<decode[1]<<" speedup="<<decode[0]/decode[1]<<'\n';
         std::cout<<"bytes="<<n*8<<" endian="<<(e==Endianness::LITTLE?"LE":"BE")<<" kind="<<(seq?"seq":"array")<<" scalar_us="<<elapsed[0]<<" bulk_us="<<elapsed[1]<<" speedup="<<elapsed[0]/elapsed[1]<<'\n';
     }
 }
