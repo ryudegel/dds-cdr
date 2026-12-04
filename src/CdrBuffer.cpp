@@ -5,7 +5,7 @@
 namespace dds::cdr {
 CdrBuffer::CdrBuffer(CdrVersion v, Endianness e, size_t limit):version_(v),endian_(e),limit_(limit){}
 bool CdrBuffer::padding(size_t w,size_t& p) const noexcept {
-    if(w!=1 && w!=2 && w!=4 && w!=8) return false;
+    if(w!=1 && w!=2 && w!=4 && w!=8 && w!=16) return false;
     const size_t a=std::min(w,version_==CdrVersion::XCDR2?size_t(4):size_t(8));
     p=(a-(pos_-origin_)%a)%a;
     return true;
@@ -42,12 +42,13 @@ bool CdrBuffer::read_array(void* v,size_t n,size_t w){
 bool CdrBuffer::write_scalar(const void* v,size_t w){
     size_t p;
     if(!v || !padding(w,p) || !limits_.empty() || pos_!=data_.size() || pos_>limit_ || p>limit_-pos_ || w>limit_-pos_-p) return false;
-    uint8_t raw[8]; std::memcpy(raw,v,w);
+    uint8_t raw[16]; std::memcpy(raw,v,w);
     if(swap_needed()) {
         switch(w) {
         case 2: std::swap(raw[0],raw[1]); break;
         case 4: std::reverse(raw,raw+4); break;
         case 8: std::reverse(raw,raw+8); break;
+        case 16: std::reverse(raw,raw+16); break;
         default: break;
         }
     }
@@ -57,12 +58,13 @@ bool CdrBuffer::write_scalar(const void* v,size_t w){
 bool CdrBuffer::read_scalar(void* v,size_t w){
     size_t p;
     if(!v || !padding(w,p) || p>remaining() || w>remaining()-p) return false;
-    uint8_t raw[8]; std::memcpy(raw,data_.data()+pos_+p,w);
+    uint8_t raw[16]; std::memcpy(raw,data_.data()+pos_+p,w);
     if(swap_needed()) {
         switch(w) {
         case 2: std::swap(raw[0],raw[1]); break;
         case 4: std::reverse(raw,raw+4); break;
         case 8: std::reverse(raw,raw+8); break;
+        case 16: std::reverse(raw,raw+16); break;
         default: break;
         }
     }
