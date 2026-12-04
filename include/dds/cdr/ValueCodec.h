@@ -6,6 +6,8 @@ class ValueCodec {
 public:
     static bool write_bool(CdrBuffer&,bool);
     static bool read_bool(CdrBuffer&,bool&);
+    static bool write_wstring(CdrBuffer&,const std::u16string&,size_t bound);
+    static bool read_wstring(CdrBuffer&,std::u16string&,size_t bound);
     static bool write_string(CdrBuffer&,const std::string&,size_t bound);
     static bool read_string(CdrBuffer&,std::string&,size_t bound);
     static bool write_primitive_array(CdrBuffer&,const void*,size_t count,size_t width);
