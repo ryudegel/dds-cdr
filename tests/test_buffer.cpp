@@ -1,5 +1,6 @@
 #include "dds/cdr/CdrBuffer.h"
 #include <cstdlib>
+#include "dds/cdr/Xcdr2Codec.h"
 using namespace dds::cdr;
 static void check(bool b){if(!b) std::abort();}
 int main(){
@@ -18,4 +19,27 @@ int main(){
     }
     CdrBuffer small(CdrVersion::XCDR2,Endianness::LITTLE,3);
     uint32_t x=1; check(!small.write_scalar(&x,4)); check(small.bytes().empty());
+    CdrBuffer b(CdrVersion::XCDR2,Endianness::LITTLE);
+    size_t marker=0,end=0;
+    check(Xcdr2Codec::begin_delimited(b,marker));
+    check(Xcdr2Codec::write_member_header(b,3,true,6));
+    uint32_t count=2, a=10, z=20;
+    check(b.write_scalar(&count,4)&&b.write_scalar(&a,4)&&b.write_scalar(&z,4));
+    check(Xcdr2Codec::end_delimited(b,marker));
+    const std::vector<uint8_t> golden={16,0,0,0,3,0,0,0xe0,2,0,0,0,10,0,0,0,20,0,0,0};
+    check(b.bytes()==golden);
+    check(b.load(golden.data(),golden.size()));
+    check(Xcdr2Codec::read_delimited(b,end)&&end==20);
+    {
+        CdrBuffer::ScopedReadLimit scope(b,end);
+        check(scope.valid());
+        MemberHeader h;
+        check(Xcdr2Codec::read_member_header(b,h)&&h.id==3&&h.must_understand&&h.end==20&&b.position()==8);
+        CdrBuffer::ScopedReadLimit inner(b,12);
+        check(inner.valid()); check(b.read_scalar(&count,4)&&count==2);
+        check(!b.read_scalar(&a,4));
+    }
+    check(b.remaining()==8);
+    check(b.load(golden.data(),golden.size()-1));
+    check(!Xcdr2Codec::read_delimited(b,end));
 }
