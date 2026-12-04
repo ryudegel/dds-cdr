@@ -2,7 +2,7 @@
 #include <limits>
 namespace dds::cdr {
 bool Xcdr2Codec::begin_delimited(CdrBuffer& b,size_t& marker){
-    if(b.version()!=CdrVersion::XCDR2)return false;
+    if(b.version()!=CdrVersion::XCDR2||b.aliases(&marker,sizeof(marker)))return false;
     const uint32_t zero=0;
     if(!b.write_scalar(&zero,4)) return false;
     marker=b.position()-4; return true;
@@ -14,7 +14,7 @@ bool Xcdr2Codec::end_delimited(CdrBuffer& b,size_t marker){
     return n<=std::numeric_limits<uint32_t>::max() && b.patch_u32(marker,static_cast<uint32_t>(n));
 }
 bool Xcdr2Codec::read_delimited(CdrBuffer& b,size_t& end){
-    if(b.version()!=CdrVersion::XCDR2)return false;
+    if(b.version()!=CdrVersion::XCDR2||b.aliases(&end,sizeof(end)))return false;
     CdrBuffer::ReadTransaction tx(b);
     if(!b.depth_valid())return false;
     size_t result=0;
@@ -37,7 +37,7 @@ bool Xcdr2Codec::write_member_header(CdrBuffer& b,uint32_t id,bool mu,uint8_t lc
     }());
 }
 bool Xcdr2Codec::read_member_header(CdrBuffer& b,MemberHeader& out){
-    if(b.version()!=CdrVersion::XCDR2)return false;
+    if(b.version()!=CdrVersion::XCDR2||b.aliases(&out,sizeof(out)))return false;
     CdrBuffer::ReadTransaction tx(b);
     if(!b.depth_valid())return false;
     uint32_t h=0;

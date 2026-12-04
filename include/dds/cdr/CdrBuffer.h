@@ -170,6 +170,8 @@ private:
     friend bool read_encapsulation(CdrBuffer&,WireContext,Encapsulation&);
     friend class AggregateCodec;
     friend class Xcdr1Codec;
+    friend class Xcdr2Codec;
+    friend class CollectionCodec;
     friend class ValueCodec; // Composite source validation and bulk sequence charging.
     bool consume_bulk_sequence(size_t count,size_t bytes) noexcept;
     bool aliases_owned(const void*,size_t) const noexcept;

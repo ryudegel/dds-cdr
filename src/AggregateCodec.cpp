@@ -54,6 +54,7 @@ bool AggregateCodec::write_optional(CdrBuffer& b,bool present,BodyCodec fn,void*
     }());
 }
 bool AggregateCodec::read_optional(CdrBuffer& b,bool& present,BodyCodec fn,void* ctx){
+    if(b.aliases(&present,sizeof(present)))return false;
     CdrBuffer::ReadTransaction tx(b);
     if(!b.depth_valid())return false;
     
@@ -105,6 +106,7 @@ bool AggregateCodec::read_optional_xcdr1(CdrBuffer& b,uint32_t id,bool& present,
     return read_optional_xcdr1(b,id,present,fn,ctx,Xcdr1MemberTail::EXACT);
 }
 bool AggregateCodec::read_optional_xcdr1(CdrBuffer& b,uint32_t id,bool& present,BodyCodec fn,void* ctx,Xcdr1MemberTail tail){
+    if(b.aliases(&present,sizeof(present)))return false;
     CdrBuffer::ReadTransaction tx(b);
     if(!b.depth_valid())return false;
     

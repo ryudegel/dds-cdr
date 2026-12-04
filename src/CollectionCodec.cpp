@@ -55,6 +55,7 @@ bool CollectionCodec::read(CdrBuffer& b,CollectionKind k,bool primitive,size_t a
     return read(b,k,primitive,array_count,bound,fn,ctx,count,Xcdr2MapProfile::XTYPES_1_3_PRINTED);
 }
 bool CollectionCodec::read(CdrBuffer& b,CollectionKind k,bool primitive,size_t array_count,size_t bound,ElementCodec fn,void* ctx,size_t& count,Xcdr2MapProfile profile){
+    if(b.aliases(&count,sizeof(count)))return false;
     CdrBuffer::ReadTransaction tx(b);
     if(!b.depth_valid())return false;
     

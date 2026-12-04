@@ -35,6 +35,7 @@ bool Xcdr1Codec::write_sentinel(CdrBuffer& b){
     return b.write_scalar(&h,4);
 }
 bool Xcdr1Codec::read_parameter_header(CdrBuffer& b,ParameterHeader& out){
+    if(b.aliases(&out,sizeof(out)))return false;
     CdrBuffer::ReadTransaction tx(b);
     if(!b.depth_valid()||b.version()!=CdrVersion::XCDR1) return false;
     for(;;){

@@ -161,3 +161,6 @@ Latest b6d4e95 CI 47327618672 all four jobs passed; strict warning gate and dedi
 
 ## Vendor evidence and confidentiality controls
 c6a9fd6 normal CI 47328447103 all jobs passed. Fast-CDR 2.3.2 raw map CI 47328447150 passed all 16 cases on each of Linux and Windows, including 131105-byte XCDR2 sample. C01 VERIFIED for explicit COUNTED profile only. Private visibility confirmed. CI permissions read-only and checkout credentials nonpersistent. Vendor check changed to explicit manual dispatch; anonymous pinned public fetch/build before private checkout, test-only linkage. No external repository writes or external reviewer submissions. New configuration pending validation; cloud runners are not isolated from network and cannot guarantee secrecy. See PROJECT_SECURITY.md.
+
+## R05 staged output alias guards
+Add pre-publication alias guards to typed headers/marker, collection count, optional present, bool/enum/bitmask and owning strings. New cdr_output_alias verifies borrowed whole-range rejection and independent success, including string storage lifetime. No wire or public signature change. CI pending. Generic callback ownership remains caller contract. Remaining R05 and RTPS policy open.

@@ -10,6 +10,7 @@ bool valid_count(size_t n,size_t w){return valid_width(w)&&n<=std::numeric_limit
 }
 bool ValueCodec::write_bool(CdrBuffer& b,bool v){const uint8_t x=v?1:0;return b.write_scalar(&x,1);}
 bool ValueCodec::read_bool(CdrBuffer& b,bool& v){
+    if(b.aliases(&v,sizeof(v)))return false;
     CdrBuffer::ReadTransaction tx(b);
     if(!b.depth_valid())return false;
     uint8_t x=0;
@@ -26,6 +27,7 @@ bool ValueCodec::write_string(CdrBuffer& b,const std::string& s,size_t bound){
     }());
 }
 bool ValueCodec::read_string(CdrBuffer& b,std::string& s,size_t bound){
+    if(b.aliases(&s,sizeof(s))||s.capacity()==std::numeric_limits<size_t>::max()||b.aliases(s.data(),s.capacity()+1))return false;
     CdrBuffer::ReadTransaction tx(b);
     if(!b.depth_valid())return false;
     uint32_t n=0;
@@ -97,6 +99,8 @@ bool ValueCodec::write_wstring(CdrBuffer& b,const std::u16string& s,size_t bound
     return tx.commit(b.write_scalar(&n,4)&&b.write_array(s.data(),s.size(),2));
 }
 bool ValueCodec::read_wstring(CdrBuffer& b,std::u16string& s,size_t bound){
+    if(b.aliases(&s,sizeof(s))||s.capacity()>=std::numeric_limits<size_t>::max()/sizeof(char16_t)||
+       b.aliases(s.data(),(s.capacity()+1)*sizeof(char16_t)))return false;
     CdrBuffer::ReadTransaction tx(b);
     if(!b.depth_valid())return false;
     uint32_t n=0;
@@ -126,7 +130,7 @@ bool ValueCodec::write_enum(CdrBuffer& b,int32_t v,unsigned bits){
     return b.write_scalar(&v,4);
 }
 bool ValueCodec::read_enum(CdrBuffer& b,int32_t& v,unsigned bits){
-    if(!bits||bits>32)return false;
+    if(!bits||bits>32||b.aliases(&v,sizeof(v)))return false;
     if(bits<=8){int8_t x=0;if(!b.read_scalar(&x,1))return false;v=x;return true;}
     if(bits<=16){int16_t x=0;if(!b.read_scalar(&x,2))return false;v=x;return true;}
     return b.read_scalar(&v,4);
@@ -139,7 +143,7 @@ bool ValueCodec::write_bitmask(CdrBuffer& b,uint64_t v,unsigned bits){
     return b.write_scalar(&v,8);
 }
 bool ValueCodec::read_bitmask(CdrBuffer& b,uint64_t& v,unsigned bits){
-    if(!bits||bits>64)return false;
+    if(!bits||bits>64||b.aliases(&v,sizeof(v)))return false;
     CdrBuffer::ReadTransaction tx(b);if(!b.depth_valid())return false;uint64_t x=0;
     if(bits<=8){uint8_t t=0;if(!b.read_scalar(&t,1))return false;x=t;}
     else if(bits<=16){uint16_t t=0;if(!b.read_scalar(&t,2))return false;x=t;}
