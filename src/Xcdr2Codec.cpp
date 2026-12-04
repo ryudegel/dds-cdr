@@ -17,9 +17,14 @@ bool Xcdr2Codec::read_delimited(CdrBuffer& b,size_t& end){
     if(b.version()!=CdrVersion::XCDR2)return false;
     CdrBuffer::ReadTransaction tx(b);
     if(!b.depth_valid())return false;
+    size_t result=0;
+    if(!read_delimited_body(b,result)||!tx.commit(true))return false;
+    end=result;return true;
+}
+bool Xcdr2Codec::read_delimited_body(CdrBuffer& b,size_t& end){
     uint32_t n=0;
-    if(!b.read_scalar(&n,4) || n>b.remaining() || !tx.commit(true)) return false;
-    end=b.position()+n; return true;
+    if(b.version()!=CdrVersion::XCDR2||!b.read_scalar(&n,4)||n>b.remaining())return false;
+    end=b.position()+n;return true;
 }
 bool Xcdr2Codec::write_member_header(CdrBuffer& b,uint32_t id,bool mu,uint8_t lc,uint32_t length){
     if(b.version()!=CdrVersion::XCDR2)return false;

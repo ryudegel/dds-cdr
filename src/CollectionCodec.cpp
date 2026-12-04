@@ -64,7 +64,7 @@ bool CollectionCodec::read(CdrBuffer& b,CollectionKind k,bool primitive,size_t a
     const bool delimited=b.version()==CdrVersion::XCDR2&&!primitive;
     if(!delimited)return read_body(b,k,false,array_count,bound,fn,ctx,result,profile);
     size_t end=0;
-    if(!Xcdr2Codec::read_delimited(b,end))return false;
+    if(!Xcdr2Codec::read_delimited_body(b,end))return false;
     CdrBuffer::ScopedReadLimit guard(b,end);
     return guard.valid()&&read_body(b,k,true,array_count,bound,fn,ctx,result,profile);
     }();

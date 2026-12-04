@@ -20,6 +20,9 @@ public:
     bool idle() const noexcept {return !read_depth_&&!write_depth_&&!origin_depth_&&limits_.empty();}
     // Idle only; shrink the active sample boundary, never expand it until reset/rebind.
     bool set_payload_end(size_t end) noexcept;
+    // Depth limits active transactions and read-limit scopes independently;
+    // not an IDL schema-depth limit. Internal DHEADER parsing shares its
+    // containing transaction. Adapters enforce schema depth separately.
     // Legacy shared element budget (including primitive sequence counts).
     bool configure_decode_limits(size_t max_elements,size_t max_depth) noexcept;
     // Independent callback/member count and primitive sequence byte budgets.

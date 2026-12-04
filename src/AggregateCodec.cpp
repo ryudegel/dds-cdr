@@ -21,7 +21,7 @@ bool AggregateCodec::read(CdrBuffer& b,Extensibility e,BodyCodec fn,void* ctx){
     if(!fn)return false;
     if(b.version()!=CdrVersion::XCDR2||e==Extensibility::FINAL)return fn(b,ctx);
     size_t end=0;
-    if(!Xcdr2Codec::read_delimited(b,end))return false;
+    if(!Xcdr2Codec::read_delimited_body(b,end))return false;
     CdrBuffer::ScopedReadLimit guard(b,end);
     if(!guard.valid()||!fn(b,ctx))return false;
     return e==Extensibility::APPENDABLE?b.seek(end):b.position()==end;

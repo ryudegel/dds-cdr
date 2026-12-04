@@ -149,3 +149,6 @@ Record successful encapsulation() and require it in finish_rtps_encapsulation().
 
 ## GCC 15 fixture follow-up
 Windows strict Release now passes (47326534291 / 47326696438); GCC Release stopped at test_map_profile array-bounds warning. Use checked count-byte access in both malformed fixtures. Sanitizer/compare passed. Full CI pending.
+
+## Internal DHEADER depth symmetry (C03/R04)
+Fresh swapped sequence compare 47326696438 shows 8 MiB BE growth improvement 8.2–29.1%, but 128 KiB fresh BE sequence remains slower 6.1–19.4%. F06/R02 not closed. Internal DHEADER parsing in aggregate/collection now shares the containing transaction; public standalone read_delimited still transactional. Existing max_depth remains a transaction/read-limit scope bound, not IDL schema depth. Added nested depth and rollback regression. Other codec depth asymmetries and adapter schema limit remain open. CI pending.

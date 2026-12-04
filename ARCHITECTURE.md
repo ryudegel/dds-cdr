@@ -79,3 +79,7 @@ ValueCodec preflights the complete aligned primitive sequence range, aliasing an
 The common ordered array writer preflights complete size and aliasing. Native padded writes reserve before modification and append live bytes. Large swapped writes reserve once and convert in 4 KiB stack chunks, then append; small swaps retain direct resize/swap. This avoids full payload zero initialization on the selected paths, without writing outside vector size. The 16 KiB threshold is an initial benchmark candidate, not a fixed platform-independent optimum. Existing public APIs, object layouts and wire formats remain unchanged.
 
 Small padded native growth below 16 KiB retains direct resize/copy. The large conversion scratch frame is isolated in an out-of-line private helper; this is a measured-regression follow-up candidate, not a guaranteed performance improvement. Reserved native padded writes retain direct append.
+
+## Transaction versus schema depth
+
+max_depth remains an independent cap on active read/write transactions and read-limit scopes. It is not a schema-depth metric. Aggregate and collection readers parse their internal DHEADER using a private nontransactional helper under their existing transaction, so simple nested APPENDABLE and nonprimitive sequence depth matches the writer. Standalone public read_delimited retains its own transaction. Member header, optional and top-level atomic staging operations can still consume additional work depth. Adapter schema recursion limits must be enforced separately, with sufficient internal transaction headroom.
