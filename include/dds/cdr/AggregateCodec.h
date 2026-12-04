@@ -14,6 +14,10 @@ public:
     // Discriminator callback selects the active branch in context.
     static bool union_body(CdrBuffer&,BodyCodec discriminator,BodyCodec branch,void*);
     // XCDR2 plain/delimited optional presence, not mutable member omission.
+    static bool write_mutable_member(CdrBuffer&,uint32_t id,bool mu,uint32_t length,BodyCodec,void*);
+    // Discriminator id is zero. Selector supplies the active branch id and codec.
+    using UnionSelector=bool (*)(void*,uint32_t&,BodyCodec&);
+    static bool read_mutable_union(CdrBuffer&,BodyCodec discriminator,UnionSelector,void*);
     static bool read_mutable(CdrBuffer&,MemberReader,void*,const uint32_t* required=nullptr,size_t required_count=0);
     static bool selected_union(CdrBuffer&,BranchSelector,void*);
     static bool read_optional_xcdr1(CdrBuffer&,uint32_t id,bool& present,BodyCodec,void*);
