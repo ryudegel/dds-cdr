@@ -176,3 +176,6 @@ Add explicit opt-in compact writer and matching size helper; LC0–3 for known 1
 
 ## Single-pass variable mutable member (R05)
 43de84f CI 47333168448 all jobs successful. Add write_mutable_member_sized using extended XCDR1 PID or LC4 XCDR2, serialize once then patch length in same transaction. No payload shifting, prior APIs unchanged. XCDR1 small member overhead is explicit tradeoff. New cdr_sized_member covers boundary >64KiB, golden bytes and rollback. CI pending; no measured speed claim.
+
+## Single-pass measurement
+1f18b02 CI 47335577727 completed successfully. Add bench_sized_member with identical synthetic variable string fields and forced extended XCDR1 ID so both paths produce identical bytes; compare actual size traversal plus encode against one encode plus patch. Both versions/orders, 1/32/1024 fields, 8/128/8192-byte strings, fresh/reused buffers, three alternating batches; 72 conditions. Includes >64KiB and >8MiB samples. Strict CMake build and compare job. Results pending; not actual DSS/UMAA workload or proof of no regression.

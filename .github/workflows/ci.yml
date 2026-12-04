@@ -100,3 +100,8 @@ jobs:
               echo "GROWTH CURRENT $i"; ./bench-growth-current
             fi
           done
+
+      - name: Compare single-pass and measured-length mutable member
+        run: |
+          cmake --build current-build --target bench_sized_member --parallel
+          ./current-build/bench_sized_member
