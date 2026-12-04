@@ -202,3 +202,11 @@ c4b7ebb completed all four jobs successfully. Synthetic 64MiB payload tests pass
 
 ## Open-source vendor execution intake
 Owner requests Fast-CDR, Fast DDS, Cyclone DDS and OpenDDS interop; RTI deferred. First-stage synthetic cross-encoding tests and private workflows added, see docs/reviews/OPEN_SOURCE_INTEROP.md. Execution pending; no vendor success claimed. REV-12 remains PARTIAL until results and wider LC/type coverage.
+
+
+## First execution results (bee7c79)
+- Cyclone Python CI 47364677044 job 145151121281: 40/40 both-direction value equality, 40/40 exact wire bytes. FINAL/APPENDABLE, XCDR1/XCDR2, LE/BE, 0/1/7/65537/131073 chars.
+- Fast DDS 2.11.2 CI 47364677044 job 145151121779: 5/5 both-direction value equality and exact bytes; native XCDR1 DynamicPubSubType. Not a Fast DDS XCDR2 or RTPS transport claim.
+- Fast-CDR 2.3.2 CI 47364676965 Linux job 145151125303: 16/16 map raw bytes, both directions and self roundtrips; Windows result not yet collected.
+- OpenDDS initial job 145151121832 failed before checkout: documented DDS-3.23 tag returned manifest unknown. Replace with immutable public official package digest sha256:4c90445b5829d53e5877bf4fb40c9ba193718aadba3b614532f3849e784e72e2 (listed for latest-release on https://github.com/OpenDDS/OpenDDS/pkgs/container/opendds); identify actual version in subsequent logs. No OpenDDS serialization conclusion yet.
+- Raw selected test log rows archived in evidence/bee7c79-vendor-first-pass.csv. New push reruns three vendor jobs; all scope limits remain. RTI deferred. No private source transfer to public repositories.

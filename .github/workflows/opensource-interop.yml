@@ -42,14 +42,14 @@ jobs:
     steps:
       - name: Pull public image before private checkout
         run: |
-          docker pull ghcr.io/opendds/opendds:DDS-3.23
-          docker image inspect ghcr.io/opendds/opendds:DDS-3.23 --format '{{json .RepoDigests}}'
+          docker pull ghcr.io/opendds/opendds@sha256:4c90445b5829d53e5877bf4fb40c9ba193718aadba3b614532f3849e784e72e2
+          docker image inspect ghcr.io/opendds/opendds@sha256:4c90445b5829d53e5877bf4fb40c9ba193718aadba3b614532f3849e784e72e2 --format '{{json .RepoDigests}}'
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - name: Build and run isolated synthetic exchange
         run: |
-          docker run --rm --network none -v "$PWD:/work:ro" -w /work --entrypoint bash ghcr.io/opendds/opendds:DDS-3.23 -lc '
+          docker run --rm --network none -v "$PWD:/work:ro" -w /work --entrypoint bash ghcr.io/opendds/opendds@sha256:4c90445b5829d53e5877bf4fb40c9ba193718aadba3b614532f3849e784e72e2 -lc '
             set -e
             source /opt/OpenDDS/setenv.sh
             g++ -std=c++17 -O2 -Iinclude -I"$DDS_ROOT" -I"$ACE_ROOT" -I"$TAO_ROOT" tests/interop/vendors/test_opendds.cpp src/*.cpp -L"$DDS_ROOT/lib" -L"$ACE_ROOT/lib" -lOpenDDS_Dcps -lTAO -lACE -o /tmp/opendds-probe
