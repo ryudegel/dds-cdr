@@ -34,3 +34,6 @@ Read this file and current source, inspect latest commit and Actions, continue a
 
 ## Union transaction follow-up
 Previous head 64414971cb538077917f563fad5045bbb5f0a4d0: Actions run 47294612498 reported success (workflow-level). Added explicit read/write union-body and selected-union transactional APIs; legacy raw helpers retained for compatibility and require caller-owned transaction. Added XCDR1/XCDR2 regression cases for failure, exception and read-depth rejection. New CI pending; stability remains 95% until verified. Adapter call sites must use directional APIs. External callback state is not rolled back by buffer transactions.
+
+## Structured fuzz follow-up
+c19dc81: Actions 47295549795 completed successfully at workflow level. Expanded mutation corpus from 8 to 10 kinds, including real uint32/string map pairs and encoded mutable union/struct, both versions and endiannesses. Total deterministic cases: 2 million random + 1 million corpus mutations. New CI pending; these self-generated fixtures are stability tests, not independent normative golden vectors. Stability estimate remains 95% pending remaining guard/alias audit.
