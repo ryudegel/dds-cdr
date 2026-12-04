@@ -29,3 +29,7 @@ No dependency on product type models in the CDR core. Keep the existing OBJECT t
 ## Remaining work
 
 Borrowed input now shares the checked CdrBuffer cursor/codec path via active input accessors. Verify the borrowed-input contract and end-to-end load+decode performance before freezing the interface. Separate reader/writer facades can be added later if warranted without duplicating encoding rules. Add direct adapters, module-specific independent wire vectors, dependency checks and matched end-to-end performance gates. Existing codecs are not yet certified or frozen.
+
+## Storage performance contract
+
+`cdr_storage_benchmark` measures identical encapsulated FINAL fixed-array payloads with fresh owning input, reused owning input, borrowed input, fresh output and reserved/reused output. Both CDR versions and byte orders are covered from 64 B to 64 MiB. Bind/load/reset and codec work are timed; fixture preparation, pre-reserve, object construction/destruction and correctness validation are excluded. Each mode verifies exact decoded data or wire bytes; borrowed pointer identity and retained capacities are checked outside timing. Mode order rotates, three warm-up iterations are excluded, sample count is reported, and P99 is reported only with at least 1000 samples. CI Release runs on both OSes; sanitizer runs functional storage tests instead. Timings are observations, not hard thresholds, and fixed-array fixtures are not actual UMAA or DynamicType API measurements.

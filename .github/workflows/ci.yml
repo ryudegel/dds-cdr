@@ -18,7 +18,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: cmake -S . -B build -DDDS_CDR_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -fno-pie" -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined -no-pie"
       - run: cmake --build build --parallel
-      - run: ctest --test-dir build --output-on-failure -E cdr_bulk_benchmark
+      - run: ctest --test-dir build --output-on-failure -E "cdr_(bulk|storage)_benchmark"
   compare:
     runs-on: ubuntu-latest
     steps:
