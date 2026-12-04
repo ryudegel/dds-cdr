@@ -5,6 +5,7 @@
 #include <utility>
 #include "dds/cdr/detail/MutableMemberTracker.h"
 #include <optional>
+#include <limits>
 namespace dds::cdr {
 bool AggregateCodec::write(CdrBuffer& b,Extensibility e,BodyCodec fn,void* ctx){
     CdrBuffer::WriteTransaction tx(b);
@@ -153,6 +154,29 @@ bool AggregateCodec::write_mutable_member_impl(CdrBuffer& b,uint32_t id,bool mu,
         return fn(b,ctx)&&b.position()-start==length;
     }();
     return tx.commit(ok);
+}
+bool AggregateCodec::write_mutable_member_sized(CdrBuffer& b,uint32_t id,bool mu,BodyCodec fn,void* ctx){
+    CdrBuffer::WriteTransaction tx(b);
+    if(!tx.valid()||!fn||id>0x0fffffffu)return false;
+    const bool v1=b.version()==CdrVersion::XCDR1;
+    // Reserve the final header form from the outset. No insertion or
+    // relocation of serialized payload, even when the length exceeds 64 KiB.
+    if(v1){
+        const uint32_t extended=b.endianness()==Endianness::LITTLE?0x00087f01u:0x7f010008u;
+        const uint32_t member=id|(mu?0x40000000u:0u);
+        const uint32_t zero=0;
+        if(!b.write_scalar(&extended,4)||!b.write_scalar(&member,4)||!b.write_scalar(&zero,4))return false;
+    }else if(!Xcdr2Codec::write_member_header(b,id,mu,4,0))return false;
+    const size_t start=b.position();
+    const bool ok=[&]{
+        std::optional<CdrBuffer::ScopedOrigin> origin;
+        if(v1)origin.emplace(b);
+        return fn(b,ctx);
+    }();
+    if(!ok||b.position()<start)return false;
+    const size_t length=b.position()-start;
+    if(length>std::numeric_limits<uint32_t>::max())return false;
+    return tx.commit(b.patch_u32(start-4,static_cast<uint32_t>(length)));
 }
 bool AggregateCodec::write_mutable_union(CdrBuffer& b,BodyCodec disc,uint32_t dl,UnionSelector select,uint32_t bl,void* ctx){
     return write_mutable_union(b,disc,dl,select,bl,ctx,false);

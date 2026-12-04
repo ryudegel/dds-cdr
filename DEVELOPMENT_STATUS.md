@@ -173,3 +173,6 @@ Add explicit opt-in compact writer and matching size helper; LC0–3 for known 1
 
 ## Collection boundary contract (R05)
 046c482 CI 47330736078 all jobs passed. Invalid collection kind rejected, backwards cursor progress rejected in counted reads, zero-byte counted elements retained and budgeted. Array bound retained as caller cap; delimited map positive progress unchanged. Regression added to cdr_collection. CI pending; no public API/wire change.
+
+## Single-pass variable mutable member (R05)
+43de84f CI 47333168448 all jobs successful. Add write_mutable_member_sized using extended XCDR1 PID or LC4 XCDR2, serialize once then patch length in same transaction. No payload shifting, prior APIs unchanged. XCDR1 small member overhead is explicit tradeoff. New cdr_sized_member covers boundary >64KiB, golden bytes and rollback. CI pending; no measured speed claim.

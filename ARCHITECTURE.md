@@ -91,3 +91,7 @@ DDS_CDR_BUILD_FASTCDR_INTEROP defaults OFF. When enabled, an exact Fast-CDR 2.3.
 ## RTPS options receive policy
 
 Existing inspect/read encapsulation overloads use STRICT. Explicit RtpsOptionsPolicy::IGNORE_UNASSIGNED interprets only second options byte low two bits for RTPS, leaves other bits uninterpreted, preserves padding/frame validation and transaction rollback. XTYPES context remains strict regardless of selection. Writer and finalization remain strict. Adapters select compatibility policy explicitly; actual peer capture validation remains separate.
+
+## Single-pass mutable member
+
+write_mutable_member_sized is an opt-in path for unknown body length. It emits final-width XCDR1 extended PID or XCDR2 LC4 with placeholder length, calls the body once (XCDR1 member-local origin), then patches actual length before commit. No relocation, no preliminary size walk. Existing known-length and compact APIs remain unchanged. Small XCDR1 members pay extended-header overhead; adapters choose by schema. Callback external side effects remain caller responsibility.

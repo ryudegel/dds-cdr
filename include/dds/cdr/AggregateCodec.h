@@ -32,6 +32,10 @@ public:
     // Explicit opt-in for schema-known fixed-size members; same length contract.
     // XCDR2 uses LC0..3 when possible; XCDR1 is unchanged.
     static bool write_mutable_member_compact(CdrBuffer&,uint32_t id,bool mu,uint32_t length,BodyCodec,void*);
+    // Single-pass variable body: XCDR1 extended PID, XCDR2 LC4.
+    // Body is called once; patch actual length after successful encoding.
+    // XCDR1 always uses the extended header, even for small members.
+    static bool write_mutable_member_sized(CdrBuffer&,uint32_t id,bool mu,BodyCodec,void*);
     // Discriminator id is zero. Selector supplies the active branch id and codec.
     using UnionSelector=bool (*)(void*,uint32_t&,BodyCodec&);
     static bool write_mutable_union(CdrBuffer&,BodyCodec discriminator,uint32_t discriminator_length,UnionSelector,uint32_t branch_length,void*);
