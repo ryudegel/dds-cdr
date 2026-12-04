@@ -1,0 +1,26 @@
+#include "dds/cdr/CdrBuffer.h"
+#include "dds/cdr/Encapsulation.h"
+#include "dds/cdr/AggregateCodec.h"
+#include "dds/cdr/CollectionCodec.h"
+#include "dds/cdr/Xcdr2Codec.h"
+#include <cstdlib>
+using namespace dds::cdr;
+static void check(bool x){if(!x)std::abort();}
+static bool recurse(CdrBuffer& b,void*){bool present=false;return AggregateCodec::read_optional(b,present,recurse,nullptr);}
+int main(){
+ CdrBuffer b(CdrVersion::XCDR2,Endianness::LITTLE);
+ uint32_t x=0x11223344;
+ check(b.write_scalar(&x,4));const auto old=b.bytes();
+ {CdrBuffer::WriteTransaction t(b);check(t.valid());check(!b.patch_u32(0,0xdeadbeef));check(!b.load(nullptr,0));check(!b.seek(0));check(b.write_scalar(&x,4));}
+ check(b.bytes()==old&&b.position()==4);
+ check(!b.write_array(b.bytes().data(),4,1));
+ check(b.load(old.data(),old.size()));
+ {CdrBuffer::ScopedReadLimit l(b,4);check(l.valid());{CdrBuffer::ReadTransaction t(b);b.pop_read_limit();check(b.push_read_limit(2));}check(b.remaining()==4);}
+ {CdrBuffer::ScopedOrigin o(b);check(!b.load(nullptr,0));}
+ const uint8_t p[]={0,7,0,3,0xaa,0,0,0};check(b.load(p,sizeof p));Encapsulation h;check(read_encapsulation(b,WireContext::RTPS,h)&&b.remaining()==1);check(!b.read_scalar(&x,4));check(b.load(old.data(),old.size()));
+ const uint8_t huge[]={255,255,255,255};check(b.load(huge,4));size_t n=0;
+ auto empty=[](CdrBuffer&,size_t,void*){return true;};
+ check(!CollectionCodec::read(b,CollectionKind::SEQUENCE,true,0,SIZE_MAX,empty,nullptr,n)&&b.position()==0);
+ std::vector<uint8_t> nested(1024,1);check(b.load(nested.data(),nested.size()));check(!recurse(b,nullptr)&&b.position()==0);
+ CdrBuffer v1(CdrVersion::XCDR1,Endianness::LITTLE);size_t marker=0;check(!Xcdr2Codec::begin_delimited(v1,marker));
+}
