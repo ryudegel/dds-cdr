@@ -26,6 +26,16 @@ public:
     bool push_read_limit(size_t end);
     void pop_read_limit() noexcept;
     bool patch_u32(size_t pos, uint32_t value);
+    class ReadTransaction {
+    public:
+        explicit ReadTransaction(CdrBuffer& b) noexcept;
+        ~ReadTransaction();
+        bool commit(bool success) noexcept;
+        ReadTransaction(const ReadTransaction&)=delete;
+        ReadTransaction& operator=(const ReadTransaction&)=delete;
+    private:
+        CdrBuffer& b_; size_t pos_,origin_; bool active_=true;
+    };
     class ScopedOrigin {
     public:
         explicit ScopedOrigin(CdrBuffer& b) noexcept;
