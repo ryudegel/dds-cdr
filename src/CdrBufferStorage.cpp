@@ -1,0 +1,46 @@
+#include "dds/cdr/CdrBuffer.h"
+#include <cstring>
+namespace dds::cdr {
+void CdrBuffer::reset_sample_state() noexcept {
+    // Idle is a precondition: no guard can retain old sample offsets.
+    pos_=origin_=patch_floor_=limit_floor_=0;
+    payload_end_=SIZE_MAX;
+    budget_=max_elements_;
+    limits_.clear();
+}
+bool CdrBuffer::reserve_output(size_t capacity){
+    if(!idle()||payload_end_!=SIZE_MAX||pos_!=data_.size()||capacity>limit_)return false;
+    data_.reserve(capacity);
+    return true;
+}
+bool CdrBuffer::reset_output() noexcept {
+    if(!idle())return false;
+    data_.clear();
+    reset_sample_state();
+    return true;
+}
+bool CdrBuffer::release_storage() noexcept {
+    if(!idle())return false;
+    std::vector<uint8_t>().swap(data_);
+    reset_sample_state();
+    return true;
+}
+bool CdrBuffer::load(const uint8_t* v,size_t n){
+    if(!idle()||n>limit_||(!v&&n))return false;
+    if(!n)return reset_output();
+    if(aliases(v,n)){
+        // Verify the whole source is live before moving overlapping bytes.
+        const auto q=reinterpret_cast<uintptr_t>(v);
+        const auto base=reinterpret_cast<uintptr_t>(data_.data());
+        if(q<base||q-base>data_.size()||n>data_.size()-(q-base))return false;
+        std::memmove(data_.data(),v,n);
+        data_.resize(n);
+    }else{
+        // Non-overlapping input. assign reuses capacity where sufficient and
+        // uint8_t element operations cannot throw. No extra temporary vector.
+        data_.assign(v,v+n);
+    }
+    reset_sample_state();
+    return true;
+}
+}

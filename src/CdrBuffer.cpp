@@ -89,15 +89,6 @@ bool CdrBuffer::read_bytes(uint8_t* v,size_t n){
     if(n) std::memmove(v,data_.data()+pos_,n);
     pos_+=n; return true;
 }
-bool CdrBuffer::load(const uint8_t* v,size_t n){
-    if(read_depth_||write_depth_||origin_depth_||!limits_.empty() || n>limit_ || (!v && n)) return false;
-    if(aliases(v,n)){
-        const auto q=reinterpret_cast<uintptr_t>(v),base=reinterpret_cast<uintptr_t>(data_.data());
-        if(q<base||q-base>data_.size()||n>data_.size()-(q-base))return false;
-    }
-    std::vector<uint8_t> tmp; if(n) tmp.assign(v,v+n);
-    data_.swap(tmp); payload_end_=SIZE_MAX; budget_=max_elements_; limits_.clear(); pos_=origin_=0; return true;
-}
 void CdrBuffer::reset_origin() noexcept {origin_=pos_;}
 const std::vector<uint8_t>& CdrBuffer::bytes() const noexcept {return data_;}
 size_t CdrBuffer::position() const noexcept {return pos_;}

@@ -27,7 +27,16 @@ public:
     bool read_scalar(void* value, size_t width);
     bool write_bytes(const uint8_t* value, size_t count);
     bool read_bytes(uint8_t* value, size_t count);
+    // Copy input into owned storage; retain capacity for reuse. Valid self-subranges supported.
+    // Borrowed input views, if added, will have a distinct lifetime contract.
     bool load(const uint8_t* value, size_t count);
+    // Reserve total output capacity (not additional bytes); idle append position only.
+    // These operations may throw on allocation failure, like write_bytes.
+    bool reserve_output(size_t capacity);
+    // Reset all sample state; retain configured limits and storage capacity.
+    bool reset_output() noexcept;
+    // Reset sample state and release owned byte storage. Idle only.
+    bool release_storage() noexcept;
     CdrVersion version() const noexcept { return version_; }
     Endianness endianness() const noexcept { return endian_; }
     void reset_origin() noexcept;
@@ -133,6 +142,7 @@ private:
     size_t max_elements_=1000000, max_depth_=128;
     friend class ValueCodec; // Validate composite write sources before any buffer growth.
     bool aliases(const void*,size_t) const noexcept;
+    void reset_sample_state() noexcept;
     bool padding(size_t width, size_t& pad) const noexcept;
     bool swap_needed() const noexcept;
     CdrVersion version_;
