@@ -38,3 +38,12 @@ jobs:
             echo "CURRENT $i"
             ./current-build/bench_bulk
           done
+      - run: |
+          g++ -std=c++17 -O3 -DNDEBUG -Ibaseline/include tests/bench_bytes.cpp baseline/src/*.cpp -o bench-bytes-base
+          g++ -std=c++17 -O3 -DNDEBUG -Iinclude tests/bench_bytes.cpp src/*.cpp -o bench-bytes-current
+          for i in 1 2 3; do
+            echo "BYTES BASELINE $i"
+            ./bench-bytes-base
+            echo "BYTES CURRENT $i"
+            ./bench-bytes-current
+          done
