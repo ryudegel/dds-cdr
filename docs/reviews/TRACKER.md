@@ -1,0 +1,55 @@
+# 독립 리뷰 결함 관리 / review tracker
+
+기준: f0411d27984cb5c337e9979fb23ee135bf547a72. 최초 접수: 2026-12-04.
+
+Gemini가 보고한 F01~F14는 리뷰어 분류이며 GPT 독립 확인 전이다. R01~R05는 별도 위험/개선 그룹이다. 원문 보존 파일은 접수 후 편집하지 않고, 수정 결과는 이 문서에 추가한다.
+
+| ID | 리뷰어 우선순위 | 모듈 | 요약 | 검증 계획 | 상태 | 수정 SHA | 시험/CI | 재리뷰 |
+|---|---|---|---|---|---|---|---|---|
+| CDR-F01 | P0 | Encapsulation / CdrBuffer | payload_end 경계 확장 | 경계 단조 축소, F09와 함께 롤백 검토 | RECEIVED | — | — | — |
+| CDR-F02 | P0 | Aggregate / MutableUnionReader | XCDR1 APPENDABLE 진화 및 padding | 타입 인지 정책과 strict 기본 유지 여부 검토 | RECEIVED | — | — | — |
+| CDR-F03 | P0 | MutableUnionReader | 선택 브랜치 생략 | 타입 할당 가능성 및 기본값 정책 검토 | RECEIVED | — | — | — |
+| CDR-F04 | P1 | Xcdr1Codec | PID_IGNORE budget 우회 | 스킵 과금 및 rollback | RECEIVED | — | — | — |
+| CDR-F05 | P1 | Xcdr1Codec | 확장/예약 PID 처리 | Table 34와 extended flag 규칙 검증 | RECEIVED | — | — | — |
+| CDR-F06 | P1 | CdrBuffer bulk | padding 및 BE zero-init | 예외 안전성 유지, 동일 조건 측정 | RECEIVED | — | — | — |
+| CDR-F07 | P1 | CdrBuffer endian | uint32 swap 병목 | 이식성 유지, 전후 벤치마크 | RECEIVED | — | — | — |
+| CDR-F08 | P1 | ValueCodec | Float128 배열 표현 및 alias | 별도 MSB-first API, raw array 계약 검토 | RECEIVED | — | — | — |
+| CDR-F09 | P1 | Encapsulation / Transaction | atomic decode와 header 충돌 | F01과 함께 payload_end snapshot | RECEIVED | — | — | — |
+| CDR-F10 | P1 | ValueCodec | wstring BOM/NUL | 종료 NUL과 문자열 내부 문자 규칙 구분 | RECEIVED | — | — | — |
+| CDR-F11 | P1 | AggregateCodec | XCDR1 optional MU | 표준 검증 후 additive API | RECEIVED | — | — | — |
+| CDR-F12 | P2 | SizeCalculator | RTPS padding/sentinel 크기 | 독립 byte parity | RECEIVED | — | — | — |
+| CDR-F13 | P2 | MutableUnionReader | MU 검사 전 callback | F03과 함께 조기 검사 | RECEIVED | — | — | — |
+| CDR-F14 | P3 | Tests / CMake | fuzz 경고 및 warning policy | 전체 시험 타깃 strict build | RECEIVED | — | — | — |
+| CDR-R01 | P1 | AggregateCodec | mutable hash allocation | 할당 수 및 처리시간 실측 | RECEIVED | — | — | — |
+| CDR-R02 | P2 | ValueCodec | sequence 할당/정렬 사전 검사 | 범위 검사와 재사용 정책 분리 | RECEIVED | — | — | — |
+| CDR-R03 | P2 | Encapsulation | RTPS reserved option bits | 표준 및 벤더 패킷 검증 | RECEIVED | — | — | — |
+| CDR-R04 | P2 | CdrBuffer | depth 의미 | 계약 문서화/스키마 깊이 구분 | RECEIVED | — | — | — |
+| CDR-R05 | P2–P3 | Aggregate/Collection/Headers/Buffer | LC4, array bound, zero-byte loops, reserved IDs, scalar/alias | 각 하위 항목 별도 판정 | RECEIVED | — | — | — |
+
+## 상태 정의
+
+- RECEIVED: 보고 접수, 독립 재현/표준 확인 전.
+- CONFIRMED: 독립 재현 및 계약/표준 근거 확보.
+- PARTIAL / DISPUTED: 일부만 타당하거나 제안 수정이 위험; 근거 기록.
+- FIXED: 코드 및 회귀시험 반영, 수정 SHA 기록.
+- VERIFIED: 해당 SHA의 CI/독립 시험 및 필요 성능 검증 성공.
+- CLOSED: 해당 리뷰 재검토와 승인/근거 완료.
+- DEFERRED / REJECTED: 연기 또는 기각 사유 및 대체 검증 기록; 릴리스 차단 여부 명시.
+
+## 독립 검증 및 수정 순서 (초안)
+
+1. F01/F09 경계·transaction 계약 (공통 영향 검토), F04 반복 예산.
+2. F02/F03/F13 evolution 및 union semantics. 무조건 잔여 바이트 허용 또는 누락 branch 허용 금지; writer/reader schema 정책 및 malformed 입력과 구분.
+3. F05/F10/F11 표준 조항 대조, F08 표현 계약 및 alias.
+4. F12/F14 size/build, R02 사전 범위 검사.
+5. F06/F07/R01 및 R05 성능 경로: 동일 workload baseline, 모듈별 수정.
+6. R03/R04/R05 나머지 검토; Map 1.3과 후속 개정 프로파일은 명시적 선택, 실제 벤더 자료로 검증.
+7. Gemini 수정 재리뷰, Claude 독립 리뷰 및 교차 검증 후 freeze. Claude 사용 한도 때문에 순차 진행하되 최종 gate 유지.
+
+## 연동 이후 확인
+
+기존 DSS CDR_LE 호환성 및 API/ABI, 실제 UMAA IDL >64KiB, 동일 조건 DynamicType 종단간 성능, 벤더 양방향, 실제 BE/32-bit 이식성은 별도 검증. 이전 리뷰 CDR-001~024는 ID가 다르며 자동으로 닫지 않는다.
+
+## 처리 기록
+
+- 2026-12-04: Gemini 보고서 접수. 14개 F (P0 3, P1 8, P2 2, P3 1), 5개 R 그룹. 원문 내용 보존(인라인 코드 Markdown 표기만 정리). 재현 코드 [F1]~[F8], evidence CSV 및 실행 로그는 리뷰에서 언급되었으나 이번 접수에 별도 파일로 제공되지 않음. GPT 검증, 코드 수정, Gemini 재리뷰 및 Claude 리뷰 모두 미수행.
