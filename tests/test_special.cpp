@@ -39,20 +39,20 @@ int main(){
     for(unsigned bits:{1u,7u,8u,9u,15u,16u,17u,31u,32u,33u,63u,64u}){
       const unsigned width=bits<=8?1u:bits<=16?2u:bits<=32?4u:8u;
       const uint64_t mask=bits==64?UINT64_MAX:(uint64_t{1}<<bits)-1;
-      std::vector<uint8_t> wire(width,0xff);
-      wire[le?0u:width-1]=0xfd;
+      std::vector<uint8_t> mask_wire(width,0xff);
+      mask_wire[le?0u:width-1]=0xfd;
       CdrBuffer b(v,e);uint64_t value=0;
-      check(b.load(wire.data(),wire.size()));
+      check(b.load(mask_wire.data(),mask_wire.size()));
       check(ValueCodec::read_bitmask(b,value,bits)&&value==(mask&~uint64_t{2})&&b.remaining()==0);
-      check(b.load(wire.data(),wire.size()-1));value=0x1234;
+      check(b.load(mask_wire.data(),mask_wire.size()-1));value=0x1234;
       check(!ValueCodec::read_bitmask(b,value,bits)&&value==0x1234&&b.position()==0);
       check(!ValueCodec::read_bitmask(b,value,0)&&!ValueCodec::read_bitmask(b,value,65)&&value==0x1234&&b.position()==0);
-      CdrBuffer out(v,e);
-      if(bits<64)check(!ValueCodec::write_bitmask(out,uint64_t{1}<<bits,bits)&&out.bytes().empty());
-      check(ValueCodec::write_bitmask(out,mask,bits));
+      CdrBuffer mask_output(v,e);
+      if(bits<64)check(!ValueCodec::write_bitmask(mask_output,uint64_t{1}<<bits,bits)&&mask_output.bytes().empty());
+      check(ValueCodec::write_bitmask(mask_output,mask,bits));
       std::vector<uint8_t> expected(width,0);
       for(unsigned i=0;i<width;++i)expected[le?i:width-1-i]=static_cast<uint8_t>(mask>>(8u*i));
-      check(out.bytes()==expected);
+      check(mask_output.bytes()==expected);
     }
     CdrBuffer a(v,e);uint16_t x=0x1234;
     auto put=[](CdrBuffer& b,void* p){return b.write_scalar(p,2);};
@@ -64,14 +64,14 @@ int main(){
       struct Identifier {Encoding encoding;uint8_t xcdr,rtps;};
       // Table 39 orders PL before DELIMITED; RTPS Table 60 reverses them.
       const Identifier ids[]={{Encoding::PLAIN,0x10,0x06},{Encoding::PARAMETER_LIST,0x12,0x0a},{Encoding::DELIMITED,0x14,0x08}};
-      for(auto c:{WireContext::XTYPES,WireContext::RTPS})for(const auto& id:ids){
-        const bool rtps=c==WireContext::RTPS;
+      for(auto context:{WireContext::XTYPES,WireContext::RTPS})for(const auto& id:ids){
+        const bool rtps=context==WireContext::RTPS;
         const std::vector<uint8_t> g={0,static_cast<uint8_t>((rtps?id.rtps:id.xcdr)+(le?1u:0u)),0,0};
-        CdrBuffer b(v,e);check(write_encapsulation(b,id.encoding,c)&&b.bytes()==g);
+        CdrBuffer b(v,e);check(write_encapsulation(b,id.encoding,context)&&b.bytes()==g);
         check(b.load(g.data(),g.size()));
         Encapsulation h;
         check(!inspect_encapsulation(g.data(),g.size(),rtps?WireContext::XTYPES:WireContext::RTPS,h));
-        check(read_encapsulation(b,c,h)&&h.encoding==id.encoding&&h.endian==e&&b.remaining()==0);
+        check(read_encapsulation(b,context,h)&&h.encoding==id.encoding&&h.endian==e&&b.remaining()==0);
       }
     }
     for(uint8_t n=1;n<=4;++n){

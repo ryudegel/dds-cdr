@@ -140,3 +140,6 @@ GCC 15 failure from prior CI 47313657670 identified in test_buffer's expected ve
 
 ## Size calculator header-presence guard (G2-03)
 Record successful encapsulation() and require it in finish_rtps_encapsulation(). Raw data sizes and failed header accounting no longer qualify. cdr_size regression covers both versions, failed header, duplicate header, failed staged size operation and valid padding. No public signature/wire change; internal size calculator layout may change and requires rebuild. CI pending.
+
+## Strict build follow-up
+03aef68 all jobs passed (47325919588). Strict test warnings exposed GCC 15 array-bounds diagnostic in test_value and seven MSVC local-variable shadowing warnings in test_aggregate/test_special/test_stability. 47326031324 and 47326134501 Release Linux/Windows failed; sanitizer and compare passed. Fixed fixture index access and shadowed local names, no warning suppression or changed assertions. CI pending.

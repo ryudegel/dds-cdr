@@ -234,8 +234,8 @@ int main(){
    if(version==CdrVersion::XCDR1){
      check(Xcdr1Codec::write_parameter_header(q,1,false,1)&&q.write_bytes(&one,1));
      check(q.load(q.bytes().data(),q.bytes().size()));
-     ParameterHeader p;p.id=77;reject([&]{return Xcdr1Codec::read_parameter_header(q,p);});check(p.id==77);
-     check(Xcdr1Codec::read_parameter_header(q,p)&&p.id==1);
+     ParameterHeader parameter;parameter.id=77;reject([&]{return Xcdr1Codec::read_parameter_header(q,parameter);});check(parameter.id==77);
+     check(Xcdr1Codec::read_parameter_header(q,parameter)&&parameter.id==1);
    }else{
      size_t m=0;check(Xcdr2Codec::begin_delimited(q,m)&&q.write_bytes(&one,1)&&Xcdr2Codec::end_delimited(q,m));
      check(q.load(q.bytes().data(),q.bytes().size()));
@@ -248,8 +248,8 @@ int main(){
    }
    // Writing a sequence from internal bytes must reject before writing its prefix.
    check(q.load(nullptr,0)&&q.write_bytes(&one,1));
-   const auto saved=q.bytes();
-   check(!ValueCodec::write_primitive_sequence(q,q.bytes().data(),1,1,8)&&q.bytes()==saved&&q.position()==1);
+   const auto sequence_before=q.bytes();
+   check(!ValueCodec::write_primitive_sequence(q,q.bytes().data(),1,1,8)&&q.bytes()==sequence_before&&q.position()==1);
    check(q.configure_decode_limits(1,8));
    {CdrBuffer::WriteTransaction tx(q);check(tx.valid());check(!q.consume_elements(1));check(tx.commit(true));}
    check(q.consume_elements(1)&&!q.consume_elements(1));

@@ -30,7 +30,7 @@ int main(){
         const std::vector<uint8_t> sg=le?std::vector<uint8_t>{4,0,0,0,97,98,99,0}:std::vector<uint8_t>{0,0,0,4,97,98,99,0};
         check(str.bytes()==sg);check(str.load(sg.data(),sg.size()));
         std::string s;check(ValueCodec::read_string(str,s,3)&&s=="abc");
-        auto bad=sg;bad.back()=1;check(str.load(bad.data(),bad.size()));check(!ValueCodec::read_string(str,s,3)&&s=="abc");
+        auto bad=sg;bad.at(7)=1;check(str.load(bad.data(),bad.size()));check(!ValueCodec::read_string(str,s,3)&&s=="abc");
         check(!ValueCodec::write_string(str,"abcd",3));
         CdrBuffer wide(v,e);
         const std::u16string ws={u'A',static_cast<char16_t>(0x1234)};
