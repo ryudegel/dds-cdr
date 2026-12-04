@@ -1,4 +1,5 @@
 #include "dds/cdr/AggregateCodec.h"
+#include "dds/cdr/ValueCodec.h"
 #include "dds/cdr/Xcdr2Codec.h"
 #include "dds/cdr/Xcdr1Codec.h"
 #include <cstdlib>
@@ -62,4 +63,25 @@ int main(){
         auto decode=[](CdrBuffer& buf,void*,BodyCodec& fn){uint8_t d=0;if(!buf.read_scalar(&d,1)||d!=2)return false;fn=get;return true;};
         check(AggregateCodec::selected_union(branch,decode,nullptr));
     }
+    for(auto v:{CdrVersion::XCDR1,CdrVersion::XCDR2})
+    for(auto e:{Endianness::LITTLE,Endianness::BIG})
+    for(int mode=0;mode<3;++mode){
+        CdrBuffer m(v,e);
+        size_t marker=0;
+        if(v==CdrVersion::XCDR2)check(Xcdr2Codec::begin_delimited(m,marker));
+        check(AggregateCodec::write_mutable_member(m,0,true,4,put,nullptr));
+        if(mode!=2)check(AggregateCodec::write_mutable_member(m,mode==1?0u:5u,false,4,put,nullptr));
+        if(v==CdrVersion::XCDR2)check(Xcdr2Codec::end_delimited(m,marker));
+        else check(Xcdr1Codec::write_sentinel(m));
+        check(m.load(m.bytes().data(),m.bytes().size()));
+        auto select=[](void*,uint32_t& id,BodyCodec& fn){id=5;fn=get;return true;};
+        check(AggregateCodec::read_mutable_union(m,get,select,nullptr)==(mode==0));
+        if(mode!=0)check(m.position()==0);
+    }
+    CdrBuffer aligned(CdrVersion::XCDR1,Endianness::LITTLE);
+    auto put64=[](CdrBuffer& b,void*){uint64_t x=1;return b.write_scalar(&x,8);};
+    check(AggregateCodec::write_mutable_member(aligned,1,false,8,put64,nullptr));
+    check(aligned.bytes()==std::vector<uint8_t>({1,0,8,0,1,0,0,0,0,0,0,0}));
+    CdrBuffer limited(CdrVersion::XCDR2,Endianness::LITTLE,5);
+    check(!ValueCodec::write_string(limited,"abc",3)&&limited.bytes().empty());
 }
