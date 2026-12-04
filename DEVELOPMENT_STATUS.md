@@ -116,3 +116,6 @@ Added Xcdr2MapProfile::COUNTED alongside existing XTYPES_1_3_PRINTED. Default ov
 
 ## XCDR1 unknown parameter policy (F05)
 220fd6d and d5da722 all four CI jobs passed (47322123137 / 47322316861). F05 implements unknown non-MU extension skipping under the existing decode budget, after normative verification of 1.3 §7.4.1.2.1 pp.124–127. Separate outer and inner MU, preserve marker handling, length/origin and strict malformed checks. New cdr_xcdr1_extensions regression. Vendor interoperability still pending; unknown future extended flags remain unsupported. No API/layout change. CI pending.
+
+## Unicode validity and wide marker policy (F10/C04)
+Added independent detail/UnicodeValidation.h for UTF-8/UTF-16 scalar encoding validity. Strict standard ValueCodec rejects malformed UTF, wide leading FEFF/FFFE and trailing NUL; interior NUL/FEFF preserved. This marker interpretation is an explicit conservative policy because wire data has no separate BOM flag. Narrow existing NUL framing retained. Valid prior encodings unchanged, invalid prior samples now rejected. IDL bound semantics and legacy code-page data must be decided in adapters. New cdr_unicode regression includes >64 KiB strings, both orders/versions, failure publication. CI pending; no benchmark or vendor packet rerun.

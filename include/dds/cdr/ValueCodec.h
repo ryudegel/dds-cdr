@@ -23,6 +23,10 @@ public:
     static bool read_alias(CdrBuffer&,AliasBody,void*);
     static bool write_bool(CdrBuffer&,bool);
     static bool read_bool(CdrBuffer&,bool&);
+    // Standard string codecs require valid UTF-8/UTF-16. Narrow bound is
+    // bytes, wide bound is UTF-16 code units (adapter owns IDL bound policy).
+    // Wide strings reject leading FEFF/FFFE and trailing NUL as wire markers;
+    // interior NUL/FEFF are data. Narrow strings reject embedded NUL.
     static bool write_wstring(CdrBuffer&,const std::u16string&,size_t bound);
     static bool read_wstring(CdrBuffer&,std::u16string&,size_t bound);
     static bool write_string(CdrBuffer&,const std::string&,size_t bound);

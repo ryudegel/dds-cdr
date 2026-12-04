@@ -1,4 +1,5 @@
 #include "dds/cdr/ValueCodec.h"
+#include "dds/cdr/detail/UnicodeValidation.h"
 #include <limits>
 #include <cstring>
 #include <algorithm>
@@ -19,7 +20,7 @@ bool ValueCodec::write_string(CdrBuffer& b,const std::string& s,size_t bound){
     CdrBuffer::WriteTransaction tx(b);
     if(!tx.valid())return false;
     return tx.commit([&]()->bool{
-    if(s.size()>bound||s.size()>=std::numeric_limits<uint32_t>::max()||s.find('\0')!=std::string::npos)return false;
+    if(s.size()>bound||s.size()>=std::numeric_limits<uint32_t>::max()||!detail::valid_utf8_string(s.data(),s.size()))return false;
     const uint32_t n=static_cast<uint32_t>(s.size()+1);
     return b.write_scalar(&n,4)&&b.write_bytes(reinterpret_cast<const uint8_t*>(s.c_str()),n);
     }());
@@ -30,7 +31,7 @@ bool ValueCodec::read_string(CdrBuffer& b,std::string& s,size_t bound){
     uint32_t n=0;
     if(!b.read_scalar(&n,4)||!n||n-1>bound||n>b.remaining())return false;
     const char* p=reinterpret_cast<const char*>(b.input_data()+b.position());
-    if(p[n-1]!='\0'||std::memchr(p,0,n-1))return false;
+    if(p[n-1]!='\0'||!detail::valid_utf8_string(p,n-1))return false;
     std::string tmp(p,n-1);
     if(!b.seek(b.position()+n)||!tx.commit(true))return false;
     s.swap(tmp);return true;
@@ -63,7 +64,7 @@ bool ValueCodec::read_primitive_sequence(CdrBuffer& b,std::vector<uint8_t>& v,si
 }
 bool ValueCodec::write_wstring(CdrBuffer& b,const std::u16string& s,size_t bound){
     CdrBuffer::WriteTransaction tx(b);
-    if(!tx.valid()||s.size()>bound||s.size()>std::numeric_limits<uint32_t>::max()/2u)return false;
+    if(!tx.valid()||s.size()>bound||s.size()>std::numeric_limits<uint32_t>::max()/2u||!detail::valid_utf16_string(s))return false;
     const uint32_t n=static_cast<uint32_t>(s.size()*2u);
     return tx.commit(b.write_scalar(&n,4)&&b.write_array(s.data(),s.size(),2));
 }
@@ -73,7 +74,7 @@ bool ValueCodec::read_wstring(CdrBuffer& b,std::u16string& s,size_t bound){
     uint32_t n=0;
     if(!b.read_scalar(&n,4)||n%2||n/2>bound||n>b.remaining())return false;
     std::u16string tmp(n/2,u'\0');
-    if(!b.read_array(tmp.data(),tmp.size(),2)||!tx.commit(true))return false;
+    if(!b.read_array(tmp.data(),tmp.size(),2)||!detail::valid_utf16_string(tmp)||!tx.commit(true))return false;
     s.swap(tmp);return true;
 }
 static_assert(sizeof(ValueCodec::Float128)==16,"Float128 requires contiguous 16-byte representation");

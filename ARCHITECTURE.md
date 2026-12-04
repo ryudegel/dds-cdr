@@ -61,3 +61,7 @@ ValueCodec::Float128 is a canonical MSB-first 16-byte object representation inde
 ## XCDR2 nonprimitive map profile
 
 CollectionCodec accepts an explicit Xcdr2MapProfile at each map operation. XTYPES_1_3_PRINTED (legacy overload default) writes DHEADER and pairs without a count. COUNTED writes DHEADER, UInt32 count, then pairs (DDSXTY14-72 correction / Fast-CDR 2.3.2 reported wire layout). All other collections are unchanged. The adapter must select one profile consistently for write/read/size calculation, including nested maps; there is no reliable automatic distinction in the wire. For counted maps, size calculation uses dheader(), scalar(4), then member size operations. Golden vectors do not substitute for actual vendor exchange. No global configuration or additional buffer state.
+
+## String validation policy
+
+Standard ValueCodec uses isolated detail/UnicodeValidation.h, checks UTF-8/UTF-16 scalar encoding before committing. Narrow strings retain required terminator and reject embedded NUL. Wide strings have byte length without terminator or BOM; strict policy rejects leading FEFF/FFFE and trailing NUL, while interior FEFF and NUL are data. This conservatively resolves the ambiguity between marker and character at the ends; no normalization or blanket noncharacter ban. Narrow byte and wide code-unit bounds unchanged. Adapter must determine legacy DSS code-page compatibility and IDL-level bound semantics. Validation adds a linear scan; measure actual string workloads before claiming no regression.
