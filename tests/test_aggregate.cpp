@@ -1,5 +1,6 @@
 #include "dds/cdr/AggregateCodec.h"
 #include "dds/cdr/Xcdr2Codec.h"
+#include "dds/cdr/Xcdr1Codec.h"
 #include <cstdlib>
 using namespace dds::cdr;
 static void check(bool v){if(!v)std::abort();}
@@ -29,4 +30,36 @@ int main(){
     check(AggregateCodec::union_body(u,put,put,nullptr));
     check(u.bytes()==std::vector<uint8_t>({7,0,0,0,7,0,0,0}));
     check(u.load(u.bytes().data(),u.bytes().size()));check(AggregateCodec::union_body(u,get,get,nullptr));
+    for(auto v:{CdrVersion::XCDR1,CdrVersion::XCDR2})
+    for(auto e:{Endianness::LITTLE,Endianness::BIG}){
+        for(bool mu:{false,true}){
+            CdrBuffer m(v,e);
+            size_t marker=0;
+            if(v==CdrVersion::XCDR2)check(Xcdr2Codec::begin_delimited(m,marker));
+            for(uint32_t id:{1u,2u}){
+                if(v==CdrVersion::XCDR2)check(Xcdr2Codec::write_member_header(m,id,id==2&&mu,2));
+                else check(Xcdr1Codec::write_parameter_header(m,id,id==2&&mu,4));
+                check(put(m,nullptr));
+            }
+            if(v==CdrVersion::XCDR2)check(Xcdr2Codec::end_delimited(m,marker));
+            else check(Xcdr1Codec::write_sentinel(m));
+            check(m.load(m.bytes().data(),m.bytes().size()));
+            auto reader=[](CdrBuffer& buf,uint32_t id,void*){return id==1?(get(buf,nullptr)?MemberResult::HANDLED:MemberResult::ERROR):MemberResult::UNKNOWN;};
+            check(AggregateCodec::read_mutable(m,reader,nullptr)==!mu);
+        }
+        CdrBuffer o(CdrVersion::XCDR1,e);
+        check(AggregateCodec::write_optional_xcdr1(o,3,true,4,put,nullptr));
+        check(AggregateCodec::write_optional_xcdr1(o,4,false,0,nullptr,nullptr));
+        check(o.load(o.bytes().data(),o.bytes().size()));
+        bool present=false;
+        check(AggregateCodec::read_optional_xcdr1(o,3,present,get,nullptr)&&present);
+        check(AggregateCodec::read_optional_xcdr1(o,4,present,nullptr,nullptr)&&!present);
+        CdrBuffer branch(v,e);
+        auto select=[](CdrBuffer& buf,void*,BodyCodec& fn){uint8_t d=2; if(!buf.write_scalar(&d,1))return false;fn=put;return true;};
+        check(AggregateCodec::selected_union(branch,select,nullptr));
+        check(branch.bytes().size()==8);
+        check(branch.load(branch.bytes().data(),branch.bytes().size()));
+        auto decode=[](CdrBuffer& buf,void*,BodyCodec& fn){uint8_t d=0;if(!buf.read_scalar(&d,1)||d!=2)return false;fn=get;return true;};
+        check(AggregateCodec::selected_union(branch,decode,nullptr));
+    }
 }
