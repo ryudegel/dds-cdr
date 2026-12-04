@@ -136,10 +136,16 @@ bool AggregateCodec::write_optional_xcdr1(CdrBuffer& b,uint32_t id,bool present,
     return tx.commit(ok);
 }
 bool AggregateCodec::write_mutable_member(CdrBuffer& b,uint32_t id,bool mu,uint32_t length,BodyCodec fn,void* ctx){
+    return write_mutable_member_impl(b,id,mu,length,fn,ctx,false);
+}
+bool AggregateCodec::write_mutable_member_compact(CdrBuffer& b,uint32_t id,bool mu,uint32_t length,BodyCodec fn,void* ctx){
+    return write_mutable_member_impl(b,id,mu,length,fn,ctx,true);
+}
+bool AggregateCodec::write_mutable_member_impl(CdrBuffer& b,uint32_t id,bool mu,uint32_t length,BodyCodec fn,void* ctx,bool compact){
     CdrBuffer::WriteTransaction tx(b);
     if(!tx.valid()||!fn)return false;
     const bool v1=b.version()==CdrVersion::XCDR1;
-    if(v1?!Xcdr1Codec::write_parameter_header(b,id,mu,length):!Xcdr2Codec::write_member_header(b,id,mu,4,length))return false;
+    if(v1?!Xcdr1Codec::write_parameter_header(b,id,mu,length):!Xcdr2Codec::write_member_header(b,id,mu,compact?Xcdr2Codec::compact_length_code(length):uint8_t(4),length))return false;
     const size_t start=b.position();
     const bool ok=[&]{
         std::optional<CdrBuffer::ScopedOrigin> origin;

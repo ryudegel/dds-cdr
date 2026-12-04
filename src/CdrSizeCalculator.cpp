@@ -1,4 +1,5 @@
 #include "dds/cdr/CdrSizeCalculator.h"
+#include "dds/cdr/Xcdr2Codec.h"
 #include <algorithm>
 #include <limits>
 namespace dds::cdr {
@@ -33,6 +34,7 @@ bool CdrSizeCalculator::bitmask_value(unsigned bits){return bits&&bits<=64&&scal
 bool CdrSizeCalculator::optional_xcdr2(){return version_==CdrVersion::XCDR2&&scalar(1);}
 bool CdrSizeCalculator::dheader(){return version_==CdrVersion::XCDR2&&scalar(4);}
 bool CdrSizeCalculator::emheader(uint8_t lc){return version_==CdrVersion::XCDR2&&lc<=7&&array(lc==4?2:1,4);}
+bool CdrSizeCalculator::compact_emheader(uint32_t length){return emheader(Xcdr2Codec::compact_length_code(length));}
 bool CdrSizeCalculator::parameter_header(uint32_t id,uint32_t length){return version_==CdrVersion::XCDR1&&id<=0x0fffffffu&&array(id<=0x3f00u&&length<=0xffffu?1:3,4);}
 size_t CdrSizeCalculator::size() const noexcept{return size_;}
 }

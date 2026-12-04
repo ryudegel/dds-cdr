@@ -7,6 +7,9 @@ public:
     static bool begin_delimited(CdrBuffer&,size_t& marker);
     static bool end_delimited(CdrBuffer&,size_t marker);
     static bool read_delimited(CdrBuffer&,size_t& end);
+    static constexpr uint8_t compact_length_code(uint32_t length) noexcept {
+        return length==1?0:length==2?1:length==4?2:length==8?3:4;
+    }
     static bool write_member_header(CdrBuffer&,uint32_t id,bool must_understand,uint8_t lc,uint32_t length=0);
     static bool read_member_header(CdrBuffer&,MemberHeader&);
 private:

@@ -29,6 +29,9 @@ public:
     static bool union_body(CdrBuffer&,BodyCodec discriminator,BodyCodec branch,void*);
     // XCDR2 plain/delimited optional presence, not mutable member omission.
     static bool write_mutable_member(CdrBuffer&,uint32_t id,bool mu,uint32_t length,BodyCodec,void*);
+    // Explicit opt-in for schema-known fixed-size members; same length contract.
+    // XCDR2 uses LC0..3 when possible; XCDR1 is unchanged.
+    static bool write_mutable_member_compact(CdrBuffer&,uint32_t id,bool mu,uint32_t length,BodyCodec,void*);
     // Discriminator id is zero. Selector supplies the active branch id and codec.
     using UnionSelector=bool (*)(void*,uint32_t&,BodyCodec&);
     static bool write_mutable_union(CdrBuffer&,BodyCodec discriminator,uint32_t discriminator_length,UnionSelector,uint32_t branch_length,void*);
@@ -46,5 +49,7 @@ public:
     static bool write_optional_xcdr1(CdrBuffer&,uint32_t id,bool present,uint32_t length,BodyCodec,void*,bool must_understand);
     static bool write_optional(CdrBuffer&,bool present,BodyCodec,void*);
     static bool read_optional(CdrBuffer&,bool& present,BodyCodec,void*);
+private:
+    static bool write_mutable_member_impl(CdrBuffer&,uint32_t,bool,uint32_t,BodyCodec,void*,bool compact);
 };
 }

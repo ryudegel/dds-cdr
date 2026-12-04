@@ -167,3 +167,6 @@ Add pre-publication alias guards to typed headers/marker, collection count, opti
 
 ## Explicit RTPS option receive policy (R03/C05)
 ff17562 CI 47329796482 all four jobs passed. Add IGNORE_UNASSIGNED opt-in for RTPS receive, using lower two padding bits; preserve strict existing API, non-RTPS and writer behavior. Test cdr_rtps_options, CI pending. Normative review of Member ID range: 1.3 has inconsistent leftover restriction and full 28-bit hash; DDSXTY14-8 resolves it. No blanket upper range rejection in generic wire codec; dynamic schema must resolve MEMBER_ID_INVALID separately. R05 alias tests passed; LC and collection review remain. All updates private; no external write or data transfer.
+
+## Compact fixed-size mutable member header (R05)
+Add explicit opt-in compact writer and matching size helper; LC0–3 for known 1/2/4/8-byte lengths, LC4 fallback; legacy wire output unchanged. Both APIs use same internal implementation. Added golden byte, size parity, >64KiB and rollback regression. CI pending. Generic variable length prepass and LC5–7 selection not changed; no measured speed claim.

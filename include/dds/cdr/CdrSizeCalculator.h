@@ -19,6 +19,7 @@ public:
     bool optional_xcdr2();
     bool dheader();
     bool emheader(uint8_t lc);
+    bool compact_emheader(uint32_t fixed_length);
     bool parameter_header(uint32_t id,uint32_t length);
     class ScopedOrigin {
     public:
