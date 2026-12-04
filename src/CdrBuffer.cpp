@@ -89,6 +89,9 @@ void copy_endian_array(uint8_t* dst,const uint8_t* src,size_t n,size_t width) no
 }
 }
 bool CdrBuffer::write_array(const void* v,size_t n,size_t w){
+    return write_array_ordered(v,n,w,swap_needed());
+}
+bool CdrBuffer::write_array_ordered(const void* v,size_t n,size_t w,bool reverse){
     size_t p=0;
     if(borrowed_||!padding(w,p)||(!v&&n)||(read_depth_||payload_end_!=SIZE_MAX||!limits_.empty())||pos_!=data_.size()||pos_>limit_)return false;
     if(!n)return true;
@@ -96,7 +99,7 @@ bool CdrBuffer::write_array(const void* v,size_t n,size_t w){
     const size_t len=n*w;
     const auto* src=static_cast<const uint8_t*>(v);
     if(aliases(v,len))return false;
-    const bool native=!swap_needed()||w==1;
+    const bool native=!reverse||w==1;
     // No alignment gap: append directly instead of zero-initializing the
     // entire payload and immediately overwriting it. insert on byte storage
     // preserves the old sample on allocation failure; aliasing checked above.
@@ -119,6 +122,9 @@ bool CdrBuffer::write_array(const void* v,size_t n,size_t w){
     pos_+=p+len;return true;
 }
 bool CdrBuffer::read_array(void* v,size_t n,size_t w){
+    return read_array_ordered(v,n,w,swap_needed());
+}
+bool CdrBuffer::read_array_ordered(void* v,size_t n,size_t w,bool reverse){
     size_t p=0;
     if(!depth_valid()||!padding(w,p)||(!v&&n))return false;
     if(!n)return true;
@@ -127,7 +133,7 @@ bool CdrBuffer::read_array(void* v,size_t n,size_t w){
     const auto* src=input_data()+pos_+p;
     if(aliases(v,len))return false;
     auto* dst=static_cast<uint8_t*>(v);
-    if(!swap_needed()||w==1)std::memcpy(dst,src,len);
+    if(!reverse||w==1)std::memcpy(dst,src,len);
     else copy_endian_array(dst,src,n,w);
     pos_+=p+len;return true;
 }

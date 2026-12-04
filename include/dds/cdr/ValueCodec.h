@@ -10,6 +10,10 @@ public:
     using AliasBody=bool (*)(CdrBuffer&,void*);
     static bool write_float128(CdrBuffer&,const Float128&);
     static bool read_float128(CdrBuffer&,Float128&);
+    // Arrays of canonical MSB-first IEEE binary128 values; no length prefix.
+    // Same alignment and alias/bounds contract as the primitive array engine.
+    static bool write_float128_array(CdrBuffer&,const Float128*,size_t count);
+    static bool read_float128_array(CdrBuffer&,Float128*,size_t count);
     static bool write_enum(CdrBuffer&,int32_t,unsigned bit_bound);
     static bool read_enum(CdrBuffer&,int32_t&,unsigned bit_bound);
     // Encode rejects out-of-bound API values; decode ignores unused wire bits.
@@ -23,6 +27,8 @@ public:
     static bool read_wstring(CdrBuffer&,std::u16string&,size_t bound);
     static bool write_string(CdrBuffer&,const std::string&,size_t bound);
     static bool read_string(CdrBuffer&,std::string&,size_t bound);
+    // Raw primitive array/sequence elements are host-endian byte representations,
+    // including width=16. Use the typed Float128 APIs for canonical MSB-first bits.
     static bool write_primitive_array(CdrBuffer&,const void*,size_t count,size_t width);
     static bool read_primitive_array(CdrBuffer&,void*,size_t count,size_t width);
     static bool write_primitive_sequence(CdrBuffer&,const void*,size_t count,size_t width,size_t bound);

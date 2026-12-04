@@ -53,3 +53,7 @@ See REVIEW_GATE.md. Independent Gemini and Claude review of a common pinned cand
 ## Framing and transaction contract (F01/F09)
 
 The public set_payload_end is idle-only and monotonic within a bound sample. Rebind/reset is required to expand it. read_encapsulation is a sample-start framing operation; it may execute inside a valid read transaction, but not under scoped origin/member limits or write transactions. It validates the active frame length (not backing storage) before advancing cursor/origin and shrinking the boundary for RTPS padding. ReadTransaction snapshots payload_end along with cursor/origin/budget. Header output is caller-owned and must be staged when publication must roll back. No additional read transaction is opened by framing. cdr_frame_boundary tests the contract; compare job independently reproduces F01/F09 at the original review SHA. No change to wire profiles.
+
+## Canonical binary128 values
+
+ValueCodec::Float128 is a canonical MSB-first 16-byte object representation independent of the CPU. Typed scalar/array APIs use the common private ordered bulk path, with reversal only for little-endian wire output/input. Raw primitive arrays and sequences (including width=16) remain host-order; they must not be used with canonical Float128 directly. Typed array operations do not write/read a count prefix. Sequence framing and decode budget for typed collections remain the collection/adapter responsibility. No additional runtime library or buffer layout change.

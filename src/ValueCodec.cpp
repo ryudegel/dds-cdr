@@ -76,19 +76,19 @@ bool ValueCodec::read_wstring(CdrBuffer& b,std::u16string& s,size_t bound){
     if(!b.read_array(tmp.data(),tmp.size(),2)||!tx.commit(true))return false;
     s.swap(tmp);return true;
 }
-namespace {
-bool host_little(){const uint16_t x=1;return *reinterpret_cast<const uint8_t*>(&x)==1;}
-}
+static_assert(sizeof(ValueCodec::Float128)==16,"Float128 requires contiguous 16-byte representation");
 bool ValueCodec::write_float128(CdrBuffer& b,const Float128& bits){
-    if(b.aliases(&bits,bits.size()))return false;
-    auto raw=bits;if(host_little())std::reverse(raw.begin(),raw.end());
-    return b.write_scalar(raw.data(),16);
+    return write_float128_array(b,&bits,1);
 }
 bool ValueCodec::read_float128(CdrBuffer& b,Float128& bits){
-    if(b.aliases(&bits,bits.size()))return false;
-    Float128 raw{};if(!b.read_scalar(raw.data(),16))return false;
-    if(host_little())std::reverse(raw.begin(),raw.end());
-    bits=raw;return true;
+    return read_float128_array(b,&bits,1);
+}
+bool ValueCodec::write_float128_array(CdrBuffer& b,const Float128* bits,size_t count){
+    // Canonical memory is always big-endian, independent of host CPU.
+    return b.write_array_ordered(bits,count,16,b.endianness()==Endianness::LITTLE);
+}
+bool ValueCodec::read_float128_array(CdrBuffer& b,Float128* bits,size_t count){
+    return b.read_array_ordered(bits,count,16,b.endianness()==Endianness::LITTLE);
 }
 bool ValueCodec::write_enum(CdrBuffer& b,int32_t v,unsigned bits){
     if(!bits||bits>32)return false;

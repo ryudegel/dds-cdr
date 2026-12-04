@@ -107,3 +107,6 @@ User supplied re-review of 9141761, archived in docs/reviews/gemini/9141761-2026
 
 ## Re-review follow-up 1
 F02 exact XCDR2 member handling aligned with union API (no XCDR2 tail skipping), F04 ignored PID budget regression, F08 scalar write alias guard and borrowed typed-object test, optional absent MU golden vectors, C02 additive branch MU overload; wrapper output alias guards G2-01/02. Existing signatures and wire defaults preserved. CI pending. Float128 array API, map compatibility profile, remaining policy and performance items open. See tracker.
+
+## Float128 canonical bulk (F08)
+44db2fa Actions 47320811911 all four jobs successful. Added typed write_float128_array/read_float128_array; scalar now delegates to same ordered bulk machinery. Byte order parameter is private to CdrBuffer/ValueCodec, preserving public host-order primitive API, layout and wire bytes. No extra temporary array, no per-element callback; all bounds and alias checks inherited. Existing native/padded/swapped growth policy retained. Dedicated golden vectors and >128 KiB regression; new CI pending. No performance claim before measurement. Map compatibility remains next. See tracker.
