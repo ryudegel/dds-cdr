@@ -60,7 +60,7 @@ bool AggregateCodec::read_mutable(CdrBuffer& b,MemberReader fn,void* ctx,const u
             uint32_t id=0;bool mu=false;size_t end=0;
             if(v2){MemberHeader h;if(!Xcdr2Codec::read_member_header(buf,h))return false;id=h.id;mu=h.must_understand;end=h.end;}
             else{ParameterHeader h;if(!Xcdr1Codec::read_parameter_header(buf,h))return false;if(h.sentinel)return complete();id=h.id;mu=h.must_understand;end=h.end;}
-            if(!seen.insert(id).second)return false;
+            if(!buf.consume_elements(1)||!seen.insert(id).second)return false;
             CdrBuffer::ScopedReadLimit guard(buf,end);
             std::optional<CdrBuffer::ScopedOrigin> origin;
             if(!v2)origin.emplace(buf);
