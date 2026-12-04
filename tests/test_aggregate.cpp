@@ -106,4 +106,15 @@ int main(){
         check(reversed.load(raw.data(),raw.size()));
         check(AggregateCodec::read_mutable_union(reversed,get,select,nullptr));
     }
+    for(bool mu:{false,true}){
+        CdrBuffer b(CdrVersion::XCDR1,Endianness::LITTLE);
+        const std::vector<uint8_t> raw={3,static_cast<uint8_t>(mu?0x7f:0x3f),1,0,0xaa,0,0,0,2,0x7f,0,0};
+        check(b.load(raw.data(),raw.size()));
+        ParameterHeader h;
+        check(Xcdr1Codec::read_parameter_header(b,h)&&h.sentinel&&b.position()==raw.size());
+        for(size_t n=0;n<raw.size();++n){
+            check(b.load(raw.data(),n));
+            check(!Xcdr1Codec::read_parameter_header(b,h)&&b.position()==0);
+        }
+    }
 }
