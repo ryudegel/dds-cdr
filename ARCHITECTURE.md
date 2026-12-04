@@ -69,3 +69,7 @@ Standard ValueCodec uses isolated detail/UnicodeValidation.h, checks UTF-8/UTF-1
 ## Mutable structure member tracking
 
 AggregateCodec uses private detail/MutableMemberTracker to consolidate duplicate detection and handled-member status. The first 32 distinct IDs are inline; overflow is hashed. Required membership is checked against handled status after full scan, preserving duplicate required IDs. No tracker allocation in the inline case; callbacks and other guards may allocate. No public API, layout or wire format changes. Union's range index is unchanged because it has a different responsibility.
+
+## Sequence publication and capacity reuse
+
+ValueCodec preflights the complete aligned primitive sequence range, aliasing and budget. If destination capacity suffices, commit the local read transaction before the no-allocation uint8_t resize and no-fail shared bulk copy. Growth remains staged; native growth uses a range constructor. Failed validation/allocation leaves destination unchanged. An outer transaction cannot undo successful publication, so adapters requiring atomic whole-sample publication must stage externally. No direct writes into unconstructed vector capacity.

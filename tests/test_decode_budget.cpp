@@ -3,6 +3,7 @@
 #include "dds/cdr/Xcdr1Codec.h"
 #include "dds/cdr/detail/DecodeBudget.h"
 #include <cstdlib>
+#include <cstring>
 #include <iostream>
 #include <vector>
 using namespace dds::cdr;
@@ -108,6 +109,34 @@ int main(){
             const auto empty=b.bytes();
             check(b.borrow_input(empty.data(),empty.size()));
             check(ValueCodec::read_primitive_sequence(b,out,width,0)&&out.empty()&&b.remaining()==0);
+        }
+        // R02 reuse: preserve allocation across varying sequence lengths and
+        // empty payloads, with full rollback on malformed and over-budget data.
+        for(size_t width:{size_t(1),size_t(2),size_t(4),size_t(8),size_t(16)}){
+            check(b.reset_output());
+            std::vector<uint8_t> data(131088);
+            for(size_t i=0;i<data.size();++i)data[i]=static_cast<uint8_t>(i%251);
+            check(b.configure_decode_budgets(0,data.size(),128));
+            out.resize(data.size());
+            const auto capacity=out.capacity();
+            const auto* ptr=out.data();
+            for(size_t len:{size_t(131088),size_t(65536),size_t(0),size_t(131088)}){
+                check(b.reset_output()&&ValueCodec::write_primitive_sequence(b,data.data(),len/width,width,len/width));
+                const auto sample=b.bytes();
+                check(b.borrow_input(sample.data(),sample.size()));
+                const auto previous=out;
+                if(len){
+                    check(b.set_payload_end(sample.size()-1));
+                    check(!ValueCodec::read_primitive_sequence(b,out,width,len/width)&&out==previous&&out.capacity()==capacity&&b.position()==0);
+                    check(b.borrow_input(sample.data(),sample.size()));
+                    check(b.configure_decode_budgets(0,len-1,128));
+                    check(!ValueCodec::read_primitive_sequence(b,out,width,len/width)&&out==previous&&b.position()==0);
+                    check(b.configure_decode_budgets(0,data.size(),128));
+                }
+                check(ValueCodec::read_primitive_sequence(b,out,width,len/width)&&out.size()==len&&out.capacity()==capacity&&b.remaining()==0);
+                if(len)check(out.data()==ptr&&std::memcmp(out.data(),data.data(),len)==0);
+                check(b.reset_output());
+            }
         }
         std::cout<<"decode budget OK version="<<int(version)<<" endian="<<int(endian)<<'\n';
     }

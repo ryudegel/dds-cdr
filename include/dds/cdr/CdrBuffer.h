@@ -178,6 +178,8 @@ private:
     // differs from the wire order. Only typed codecs may override host order.
     bool write_array_ordered(const void*,size_t count,size_t width,bool reverse);
     bool read_array_ordered(void*,size_t count,size_t width,bool reverse);
+    // No-fail copy after full range/alias validation; count must be nonzero.
+    void copy_validated_array(void*,size_t count,size_t width,size_t pad,bool reverse) noexcept;
     CdrVersion version_;
     Endianness endian_;
     size_t limit_, pos_=0, origin_=0;

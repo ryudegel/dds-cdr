@@ -66,6 +66,23 @@ bool ValueCodec::read_primitive_sequence(CdrBuffer& b,std::vector<uint8_t>& v,si
     // aligned wire range before budget charging or allocating a destination.
     if(n&&(!b.padding(w,pad)||pad>b.remaining()||len>b.remaining()-pad))return false;
     if(!b.consume_bulk_sequence(n,len))return false;
+    // All checks and the transaction commit must precede publication.
+    // uint8_t resize within capacity cannot allocate or throw; no callbacks
+    // intervene between commit and the validated no-fail bulk copy.
+    if(len<=v.capacity()){
+        if(!tx.commit(true))return false;
+        v.resize(len);
+        if(n)b.copy_validated_array(v.data(),n,w,pad,b.swap_needed());
+        return true;
+    }
+    // Growth retains staging, so allocation failure preserves destination
+    // and rolls back cursor/budget. Native input needs no zero-filled vector.
+    if(w==1||!b.swap_needed()){
+        const auto* first=b.input_data()+b.position()+pad;
+        std::vector<uint8_t> tmp(first,first+len);
+        if(!b.seek(b.position()+pad+len)||!tx.commit(true))return false;
+        v.swap(tmp);return true;
+    }
     std::vector<uint8_t> tmp(len);
     if(!b.read_array(tmp.data(),n,w)||!tx.commit(true))return false;
     v.swap(tmp);return true;

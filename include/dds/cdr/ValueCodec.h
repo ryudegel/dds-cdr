@@ -36,6 +36,9 @@ public:
     static bool write_primitive_array(CdrBuffer&,const void*,size_t count,size_t width);
     static bool read_primitive_array(CdrBuffer&,void*,size_t count,size_t width);
     static bool write_primitive_sequence(CdrBuffer&,const void*,size_t count,size_t width,size_t bound);
+    // Reuse destination capacity after complete validation; growth is staged.
+    // Failure leaves destination unchanged. Outer transaction rollback does not
+    // undo publication to caller-owned output; use decode_atomic staging.
     static bool read_primitive_sequence(CdrBuffer&,std::vector<uint8_t>&,size_t width,size_t bound);
 };
 }

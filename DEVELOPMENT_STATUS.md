@@ -125,3 +125,6 @@ F05/F10/C04 CI all success (47323012124, 47323207952). Read primitive sequences 
 
 ## Mutable structure inline member tracker (R01)
 New private detail/MutableMemberTracker eliminates the two per-read hash sets, using one 32-entry inline index with optional hash overflow. Duplicate/required/unknown/MU and rollback contracts preserved. cdr_mutable_tracker covers inline and overflow boundary, missing/duplicate/unknown required and exceptions. Compare job benchmarks exact prior SHA 15bdb3337ee6ba3087244c309f591e9f33c80d5d vs current in the same environment, including larger samples. CI pending; no measured improvement claimed. R02 capacity reuse remains open.
+
+## Sequence capacity reuse (R02)
+R01 matched comparison CI 47324307976 success: 40/40 conditions faster, 27.0–54.5% lower median read time; R02 preflight CI 47324135830 all success. Reuse destination vector capacity only after all validation and local transaction commit, using private no-fail copy shared with read_array. Growth retains staging, native growth avoids initial zero fill. No wire/API/layout change. New regression tests cover retained capacity, varying sizes, budget and truncation. CI pending, end-to-end performance unverified.

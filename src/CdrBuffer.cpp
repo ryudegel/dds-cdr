@@ -129,13 +129,16 @@ bool CdrBuffer::read_array_ordered(void* v,size_t n,size_t w,bool reverse){
     if(!depth_valid()||!padding(w,p)||(!v&&n))return false;
     if(!n)return true;
     if(p>remaining()||n>(remaining()-p)/w)return false;
+    if(aliases(v,n*w))return false;
+    copy_validated_array(v,n,w,p,reverse);return true;
+}
+void CdrBuffer::copy_validated_array(void* v,size_t n,size_t w,size_t p,bool reverse) noexcept {
     const size_t len=n*w;
     const auto* src=input_data()+pos_+p;
-    if(aliases(v,len))return false;
     auto* dst=static_cast<uint8_t*>(v);
     if(!reverse||w==1)std::memcpy(dst,src,len);
     else copy_endian_array(dst,src,n,w);
-    pos_+=p+len;return true;
+    pos_+=p+len;
 }
 bool CdrBuffer::write_scalar(const void* v,size_t w){
     size_t p;
