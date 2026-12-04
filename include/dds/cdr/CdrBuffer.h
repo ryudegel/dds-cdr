@@ -6,6 +6,7 @@
 #include <cassert>
 #include <type_traits>
 #include <utility>
+#include "detail/DecodeBudget.h"
 namespace dds::cdr {
 enum class Endianness : uint8_t { LITTLE, BIG };
 enum class CdrVersion : uint8_t { XCDR1, XCDR2 };
@@ -16,7 +17,10 @@ public:
     CdrBuffer& operator=(const CdrBuffer&)=delete;
     bool idle() const noexcept {return !read_depth_&&!write_depth_&&!origin_depth_&&limits_.empty();}
     bool set_payload_end(size_t end) noexcept;
+    // Legacy shared element budget (including primitive sequence counts).
     bool configure_decode_limits(size_t max_elements,size_t max_depth) noexcept;
+    // Independent callback/member count and primitive sequence byte budgets.
+    bool configure_decode_budgets(size_t callback_elements,size_t bulk_bytes,size_t max_depth) noexcept;
     bool depth_valid() const noexcept {return !write_depth_&&read_depth_<=max_depth_;}
     bool consume_elements(size_t n) noexcept;
     // Array source/destination must not alias the internal buffer.
@@ -66,7 +70,7 @@ public:
         ReadTransaction(const ReadTransaction&)=delete;
         ReadTransaction& operator=(const ReadTransaction&)=delete;
     private:
-        CdrBuffer& b_; size_t pos_,origin_,floor_,depth_,budget_,origin_depth_,read_depth_; bool active_=true;
+        CdrBuffer& b_; size_t pos_,origin_,floor_,depth_,origin_depth_,read_depth_; detail::DecodeBudget::Snapshot budget_; bool active_=true;
     };
     // Decode into an isolated staging object; publish only after buffer commit.
     // Top-level only: an outer rollback cannot undo publication to destination.
@@ -147,9 +151,11 @@ private:
     };
     LimitStack limits_;
     size_t payload_end_=SIZE_MAX, patch_floor_=0, limit_floor_=0;
-    size_t read_depth_=0, write_depth_=0, origin_depth_=0, budget_=1000000;
-    size_t max_elements_=1000000, max_depth_=128;
-    friend class ValueCodec; // Validate composite write sources before any buffer growth.
+    size_t read_depth_=0, write_depth_=0, origin_depth_=0;
+    size_t max_depth_=128;
+    detail::DecodeBudget budget_;
+    friend class ValueCodec; // Composite source validation and bulk sequence charging.
+    bool consume_bulk_sequence(size_t count,size_t bytes) noexcept;
     bool aliases_owned(const void*,size_t) const noexcept;
     bool aliases(const void*,size_t) const noexcept;
     void reset_sample_state() noexcept;

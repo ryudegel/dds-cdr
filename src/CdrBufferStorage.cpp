@@ -5,7 +5,7 @@ void CdrBuffer::reset_sample_state() noexcept {
     // Idle is a precondition: no guard can retain old sample offsets.
     pos_=origin_=patch_floor_=limit_floor_=0;
     payload_end_=SIZE_MAX;
-    budget_=max_elements_;
+    budget_.reset();
     limits_.clear();
     borrowed_=false;borrowed_data_=nullptr;borrowed_size_=0;
 }
