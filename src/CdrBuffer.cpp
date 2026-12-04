@@ -172,6 +172,19 @@ void CdrBuffer::copy_validated_array(void* v,size_t n,size_t w,size_t p,bool rev
     else copy_endian_array(dst,src,n,w);
     pos_+=p+len;
 }
+void CdrBuffer::copy_validated_swapped_sequence(std::vector<uint8_t>& out,size_t n,size_t w,size_t p){
+    assert(out.empty());
+    const size_t len=n*w;
+    if(len>=16384){
+        // Same bounded chunk conversion as the large writer, but no padding
+        // in the host-order result. All size and alias checks precede this.
+        append_large_array(out,input_data()+pos_+p,n,w,0,false,len);
+        pos_+=p+len;
+    }else{
+        out.resize(len);
+        copy_validated_array(out.data(),n,w,p,true);
+    }
+}
 bool CdrBuffer::write_scalar(const void* v,size_t w){
     size_t p;
     if(borrowed_ || !v || !padding(w,p) || (read_depth_||payload_end_!=SIZE_MAX||!limits_.empty()) || pos_!=data_.size() || pos_>limit_ || p>limit_-pos_ || w>limit_-pos_-p) return false;

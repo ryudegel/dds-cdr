@@ -143,3 +143,6 @@ Record successful encapsulation() and require it in finish_rtps_encapsulation().
 
 ## Strict build follow-up
 03aef68 all jobs passed (47325919588). Strict test warnings exposed GCC 15 array-bounds diagnostic in test_value and seven MSVC local-variable shadowing warnings in test_aggregate/test_special/test_stability. 47326031324 and 47326134501 Release Linux/Windows failed; sanitizer and compare passed. Fixed fixture index access and shadowed local names, no warning suppression or changed assertions. CI pending.
+
+## Fresh swapped sequence candidate (R02)
+03aef68 CI all successful; matched 288-case benchmark against b6503d7 shows 128 KiB and 8 MiB BE bulk writes faster in all tested conditions, but 128B write regressions and 128 KiB fresh BE sequence regressions remain. Fresh swapped sequence now uses prevalidated copy without rechecking range; large fresh results append bounded converted chunks, small results use resize/copy. Still stages new output and preserves destination on failure. Added threshold and truncation regressions. CI and performance evidence pending; F06/R02 remain open. No product no-regression claim.

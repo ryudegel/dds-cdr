@@ -180,6 +180,9 @@ private:
     bool read_array_ordered(void*,size_t count,size_t width,bool reverse);
     // No-fail copy after full range/alias validation; count must be nonzero.
     void copy_validated_array(void*,size_t count,size_t width,size_t pad,bool reverse) noexcept;
+    // Fresh staging vector, nonzero count and prevalidated aligned wire range.
+    // Allocation may throw; caller owns transaction and publication.
+    void copy_validated_swapped_sequence(std::vector<uint8_t>&,size_t count,size_t width,size_t pad);
     CdrVersion version_;
     Endianness endian_;
     size_t limit_, pos_=0, origin_=0;

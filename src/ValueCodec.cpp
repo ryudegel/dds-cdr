@@ -83,8 +83,11 @@ bool ValueCodec::read_primitive_sequence(CdrBuffer& b,std::vector<uint8_t>& v,si
         if(!b.seek(b.position()+pad+len)||!tx.commit(true))return false;
         v.swap(tmp);return true;
     }
-    std::vector<uint8_t> tmp(len);
-    if(!b.read_array(tmp.data(),n,w)||!tx.commit(true))return false;
+    // Swapped growth: reuse the already validated range rather than repeat
+    // the array checks, and avoid a zero-filled large staging allocation.
+    std::vector<uint8_t> tmp;
+    b.copy_validated_swapped_sequence(tmp,n,w,pad);
+    if(!tx.commit(true))return false;
     v.swap(tmp);return true;
 }
 bool ValueCodec::write_wstring(CdrBuffer& b,const std::u16string& s,size_t bound){

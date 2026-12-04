@@ -138,6 +138,24 @@ int main(){
                 check(b.reset_output());
             }
         }
+        // R02 fresh swapped growth: threshold, partial chunks, exact bytes,
+        // allocation replacement and unchanged destination on truncation.
+        for(size_t width:{size_t(2),size_t(4),size_t(8),size_t(16)}){
+            for(size_t n:{16384/width-1,16384/width,16384/width+1,size_t(131088)/width}){
+                const size_t len=n*width;
+                std::vector<uint8_t> data(len);
+                for(size_t i=0;i<len;++i)data[i]=static_cast<uint8_t>((i*13+7)%251);
+                check(b.reset_output()&&b.configure_decode_budgets(0,len,128));
+                check(ValueCodec::write_primitive_sequence(b,data.data(),n,width,n));
+                const auto sample=b.bytes();
+                std::vector<uint8_t> fresh{0x99};
+                check(b.borrow_input(sample.data(),sample.size()-1));
+                check(!ValueCodec::read_primitive_sequence(b,fresh,width,n)&&fresh==std::vector<uint8_t>{0x99}&&b.position()==0);
+                check(b.borrow_input(sample.data(),sample.size()));
+                check(ValueCodec::read_primitive_sequence(b,fresh,width,n)&&fresh==data&&b.remaining()==0);
+                check(b.reset_output());
+            }
+        }
         std::cout<<"decode budget OK version="<<int(version)<<" endian="<<int(endian)<<'\n';
     }
 }
