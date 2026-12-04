@@ -46,6 +46,11 @@ bool CdrBuffer::read_array(void* v,size_t n,size_t w){
 bool CdrBuffer::write_scalar(const void* v,size_t w){
     size_t p;
     if(!v || !padding(w,p) || (read_depth_||payload_end_!=SIZE_MAX||!limits_.empty()) || pos_!=data_.size() || pos_>limit_ || p>limit_-pos_ || w>limit_-pos_-p) return false;
+    if(aliases(v,w))return false;
+    if(!swap_needed()){
+        data_.resize(pos_+p+w,0);
+        std::memcpy(data_.data()+pos_+p,v,w);pos_+=p+w;return true;
+    }
     uint8_t raw[16]; std::memcpy(raw,v,w);
     if(swap_needed()) {
         switch(w) {
@@ -76,7 +81,7 @@ bool CdrBuffer::read_scalar(void* v,size_t w){
 }
 bool CdrBuffer::write_bytes(const uint8_t* v,size_t n){
     if((read_depth_||payload_end_!=SIZE_MAX||!limits_.empty()) || pos_!=data_.size() || pos_>limit_ || n>limit_-pos_ || (!v && n)) return false;
-    if(n){ if(aliases(v,n)){std::vector<uint8_t> tmp(v,v+n); data_.insert(data_.end(),tmp.begin(),tmp.end());}else data_.insert(data_.end(),v,v+n); }
+    if(n){ if(aliases(v,n)){const auto q=reinterpret_cast<uintptr_t>(v),base=reinterpret_cast<uintptr_t>(data_.data());if(q<base||q-base>data_.size()||n>data_.size()-(q-base))return false;std::vector<uint8_t> tmp(v,v+n); data_.insert(data_.end(),tmp.begin(),tmp.end());}else data_.insert(data_.end(),v,v+n); }
     pos_+=n; return true;
 }
 bool CdrBuffer::read_bytes(uint8_t* v,size_t n){
@@ -113,7 +118,7 @@ bool CdrBuffer::patch_u32(size_t p,uint32_t v){
     std::memcpy(data_.data()+p,raw,4); return true;
 }
 bool CdrBuffer::aliases(const void* p,size_t n) const noexcept {
-    if(!n||!p||data_.empty())return false;
+    if(!n||!p||!data_.capacity())return false;
     const auto q=reinterpret_cast<uintptr_t>(p);
     const auto base=reinterpret_cast<uintptr_t>(data_.data());
     return q>=base ? q-base<data_.capacity() : base-q<n;
