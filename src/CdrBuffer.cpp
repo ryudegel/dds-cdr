@@ -15,7 +15,7 @@ bool CdrBuffer::swap_needed() const noexcept {
 }
 bool CdrBuffer::write_scalar(const void* v,size_t w){
     size_t p;
-    if(!v || !padding(w,p) || pos_!=data_.size() || pos_>limit_ || p>limit_-pos_ || w>limit_-pos_-p) return false;
+    if(!v || !padding(w,p) || !limits_.empty() || pos_!=data_.size() || pos_>limit_ || p>limit_-pos_ || w>limit_-pos_-p) return false;
     uint8_t raw[8]; std::memcpy(raw,v,w);
     if(swap_needed()) {
         switch(w) {
@@ -30,7 +30,7 @@ bool CdrBuffer::write_scalar(const void* v,size_t w){
 }
 bool CdrBuffer::read_scalar(void* v,size_t w){
     size_t p;
-    if(!v || !padding(w,p) || pos_>data_.size() || p>data_.size()-pos_ || w>data_.size()-pos_-p) return false;
+    if(!v || !padding(w,p) || p>remaining() || w>remaining()-p) return false;
     uint8_t raw[8]; std::memcpy(raw,data_.data()+pos_+p,w);
     if(swap_needed()) {
         switch(w) {
@@ -43,21 +43,44 @@ bool CdrBuffer::read_scalar(void* v,size_t w){
     std::memcpy(v,raw,w); pos_+=p+w; return true;
 }
 bool CdrBuffer::write_bytes(const uint8_t* v,size_t n){
-    if(pos_!=data_.size() || pos_>limit_ || n>limit_-pos_ || (!v && n)) return false;
+    if(!limits_.empty() || pos_!=data_.size() || pos_>limit_ || n>limit_-pos_ || (!v && n)) return false;
     if(n){ std::vector<uint8_t> tmp(v,v+n); data_.insert(data_.end(),tmp.begin(),tmp.end()); }
     pos_+=n; return true;
 }
 bool CdrBuffer::read_bytes(uint8_t* v,size_t n){
-    if(pos_>data_.size() || n>data_.size()-pos_ || (!v && n)) return false;
+    if(n>remaining() || (!v && n)) return false;
     if(n) std::memmove(v,data_.data()+pos_,n);
     pos_+=n; return true;
 }
 bool CdrBuffer::load(const uint8_t* v,size_t n){
     if(n>limit_ || (!v && n)) return false;
     std::vector<uint8_t> tmp; if(n) tmp.assign(v,v+n);
-    data_.swap(tmp); pos_=origin_=0; return true;
+    data_.swap(tmp); limits_.clear(); pos_=origin_=0; return true;
 }
 void CdrBuffer::reset_origin() noexcept {origin_=pos_;}
 const std::vector<uint8_t>& CdrBuffer::bytes() const noexcept {return data_;}
 size_t CdrBuffer::position() const noexcept {return pos_;}
+size_t CdrBuffer::remaining() const noexcept {
+    const size_t end=limits_.empty()?data_.size():limits_.back();
+    return pos_<=end?end-pos_:0;
+}
+bool CdrBuffer::seek(size_t p) noexcept {
+    const size_t end=limits_.empty()?data_.size():limits_.back();
+    if(p<origin_ || p>end) return false;
+    pos_=p; return true;
+}
+bool CdrBuffer::push_read_limit(size_t end){
+    if(end<pos_ || end-pos_>remaining()) return false;
+    limits_.push_back(end); return true;
+}
+void CdrBuffer::pop_read_limit() noexcept {if(!limits_.empty()) limits_.pop_back();}
+bool CdrBuffer::patch_u32(size_t p,uint32_t v){
+    if(!limits_.empty() || p>data_.size() || data_.size()-p<4) return false;
+    uint8_t raw[4]; std::memcpy(raw,&v,4);
+    if(swap_needed()) std::reverse(raw,raw+4);
+    std::memcpy(data_.data()+p,raw,4); return true;
+}
+CdrBuffer::ScopedReadLimit::ScopedReadLimit(CdrBuffer& b,size_t end):b_(b),active_(b.push_read_limit(end)){}
+CdrBuffer::ScopedReadLimit::~ScopedReadLimit(){if(active_) b_.pop_read_limit();}
+bool CdrBuffer::ScopedReadLimit::valid() const noexcept{return active_;}
 }
