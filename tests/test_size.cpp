@@ -2,6 +2,8 @@
 #include "dds/cdr/ValueCodec.h"
 #include "dds/cdr/Encapsulation.h"
 #include <cstdlib>
+#include "dds/cdr/AggregateCodec.h"
+#include "dds/cdr/Xcdr2Codec.h"
 using namespace dds::cdr;
 static void check(bool b){if(!b)std::abort();}
 int main(){
@@ -18,4 +20,19 @@ int main(){
     }
     CdrSizeCalculator s(CdrVersion::XCDR2,8);
     check(!s.sequence(2,8)&&s.size()==0);
+    for(auto e:{Endianness::LITTLE,Endianness::BIG}){
+        CdrBuffer b(CdrVersion::XCDR2,e);
+        CdrSizeCalculator c(CdrVersion::XCDR2);
+        size_t outer=0,inner=0;
+        check(Xcdr2Codec::begin_delimited(b,outer)&&c.dheader());
+        check(Xcdr2Codec::write_member_header(b,1,false,4,12)&&c.emheader(4));
+        check(Xcdr2Codec::begin_delimited(b,inner)&&c.dheader());
+        check(ValueCodec::write_string(b,"abc",3)&&c.string(3));
+        check(Xcdr2Codec::end_delimited(b,inner)&&Xcdr2Codec::end_delimited(b,outer));
+        check(b.bytes().size()==c.size()&&c.size()==24);
+        auto fail=[](CdrBuffer& buf,void*){uint32_t x=1;buf.write_scalar(&x,4);return false;};
+        const auto before=b.bytes();
+        check(!AggregateCodec::write(b,Extensibility::APPENDABLE,fail,nullptr));
+        check(b.bytes()==before&&b.position()==before.size());
+    }
 }
