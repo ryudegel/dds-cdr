@@ -1,8 +1,9 @@
 #include "dds/cdr/Encapsulation.h"
 namespace dds::cdr {
 bool inspect_encapsulation(const uint8_t* d,size_t n,WireContext c,Encapsulation& out){
-    if(!d || n<4 || d[0] || d[2] || d[3]) return false;
+    if(!d || n<4 || d[0] || d[2] || (c==WireContext::RTPS?(d[3]>3 || (d[3] && (n%4 || n-4<d[3]))):d[3]!=0)) return false;
     Encapsulation e;
+    e.padding=d[3];
     e.endian=(d[1]&1)?Endianness::LITTLE:Endianness::BIG;
     const unsigned id=d[1]&0xfeu;
     if(id==0 || id==2){e.version=CdrVersion::XCDR1; e.encoding=id==0?Encoding::PLAIN:Encoding::PARAMETER_LIST;}
@@ -15,7 +16,7 @@ bool inspect_encapsulation(const uint8_t* d,size_t n,WireContext c,Encapsulation
     out=e; return true;
 }
 bool write_encapsulation(CdrBuffer& b,Encoding e,WireContext c){
-    if(b.position()!=0) return false;
+    if(b.position()!=0 || (e!=Encoding::PLAIN&&e!=Encoding::DELIMITED&&e!=Encoding::PARAMETER_LIST)) return false;
     unsigned id=0;
     if(b.version()==CdrVersion::XCDR1){
         if(e==Encoding::DELIMITED) return false;
@@ -34,5 +35,17 @@ bool read_encapsulation(CdrBuffer& b,WireContext c,Encapsulation& out){
        e.version!=b.version() || e.endian!=b.endianness()) return false;
     uint8_t h[4]; if(!b.read_bytes(h,4)) return false;
     b.reset_origin(); out=e; return true;
+}
+bool finish_rtps_encapsulation(CdrBuffer& b){
+    Encapsulation e;
+    if(b.position()!=b.bytes().size()||!inspect_encapsulation(b.bytes().data(),b.bytes().size(),WireContext::RTPS,e)||e.padding||e.version!=b.version()||e.endian!=b.endianness())return false;
+    const uint8_t pad=static_cast<uint8_t>((4-b.position()%4)%4);
+    const uint8_t zero[3]={};
+    const auto id=b.bytes()[1];
+    if(!b.write_bytes(zero,pad))return false;
+    const uint32_t word=b.endianness()==Endianness::LITTLE?
+        (static_cast<uint32_t>(id)<<8)|(static_cast<uint32_t>(pad)<<24):
+        (static_cast<uint32_t>(id)<<16)|pad;
+    return b.patch_u32(0,word);
 }
 }
