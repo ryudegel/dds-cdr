@@ -36,6 +36,8 @@ public:
     bool push_read_limit(size_t end);
     void pop_read_limit() noexcept;
     bool patch_u32(size_t pos, uint32_t value);
+    // All guards must be destroyed in reverse construction order and before the buffer.
+    // Commit only after nested guards have been destroyed.
     class ReadTransaction {
     public:
         explicit ReadTransaction(CdrBuffer& b) noexcept;
@@ -44,7 +46,7 @@ public:
         ReadTransaction(const ReadTransaction&)=delete;
         ReadTransaction& operator=(const ReadTransaction&)=delete;
     private:
-        CdrBuffer& b_; size_t pos_,origin_,floor_,depth_,budget_; bool active_=true;
+        CdrBuffer& b_; size_t pos_,origin_,floor_,depth_,budget_,origin_depth_,read_depth_; bool active_=true;
     };
     // Decode into an isolated staging object; publish only after buffer commit.
     // Top-level only: an outer rollback cannot undo publication to destination.
@@ -80,7 +82,7 @@ public:
         WriteTransaction(const WriteTransaction&)=delete;
         WriteTransaction& operator=(const WriteTransaction&)=delete;
     private:
-        CdrBuffer& b_; size_t pos_,origin_,floor_; bool active_,valid_;
+        CdrBuffer& b_; size_t pos_,origin_,floor_,origin_depth_,write_depth_; bool active_,valid_;
     };
     class ScopedReadLimit {
     public:

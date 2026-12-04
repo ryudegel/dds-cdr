@@ -139,7 +139,7 @@ bool CdrBuffer::consume_elements(size_t n) noexcept {
     if(n>budget_)return false;
     budget_-=n;return true;
 }
-CdrBuffer::ReadTransaction::ReadTransaction(CdrBuffer& b) noexcept:b_(b),pos_(b.pos_),origin_(b.origin_),floor_(b.limit_floor_),depth_(b.limits_.size()),budget_(b.budget_){
+CdrBuffer::ReadTransaction::ReadTransaction(CdrBuffer& b) noexcept:b_(b),pos_(b.pos_),origin_(b.origin_),floor_(b.limit_floor_),depth_(b.limits_.size()),budget_(b.budget_),origin_depth_(b.origin_depth_),read_depth_(b.read_depth_){
     ++b_.read_depth_;b_.limit_floor_=depth_;
 }
 CdrBuffer::ReadTransaction::~ReadTransaction(){
@@ -147,11 +147,11 @@ CdrBuffer::ReadTransaction::~ReadTransaction(){
     b_.limit_floor_=floor_;--b_.read_depth_;
 }
 bool CdrBuffer::ReadTransaction::commit(bool success) noexcept{
-    if(success&&b_.depth_valid()&&b_.limits_.size()==depth_){active_=false;return true;}return false;
+    if(success&&active_&&b_.depth_valid()&&b_.limits_.size()==depth_&&b_.origin_depth_==origin_depth_&&b_.read_depth_==read_depth_+1){active_=false;return true;}return false;
 }
 CdrBuffer::ScopedOrigin::ScopedOrigin(CdrBuffer& b) noexcept:b_(b),origin_(b.origin_){++b_.origin_depth_;b.reset_origin();}
 CdrBuffer::ScopedOrigin::~ScopedOrigin(){b_.origin_=origin_;--b_.origin_depth_;}
-CdrBuffer::WriteTransaction::WriteTransaction(CdrBuffer& b) noexcept:b_(b),pos_(b.pos_),origin_(b.origin_),floor_(b.patch_floor_),active_(!b.read_depth_&&b.payload_end_==SIZE_MAX&&b.limits_.empty()&&b.pos_==b.data_.size()&&b.write_depth_<b.max_depth_),valid_(active_){
+CdrBuffer::WriteTransaction::WriteTransaction(CdrBuffer& b) noexcept:b_(b),pos_(b.pos_),origin_(b.origin_),floor_(b.patch_floor_),origin_depth_(b.origin_depth_),write_depth_(b.write_depth_),active_(!b.read_depth_&&b.payload_end_==SIZE_MAX&&b.limits_.empty()&&b.pos_==b.data_.size()&&b.write_depth_<b.max_depth_),valid_(active_){
     if(valid_){++b_.write_depth_;b_.patch_floor_=pos_;}
 }
 CdrBuffer::WriteTransaction::~WriteTransaction(){
@@ -159,7 +159,7 @@ CdrBuffer::WriteTransaction::~WriteTransaction(){
 }
 bool CdrBuffer::WriteTransaction::valid() const noexcept{return valid_;}
 bool CdrBuffer::WriteTransaction::commit(bool success) noexcept{
-    if(success&&valid_&&b_.pos_==b_.data_.size()){active_=false;return true;}return false;
+    if(success&&valid_&&active_&&b_.pos_==b_.data_.size()&&b_.origin_depth_==origin_depth_&&b_.write_depth_==write_depth_+1){active_=false;return true;}return false;
 }
 CdrBuffer::ScopedReadLimit::ScopedReadLimit(CdrBuffer& b,size_t end):b_(b),active_(b.push_read_limit(end)),depth_(b.limits_.size()),floor_(b.limit_floor_){if(active_)b_.limit_floor_=depth_;}
 CdrBuffer::ScopedReadLimit::~ScopedReadLimit(){if(active_){b_.limits_.resize(depth_-1);b_.limit_floor_=floor_;}}

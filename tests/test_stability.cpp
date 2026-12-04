@@ -164,4 +164,18 @@ int main(){
    check(q.position()==0&&q.bytes()==snapshot);
    uint32_t dst=0;check(q.read_scalar(&dst,4)&&dst==value);
  }
+ // Commit must not publish while nested guards are alive.
+ CdrBuffer guards(CdrVersion::XCDR2,Endianness::LITTLE);
+ {CdrBuffer::WriteTransaction outer(guards);check(outer.valid());
+  {CdrBuffer::ScopedOrigin origin(guards);check(!outer.commit(true));}
+  {CdrBuffer::WriteTransaction inner(guards);check(inner.valid());check(!outer.commit(true));check(inner.commit(true));}
+  check(outer.commit(true));check(!outer.commit(true));
+ }
+ check(guards.write_scalar(&x,4));const auto guard_wire=guards.bytes();
+ check(guards.load(guard_wire.data(),guard_wire.size()));
+ {CdrBuffer::ReadTransaction outer(guards);
+  {CdrBuffer::ScopedOrigin origin(guards);check(!outer.commit(true));}
+  {CdrBuffer::ReadTransaction inner(guards);check(!outer.commit(true));check(inner.commit(true));}
+  check(outer.commit(true));check(!outer.commit(true));
+ }
 }

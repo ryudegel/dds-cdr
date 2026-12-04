@@ -40,3 +40,6 @@ c19dc81: Actions 47295549795 completed successfully at workflow level. Expanded 
 
 ## Direction isolation and alias regression
 fcc7a99: Actions 47296350602 completed successfully at workflow level. Reject read operations (including zero-length array/byte reads) during write transactions and reject nested read transaction commit during write. Added scalar and array alias regression across both CDR versions and endiannesses. New CI pending. Scoped guards still require lexical LIFO lifetime; arbitrary escaped guard ownership is not supported and remains to document/audit. Stability estimate 95% pending verification.
+
+## Scoped guard commit validation
+acca5ff: Actions 47296797519 completed successfully at workflow level. Added origin and transaction depth snapshots to reject commit while nested origin/transaction guards are alive, and reject repeated commit. Added regression cases for both directions. Guard destruction must remain lexical LIFO; arbitrary out-of-order destruction is unsupported. New CI pending; stability estimate 95%. Additional transaction bookkeeping requires performance measurement. Original independent review closure and normative audit remain open.
