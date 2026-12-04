@@ -79,4 +79,30 @@ int main(){
  check(mutable_buf.configure_decode_limits(2,8));
  check(AggregateCodec::read_mutable(mutable_buf,unknown,nullptr));
  check(mutable_buf.remaining()==0&&!mutable_buf.consume_elements(1));
+ // Claude R6: exercise the public aggregate callback boundary.
+ CdrBuffer cb(CdrVersion::XCDR2,Endianness::LITTLE);
+ uint32_t initial=0x11111111;
+ check(cb.write_scalar(&initial,4));check(cb.write_scalar(&initial,4));
+ const auto saved=cb.bytes();
+ auto patch_fail=[](CdrBuffer& buf,void*){check(!buf.patch_u32(0,0xdeadbeef));uint32_t z=1;check(buf.write_scalar(&z,4));return false;};
+ check(!AggregateCodec::write(cb,Extensibility::FINAL,patch_fail,nullptr)&&cb.bytes()==saved);
+ auto load_fail=[](CdrBuffer& buf,void*){uint8_t z=0;check(!buf.load(&z,1));return false;};
+ check(!AggregateCodec::write(cb,Extensibility::FINAL,load_fail,nullptr)&&cb.bytes()==saved);
+ auto seek_ok=[](CdrBuffer& buf,void*){uint32_t z=2;check(buf.write_scalar(&z,4));check(!buf.seek(0));return true;};
+ check(AggregateCodec::write(cb,Extensibility::FINAL,seek_ok,nullptr)&&cb.position()==12);
+ uint8_t zeros[16]={};check(cb.load(zeros,16));
+ auto leak=[](CdrBuffer& buf,void*){check(buf.push_read_limit(8));return false;};
+ check(!AggregateCodec::read(cb,Extensibility::FINAL,leak,nullptr)&&cb.remaining()==16);
+ check(cb.push_read_limit(4));
+ auto pop=[](CdrBuffer& buf,void*){buf.pop_read_limit();buf.pop_read_limit();return true;};
+ check(AggregateCodec::read(cb,Extensibility::APPENDABLE,pop,nullptr)&&cb.position()==4&&cb.remaining()==0);
+ cb.pop_read_limit();check(cb.remaining()==12);
+ // Claude R4: original count and XCDR1 path.
+ const uint8_t large_count[]={255,255,255,15};
+ check(v1.load(large_count,4));
+ check(!CollectionCodec::read(v1,CollectionKind::SEQUENCE,false,0,SIZE_MAX,empty,nullptr,n)&&v1.position()==0);
+ // Claude R8: original XCDR1 RTPS fixture.
+ const uint8_t rtps1[]={0,1,0,3,0xaa,0,0,0};
+ check(v1.load(rtps1,8));check(read_encapsulation(v1,WireContext::RTPS,h)&&v1.remaining()==1);
+ check(!v1.read_scalar(&x,4)&&v1.position()==4);
 }
