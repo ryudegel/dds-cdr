@@ -79,7 +79,7 @@ bool CdrBuffer::read_bytes(uint8_t* v,size_t n){
     pos_+=n; return true;
 }
 bool CdrBuffer::load(const uint8_t* v,size_t n){
-    if(n>limit_ || (!v && n)) return false;
+    if(!limits_.empty() || n>limit_ || (!v && n)) return false;
     std::vector<uint8_t> tmp; if(n) tmp.assign(v,v+n);
     data_.swap(tmp); limits_.clear(); pos_=origin_=0; return true;
 }
@@ -106,6 +106,9 @@ bool CdrBuffer::patch_u32(size_t p,uint32_t v){
     if(swap_needed()) std::reverse(raw,raw+4);
     std::memcpy(data_.data()+p,raw,4); return true;
 }
+CdrBuffer::ReadTransaction::ReadTransaction(CdrBuffer& b) noexcept:b_(b),pos_(b.pos_),origin_(b.origin_){}
+CdrBuffer::ReadTransaction::~ReadTransaction(){if(active_){b_.pos_=pos_;b_.origin_=origin_;}}
+bool CdrBuffer::ReadTransaction::commit(bool success) noexcept{if(success)active_=false;return success;}
 CdrBuffer::ScopedOrigin::ScopedOrigin(CdrBuffer& b) noexcept:b_(b),origin_(b.origin_){b.reset_origin();}
 CdrBuffer::ScopedOrigin::~ScopedOrigin(){b_.origin_=origin_;}
 CdrBuffer::WriteTransaction::WriteTransaction(CdrBuffer& b) noexcept:b_(b),pos_(b.pos_),origin_(b.origin_),active_(b.limits_.empty()&&b.pos_==b.data_.size()),valid_(active_){}
