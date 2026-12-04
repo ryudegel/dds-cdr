@@ -19,3 +19,5 @@ Codex 리뷰는 사용자 제공 Markdown 본문을 별도로 보관한다. 원�
 
 - [비공개 사전 리뷰 준비 체크리스트](PRE_REVIEW.md) — pending candidate, no external submission.
 - [a63ef23 bulk raw evidence](evidence/a63ef23-bulk-47342027181.csv) / [single-pass raw evidence](evidence/a63ef23-single-pass-47342027181.csv), private CI log extraction, not a final candidate.
+
+- [Pinned review evidence](REVIEW_EVIDENCE.txt): a63ef23, private only; [rejected b5340e2 raw measurements](evidence/b5340e2-bulk-47342374940.csv).

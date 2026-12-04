@@ -126,14 +126,6 @@ bool CdrBuffer::write_array_ordered(const void* v,size_t n,size_t w,bool reverse
     const auto* src=static_cast<const uint8_t*>(v);
     if(aliases(v,len))return false;
     const bool native=!reverse||w==1;
-    // Small swapped payloads are common in repeated serialization. Route
-    // them directly to the original resize/convert path, without evaluating
-    // native-capacity branches or the large-append allocation preflight.
-    if(!native&&len<16384){
-        data_.resize(pos_+p+len,0);
-        copy_endian_array(data_.data()+pos_+p,src,n,w);
-        pos_+=p+len;return true;
-    }
     // No alignment gap: append directly instead of zero-initializing the
     // entire payload and immediately overwriting it. insert on byte storage
     // preserves the old sample on allocation failure; aliasing checked above.
@@ -155,8 +147,8 @@ bool CdrBuffer::write_array_ordered(const void* v,size_t n,size_t w,bool reverse
     }
     data_.resize(pos_+p+len,0);
     auto* dst=data_.data()+pos_+p;
-    // Only a small padded native append requiring growth remains.
-    std::memcpy(dst,src,len);
+    if(native)std::memcpy(dst,src,len);
+    else copy_endian_array(dst,src,n,w);
     pos_+=p+len;return true;
 }
 bool CdrBuffer::read_array(void* v,size_t n,size_t w){

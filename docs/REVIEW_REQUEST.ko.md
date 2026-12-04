@@ -24,3 +24,6 @@ ctest --test-dir build -C Release --output-on-failure
 - 고정 길이 compact LC0–3, 사전 크기 계산 없는 sized LC4 및 XCDR1 extended PID, schema-selected LC5–7 NEXTINT 재사용의 길이/정렬/실패 롤백을 각각 검토해 주세요. 기존 overload와 신규 opt-in의 wire format 차이를 구분하세요.
 - RTPS STRICT 및 IGNORE_UNASSIGNED, counted/non-counted Map, XCDR1 extended Member ID, zero-byte counted collections, transaction depth vs schema depth, direct/indirect output alias와 callback 계약을 검토해 주세요.
 - 성능은 bench_bulk_growth 및 bench_sized_member를 동일 compiler/runner와 동일 fixture로 반복하여 raw CSV를 제공하세요. 128B, 128KiB, 8MiB 신규/재사용과 양쪽 wire order를 포함하고, 측정 편차 및 실제 DynamicType/UMAA 미검증을 구분하세요. 최종 소스 SHA와 CI 증빙이 확정되기 전에는 외부 전달하지 않습니다.
+
+## 현재 검토 대상
+소스 SHA: `a63ef2346fe0d774dcf7bf5a6c9da665b7915463`. 상세 CI 증빙은 `docs/reviews/REVIEW_EVIDENCE.txt`를 참조하세요. 다른 리뷰어 원문 및 의견은 포함하지 않습니다. 이 요청서는 내부 검토 준비용이며 외부 제출은 소유자의 별도 승인이 필요합니다.
