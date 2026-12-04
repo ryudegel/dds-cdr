@@ -68,4 +68,15 @@ int main(){
  check(writer.position()==8&&writer.bytes().size()==8);
  check(writer.load(writer.bytes().data()+4,1));
  check(writer.position()==0&&writer.bytes().size()==1&&writer.bytes()[0]==7);
+ // Independent little-endian PL_CDR2 fixture: two LC=0 members.
+ CdrBuffer mutable_buf(CdrVersion::XCDR2,Endianness::LITTLE);
+ const uint8_t fixture[]={13,0,0,0,1,0,0,0,42,0,0,0,2,0,0,0,43};
+ auto unknown=[](CdrBuffer&,uint32_t,void*){return MemberResult::UNKNOWN;};
+ check(mutable_buf.load(fixture,sizeof fixture));
+ check(mutable_buf.configure_decode_limits(1,8));
+ check(!AggregateCodec::read_mutable(mutable_buf,unknown,nullptr));
+ check(mutable_buf.position()==0&&mutable_buf.consume_elements(1));
+ check(mutable_buf.configure_decode_limits(2,8));
+ check(AggregateCodec::read_mutable(mutable_buf,unknown,nullptr));
+ check(mutable_buf.remaining()==0&&!mutable_buf.consume_elements(1));
 }
