@@ -1,0 +1,21 @@
+#pragma once
+#include "CdrBuffer.h"
+namespace dds::cdr {
+class CdrSizeCalculator {
+public:
+    explicit CdrSizeCalculator(CdrVersion version,size_t limit=64u*1024u*1024u);
+    bool scalar(size_t width);
+    bool array(size_t count,size_t width);
+    bool bytes(size_t count);
+    bool string(size_t length);
+    bool sequence(size_t count,size_t width);
+    bool encapsulation();
+    bool dheader();
+    bool emheader(uint8_t lc);
+    bool parameter_header(uint32_t id,uint32_t length);
+    size_t size() const noexcept;
+private:
+    CdrVersion version_;
+    size_t limit_,size_=0,origin_=0;
+};
+}
