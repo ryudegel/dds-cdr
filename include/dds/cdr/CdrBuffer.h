@@ -8,6 +8,10 @@ enum class CdrVersion : uint8_t { XCDR1, XCDR2 };
 class CdrBuffer {
 public:
     explicit CdrBuffer(CdrVersion version, Endianness endian, size_t limit = 64u*1024u*1024u);
+    CdrBuffer(const CdrBuffer&)=delete;
+    CdrBuffer& operator=(const CdrBuffer&)=delete;
+    bool set_payload_end(size_t end) noexcept;
+    bool consume_elements(size_t n) noexcept;
     // Array source/destination must not alias the internal buffer.
     bool write_array(const void*,size_t count,size_t width);
     bool read_array(void*,size_t count,size_t width);
@@ -34,7 +38,7 @@ public:
         ReadTransaction(const ReadTransaction&)=delete;
         ReadTransaction& operator=(const ReadTransaction&)=delete;
     private:
-        CdrBuffer& b_; size_t pos_,origin_; bool active_=true;
+        CdrBuffer& b_; size_t pos_,origin_,floor_,depth_,budget_; bool active_=true;
     };
     class ScopedOrigin {
     public:
@@ -55,7 +59,7 @@ public:
         WriteTransaction(const WriteTransaction&)=delete;
         WriteTransaction& operator=(const WriteTransaction&)=delete;
     private:
-        CdrBuffer& b_; size_t pos_,origin_; bool active_,valid_;
+        CdrBuffer& b_; size_t pos_,origin_,floor_; bool active_,valid_;
     };
     class ScopedReadLimit {
     public:
@@ -67,9 +71,14 @@ public:
     private:
         CdrBuffer& b_;
         bool active_;
+        size_t depth_,floor_;
     };
 private:
-    std::vector<size_t> limits_;
+    struct Limit {size_t start,end;};
+    std::vector<Limit> limits_;
+    size_t payload_end_=SIZE_MAX, patch_floor_=0, limit_floor_=0;
+    size_t read_depth_=0, write_depth_=0, origin_depth_=0, budget_=1000000;
+    bool aliases(const void*,size_t) const noexcept;
     bool padding(size_t width, size_t& pad) const noexcept;
     bool swap_needed() const noexcept;
     CdrVersion version_;
