@@ -84,4 +84,26 @@ int main(){
     check(aligned.bytes()==std::vector<uint8_t>({1,0,8,0,1,0,0,0,0,0,0,0}));
     CdrBuffer limited(CdrVersion::XCDR2,Endianness::LITTLE,5);
     check(!ValueCodec::write_string(limited,"abc",3)&&limited.bytes().empty());
+    for(auto v:{CdrVersion::XCDR1,CdrVersion::XCDR2})
+    for(auto e:{Endianness::LITTLE,Endianness::BIG}){
+        auto select=[](void*,uint32_t& id,BodyCodec& fn){id=5;fn=get;return true;};
+        auto encode=[](void*,uint32_t& id,BodyCodec& fn){id=5;fn=put;return true;};
+        CdrBuffer b(v,e);
+        check(AggregateCodec::write_mutable_union(b,put,4,encode,4,nullptr));
+        check(b.load(b.bytes().data(),b.bytes().size()));
+        check(AggregateCodec::read_mutable_union(b,get,select,nullptr));
+        CdrBuffer reversed(v,e);size_t marker=0;
+        if(v==CdrVersion::XCDR2)check(Xcdr2Codec::begin_delimited(reversed,marker));
+        check(AggregateCodec::write_mutable_member(reversed,5,false,4,put,nullptr));
+        check(AggregateCodec::write_mutable_member(reversed,0,true,4,put,nullptr));
+        if(v==CdrVersion::XCDR2)check(Xcdr2Codec::end_delimited(reversed,marker));
+        else check(Xcdr1Codec::write_sentinel(reversed));
+        const auto raw=reversed.bytes();
+        for(size_t n=0;n<raw.size();++n){
+            check(reversed.load(raw.data(),n));
+            check(!AggregateCodec::read_mutable_union(reversed,get,select,nullptr)&&reversed.position()==0);
+        }
+        check(reversed.load(raw.data(),raw.size()));
+        check(AggregateCodec::read_mutable_union(reversed,get,select,nullptr));
+    }
 }
