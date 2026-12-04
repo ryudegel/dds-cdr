@@ -53,6 +53,20 @@ int main(){
     check(ValueCodec::write_alias(a,put,&x));
     const std::vector<uint8_t> ag=le?std::vector<uint8_t>{0x34,0x12}:std::vector<uint8_t>{0x12,0x34};
     check(a.bytes()==ag&&a.load(ag.data(),ag.size()));x=0;check(ValueCodec::read_alias(a,get,&x)&&x==0x1234);
+    if(v==CdrVersion::XCDR2){
+      struct Identifier {Encoding encoding;uint8_t xcdr,rtps;};
+      // Table 39 orders PL before DELIMITED; RTPS Table 60 reverses them.
+      const Identifier ids[]={{Encoding::PLAIN,0x10,0x06},{Encoding::PARAMETER_LIST,0x12,0x0a},{Encoding::DELIMITED,0x14,0x08}};
+      for(auto c:{WireContext::XTYPES,WireContext::RTPS})for(const auto& id:ids){
+        const bool rtps=c==WireContext::RTPS;
+        const std::vector<uint8_t> g={0,static_cast<uint8_t>((rtps?id.rtps:id.xcdr)+(le?1u:0u)),0,0};
+        CdrBuffer b(v,e);check(write_encapsulation(b,id.encoding,c)&&b.bytes()==g);
+        check(b.load(g.data(),g.size()));
+        Encapsulation h;
+        check(!inspect_encapsulation(g.data(),g.size(),rtps?WireContext::XTYPES:WireContext::RTPS,h));
+        check(read_encapsulation(b,c,h)&&h.encoding==id.encoding&&h.endian==e&&b.remaining()==0);
+      }
+    }
     for(uint8_t n=1;n<=4;++n){
       CdrBuffer b(v,e);check(write_encapsulation(b,Encoding::PLAIN,WireContext::RTPS));
       const uint8_t data[]={1,2,3,4};check(b.write_bytes(data,n)&&finish_rtps_encapsulation(b));

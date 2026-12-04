@@ -1,5 +1,13 @@
 #include "dds/cdr/Encapsulation.h"
 namespace dds::cdr {
+namespace {
+// XTypes 1.3 Table 39 (XCDR) and Table 60 (RTPS) order these IDs differently.
+unsigned xcdr2_encoding_id(Encoding encoding,WireContext context){
+    if(context==WireContext::RTPS)
+        return encoding==Encoding::PLAIN?0x06u:encoding==Encoding::DELIMITED?0x08u:0x0au;
+    return encoding==Encoding::PLAIN?0x10u:encoding==Encoding::PARAMETER_LIST?0x12u:0x14u;
+}
+}
 bool inspect_encapsulation(const uint8_t* d,size_t n,WireContext c,Encapsulation& out){
     if(!d || n<4 || d[0] || d[2] || (c==WireContext::RTPS?(d[3]>3 || (d[3] && (n%4 || n-4<d[3]))):d[3]!=0)) return false;
     Encapsulation e;
@@ -8,10 +16,11 @@ bool inspect_encapsulation(const uint8_t* d,size_t n,WireContext c,Encapsulation
     const unsigned id=d[1]&0xfeu;
     if(id==0 || id==2){e.version=CdrVersion::XCDR1; e.encoding=id==0?Encoding::PLAIN:Encoding::PARAMETER_LIST;}
     else {
-        const unsigned base=c==WireContext::RTPS?6u:16u;
-        if(id<base || id>base+4) return false;
         e.version=CdrVersion::XCDR2;
-        e.encoding=id==base?Encoding::PLAIN:id==base+2?Encoding::DELIMITED:Encoding::PARAMETER_LIST;
+        if(id==xcdr2_encoding_id(Encoding::PLAIN,c)) e.encoding=Encoding::PLAIN;
+        else if(id==xcdr2_encoding_id(Encoding::DELIMITED,c)) e.encoding=Encoding::DELIMITED;
+        else if(id==xcdr2_encoding_id(Encoding::PARAMETER_LIST,c)) e.encoding=Encoding::PARAMETER_LIST;
+        else return false;
     }
     out=e; return true;
 }
@@ -22,8 +31,7 @@ bool write_encapsulation(CdrBuffer& b,Encoding e,WireContext c){
         if(e==Encoding::DELIMITED) return false;
         id=e==Encoding::PLAIN?0u:2u;
     }else{
-        id=c==WireContext::RTPS?6u:16u;
-        id+=e==Encoding::PLAIN?0u:e==Encoding::DELIMITED?2u:4u;
+        id=xcdr2_encoding_id(e,c);
     }
     const uint8_t h[4]={0,static_cast<uint8_t>(id+(b.endianness()==Endianness::LITTLE?1u:0u)),0,0};
     if(!b.write_bytes(h,4)) return false;

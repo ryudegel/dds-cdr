@@ -4,7 +4,7 @@ Reference: [OMG DDS-XTypes 1.3, formal/2020-02-04](https://www.omg.org/spec/DDS-
 
 | Rule / clause | Implementation and checked evidence | Scope or follow-up |
 | --- | --- | --- |
-| (1), 7.4.3.4, 7.6.3.1.2: encapsulation and options | Encapsulation.cpp; cdr_special, cdr_buffer, cdr_borrowed_input. ID spaces, payload origin, version, test padding. | RTPS identifiers are separate from XCDR identifiers; reserved option-bit policy is strict, and needs vendor captures. |
+| (1), 7.4.3.4, 7.6.3.1.2: encapsulation and options | Encapsulation.cpp; cdr_special, cdr_buffer, cdr_borrowed_input. ID spaces, payload origin, version, test padding. | Corrected swapped XCDR Table 39 PL/DELIMITED IDs; RTPS Table 60 mapping is unchanged; reserved option-bit policy is strict, and needs vendor captures. |
 | (2), 7.4.1.1.1: primitives | CdrBuffer.cpp; cdr_buffer and cdr_special include alignment/endian bytes and binary128. XCDR1/2 cap alignment at 8/4. | Both wire byte orders are tested on ordinary CI CPUs, not native BE hardware. |
 | (3)–(4), 7.4.1.1.2: strings | ValueCodec.cpp; cdr_value. Narrow lengths count bytes including NUL, wide lengths count bytes excluding NUL/BOM. | Unicode validity and IDL-level bound semantics beyond byte/code-unit checks are not certified. |
 | (5), Table 32: enum | ValueCodec.cpp; cdr_special. Signed width buckets. | Mapping declared literals, defaults and version/vendor-specific compatibility is adapter policy, not tested here. |
