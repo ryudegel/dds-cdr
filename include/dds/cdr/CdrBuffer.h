@@ -8,6 +8,9 @@ enum class CdrVersion : uint8_t { XCDR1, XCDR2 };
 class CdrBuffer {
 public:
     explicit CdrBuffer(CdrVersion version, Endianness endian, size_t limit = 64u*1024u*1024u);
+    // Array source/destination must not alias the internal buffer.
+    bool write_array(const void*,size_t count,size_t width);
+    bool read_array(void*,size_t count,size_t width);
     bool write_scalar(const void* value, size_t width);
     bool read_scalar(void* value, size_t width);
     bool write_bytes(const uint8_t* value, size_t count);
