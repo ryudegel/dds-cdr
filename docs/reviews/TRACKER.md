@@ -82,7 +82,7 @@ Remote 9141761 CI 47313824770: Linux/Windows 21/21 each, sanitizer 18/18, compar
 |---|---|---|---|
 | G2-01 | F01/F09 | XCDR1 read_plain_header output alias bypass | RECEIVED |
 | G2-02 | F03 | branch_present output alias bypass | RECEIVED |
-| G2-03 | F12 | size calculator finish without encapsulation | RECEIVED |
+| G2-03 | F12 | size calculator finish without encapsulation | FIXED (this commit; CI pending) |
 | G2-04 | F11 | absent optional MU short/extended regression | RECEIVED |
 
 Next: fix F02 exact-consumption asymmetry, F04 repository regression, F08 scalar alias symmetry, G2-01/02/04 and C02 branch MU; separate commit for Float128 arrays and Map profile. F05 and F10/C04 require independent normative checks. Preserve strict default and legacy wire formats. F06/R01/R02 performance work requires matched measurement; no global no-regression claim. C01 has actual Fast-CDR evidence from Codex, not Gemini. Claude deferred; final gate unchanged.
@@ -108,3 +108,5 @@ Next: fix F02 exact-consumption asymmetry, F04 repository regression, F08 scalar
 - CI 47325223426 / 47325427394 all four jobs passed. Matched 288-case benchmark against b6503d7, medians of 3 external runs: 8 MiB reused sequence LE 52.3–57.0%, BE 47.0–56.9% shorter; reused BE writes 7.8–21.0% shorter. Fresh 128B LE writes up to 74.1% longer (43.866 -> 76.35 ns); fresh 8 MiB BE sequence reads 3.6–15.1% longer. Not all paths improved; no performance sign-off. This commit splits large chunk scratch into an out-of-line helper and restores earlier small padded growth path below 16 KiB; native reserved and aligned fast paths retained. Threshold unchanged for large chunks; hypothesis about stack-frame/compiler overhead, not a proven cause. Existing compare job reruns identical 288 cases; fresh BE sequence growth remains open. No wire/API/layout changes. CI pending.
 
 - F14 follow-up: retrieved failed GCC 15 CI 47313657670 job 144975078468; diagnostic was std::vector fill-insert in tests/test_buffer.cpp:16, not production buffer implementation. Golden fixture now allocates its exact expected size and writes fixed indices (same expected bytes). No warning suppression. CMake applies /W4 /WX or -Wall -Wextra -Werror to all local standalone executable targets (tests and benchmarks); flags PRIVATE, no propagation to product consumers. CI pending; further warnings may surface, do not mark verified until both platforms build.
+
+- G2-03: CdrSizeCalculator tracks successful encapsulation accounting explicitly, rejects finish on raw samples and failed header creation. Copies used by staged size calculation preserve the flag. Regression covers zero/raw 4/5/8 bytes, insufficient capacity, duplicate header, failed staged string and valid padded sample. No public signature change, internal calculator layout may change; rebuild consumers. Scope: header-presence contract only, not general finalization state machine or RTPS header validation. CI pending.

@@ -11,7 +11,7 @@ public:
     bool wstring(size_t length);
     bool sequence(size_t count,size_t width);
     bool encapsulation();
-    // Call only for a complete sample whose RTPS header was counted first.
+    // Requires a successful prior encapsulation(); false leaves size unchanged.
     bool finish_rtps_encapsulation();
     bool sentinel();
     bool enum_value(unsigned bit_bound);
@@ -33,5 +33,6 @@ public:
 private:
     CdrVersion version_;
     size_t limit_,size_=0,origin_=0;
+    bool encapsulated_=false;
 };
 }

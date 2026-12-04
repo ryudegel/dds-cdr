@@ -72,6 +72,19 @@ int main(){
         else check(AggregateCodec::write_optional(b,false,nullptr,nullptr)&&c.optional_xcdr2()&&!c.sentinel());
         check(b.bytes().size()==c.size());
     }
+    // G2-03: raw data is not an encapsulation, even when it occupies
+    // four or more bytes. Failed header accounting cannot set the state.
+    for(auto v:{CdrVersion::XCDR1,CdrVersion::XCDR2}){
+        for(size_t n:{size_t(0),size_t(4),size_t(5),size_t(8)}){
+            CdrSizeCalculator raw(v);
+            check(raw.bytes(n)&&!raw.finish_rtps_encapsulation()&&raw.size()==n);
+        }
+        CdrSizeCalculator invalid(v,3);
+        check(!invalid.encapsulation()&&!invalid.finish_rtps_encapsulation()&&invalid.size()==0);
+        CdrSizeCalculator valid(v,8);
+        check(valid.encapsulation()&&!valid.encapsulation()&&!valid.string(0)&&valid.size()==4);
+        check(valid.bytes(1)&&valid.finish_rtps_encapsulation()&&valid.size()==8);
+    }
     CdrSizeCalculator tight(CdrVersion::XCDR1,7);
     check(tight.encapsulation()&&tight.scalar(1)&&!tight.finish_rtps_encapsulation()&&tight.size()==5);
     CdrSizeCalculator small(CdrVersion::XCDR2,7);

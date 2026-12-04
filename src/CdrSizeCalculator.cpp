@@ -25,8 +25,8 @@ bool CdrSizeCalculator::sequence(size_t n,size_t w){
     if(n>std::numeric_limits<uint32_t>::max())return false;
     auto tmp=*this;if(!tmp.scalar(4)||!tmp.array(n,w))return false;*this=tmp;return true;
 }
-bool CdrSizeCalculator::encapsulation(){if(size_||!bytes(4))return false;origin_=size_;return true;}
-bool CdrSizeCalculator::finish_rtps_encapsulation(){return size_>=4&&bytes((size_t(0)-size_) & size_t(3));}
+bool CdrSizeCalculator::encapsulation(){if(size_||!bytes(4))return false;origin_=size_;encapsulated_=true;return true;}
+bool CdrSizeCalculator::finish_rtps_encapsulation(){return encapsulated_&&bytes((size_t(0)-size_) & size_t(3));}
 bool CdrSizeCalculator::sentinel(){return version_==CdrVersion::XCDR1&&scalar(4);}
 bool CdrSizeCalculator::enum_value(unsigned bits){return bits&&bits<=32&&scalar(bits<=8?1u:bits<=16?2u:4u);}
 bool CdrSizeCalculator::bitmask_value(unsigned bits){return bits&&bits<=64&&scalar(bits<=8?1u:bits<=16?2u:bits<=32?4u:8u);}
