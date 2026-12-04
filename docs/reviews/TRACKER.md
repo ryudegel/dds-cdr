@@ -185,3 +185,5 @@ Source [Gemini a63ef23 report](gemini/a63ef23-2026-12-04-rereview.md), structure
 - REV-12 non-sequence LC5: new golden and size parity cases for strings and delimited aggregates (48), including >64KiB. Cleared reuse benchmark already added; current vendor rerun remains open. CI pending.
 
 - e50817f CI 47353457927 all four jobs passed. REV-01/03/04/06/08 regression pass; REV-02 cleared reuse performance vs 3de55ad: 128KiB LE/BE median 31.55%/15.29% shorter, 8MiB 29.78%/20.47% shorter. Live 8MiB mixed, no universal sign-off. REV-12 LC5 string/wstring/delimited cases passed, vendor still open. REV-05 explicit write API sentinel rejection only (not whole reserved range; https://issues.omg.org/issues/DDSXTY14-8), raw decode unchanged. REV-10 additive sized union with golden/rollback tests. New CI pending.
+
+- d8d4f1a CI 47356717964 all four jobs passed; REV-05 writer sentinel and REV-10 union regression verified. REV-07 <=512B stack scratch candidate implemented with exact padding, single insert; threshold regression tests and 320 additional write conditions, immediate-parent comparison. CI pending. No performance improvement claim.

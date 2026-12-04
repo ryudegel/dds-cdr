@@ -50,10 +50,11 @@ int main(){
             check(!too_small.write_array(src.data()+1,count,width)&&too_small.bytes()==initial&&too_small.position()==prefix);
         }
     }
-    // Boundary around the swapped-write strategy threshold (16 KiB).
+    // Boundaries around both swapped-write strategy thresholds.
     for(auto v:{CdrVersion::XCDR1,CdrVersion::XCDR2})
     for(size_t w:{size_t(2),size_t(4),size_t(8),size_t(16)})
-    for(size_t n:{16384/w-1,16384/w,16384/w+1}){
+    for(size_t threshold:{size_t(512),size_t(16384)})
+    for(size_t n:{threshold/w-1,threshold/w,threshold/w+1}){
         const auto e=host_le?Endianness::BIG:Endianness::LITTLE;
         std::vector<uint8_t> source(n*w+1);
         for(size_t i=0;i<source.size();++i)source[i]=static_cast<uint8_t>(i%251);

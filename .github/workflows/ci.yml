@@ -109,9 +109,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          ref: 3de55ad62b4465ae6ed5db4ae4244f98b3fba7ae
+          ref: d8d4f1a54ee03cdcc2b646c6b9b8d662b4f7defe
           path: immediate-bulk-baseline
-      - name: Compare current engine against pinned pre-experiment baseline
+      - name: Compare small swapped scratch experiment against immediate parent
         run: |
           g++ -std=c++17 -O3 -DNDEBUG -I immediate-bulk-baseline/include tests/bench_bulk_growth.cpp immediate-bulk-baseline/src/*.cpp -o bench-growth-parent
           for i in 1 2 3; do

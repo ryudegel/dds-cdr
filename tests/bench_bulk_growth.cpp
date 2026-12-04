@@ -25,7 +25,7 @@ int main(){
     for(auto v:{CdrVersion::XCDR1,CdrVersion::XCDR2})
     for(bool le:{true,false})
     for(size_t w:{size_t(2),size_t(4),size_t(8),size_t(16)})
-    for(size_t len:{size_t(128),size_t(131072),size_t(8388608)}){
+    for(size_t len:{size_t(128),size_t(512),size_t(528),size_t(4096),size_t(16368),size_t(16384),size_t(131072),size_t(8388608)}){
         const auto e=le?Endianness::LITTLE:Endianness::BIG;
         const size_t n=len/w;
         // Use longer batches at both ends of the size range. Two large
@@ -51,6 +51,7 @@ int main(){
             const auto ns=median_ns(iterations,write);check(b.bytes()==expected);
             std::cout<<"write,"<<int(v)<<','<<int(e)<<','<<w<<','<<len<<','<<prefix<<','<<reuse<<','<<iterations<<','<<ns<<'\n';
         }
+        if(len!=128&&len!=131072&&len!=8388608)continue;
         CdrBuffer b(v,e,len+16);
         check(ValueCodec::write_primitive_sequence(b,source.data()+1,n,w,n));
         const auto wire=b.bytes();check(b.borrow_input(wire.data(),wire.size()));
