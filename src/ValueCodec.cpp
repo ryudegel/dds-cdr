@@ -57,7 +57,7 @@ bool ValueCodec::read_primitive_sequence(CdrBuffer& b,std::vector<uint8_t>& v,si
     
     return tx.commit([&]()->bool{
     uint32_t n=0;
-    if(!valid_width(w)||!b.read_scalar(&n,4)||n>bound||!valid_count(n,w)||static_cast<size_t>(n)*w>b.remaining())return false;
+    if(!valid_width(w)||!b.read_scalar(&n,4)||n>bound||!valid_count(n,w)||static_cast<size_t>(n)*w>b.remaining()||!b.consume_elements(n))return false;
     std::vector<uint8_t> tmp(static_cast<size_t>(n)*w);
     if(!b.read_array(tmp.data(),n,w))return false;
     v.swap(tmp);return true;
@@ -122,6 +122,6 @@ bool ValueCodec::write_alias(CdrBuffer& b,AliasBody fn,void* ctx){
     CdrBuffer::WriteTransaction tx(b);return tx.valid()&&fn&&tx.commit(fn(b,ctx));
 }
 bool ValueCodec::read_alias(CdrBuffer& b,AliasBody fn,void* ctx){
-    CdrBuffer::ReadTransaction tx(b);return fn&&tx.commit(fn(b,ctx));
+    CdrBuffer::ReadTransaction tx(b);return b.depth_valid()&&fn&&tx.commit(fn(b,ctx));
 }
 }
