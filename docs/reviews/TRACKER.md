@@ -19,7 +19,7 @@ Gemini가 보고한 F01~F14는 리뷰어 분류이며 GPT 독립 확인 전이�
 | CDR-F11 | P1 | AggregateCodec | XCDR1 optional MU | 표준 검증 후 additive API | CLOSED | 9cb0e9e | Additive explicit XCDR1 optional MU; short and long LE/BE headers verified locally | Gemini 9141761: resolved |
 | CDR-F12 | P2 | SizeCalculator | RTPS padding/sentinel 크기 | 독립 byte parity | CLOSED | 9cb0e9e | RTPS final alignment, sentinel, enum/bitmask widths and XCDR2 presence; cdr_size | Gemini 9141761: resolved |
 | CDR-F13 | P2 | MutableUnionReader | MU 검사 전 callback | F03과 함께 조기 검사 | CLOSED | 9cb0e9e | Multiple non-discriminator MU entries rejected before callbacks; cdr_review_evolution | Gemini 9141761: resolved |
-| CDR-F14 | P3 | Tests / CMake | fuzz 경고 및 warning policy | 전체 시험 타깃 strict build | FIXED | this commit | strict all standalone CMake tests and benchmarks; CI pending | Gemini 9141761: partial |
+| CDR-F14 | P3 | Tests / CMake | fuzz 경고 및 warning policy | 전체 시험 타깃 strict build | VERIFIED | d73b783 + e5dc0e3 + 030df13 | full strict CI 47327618672 | Gemini 9141761: partial |
 | CDR-R01 | P1 | AggregateCodec | mutable hash allocation | 할당 수 및 처리시간 실측 | VERIFIED | b6503d7 | CI 47324307976; 40/40 synthetic conditions 27.0–54.5% lower read time | — |
 | CDR-R02 | P2 | ValueCodec | sequence 할당/정렬 사전 검사 | 범위 검사와 재사용 정책 분리 | PARTIAL | 15bdb33 + 9b6441f | CI 47325223426 pass; reused output improved, fresh BE regression open | — |
 | CDR-R03 | P2 | Encapsulation | RTPS reserved option bits | 표준 및 벤더 패킷 검증 | RECEIVED | — | — | — |
@@ -66,7 +66,7 @@ Gemini가 보고한 F01~F14는 리뷰어 분류이며 GPT 독립 확인 전이�
 
 | ID | Reviewer severity | Finding | Related Gemini item | Plan | Status | Fix SHA / tests |
 |---|---|---|---|---|---|---|
-| CDR-C01 | P1 | XCDR2 nonprimitive map count incompatibility with Fast-CDR 2.3.2 | Map Rule 15 / DDSXTY14-72 | Explicit profile, retain prior default until decision; no auto-detection; actual bidirectional test | PARTIAL | d5da722 / CI 47322316861; vendor rerun pending |
+| CDR-C01 | P1 | XCDR2 nonprimitive map count incompatibility with Fast-CDR 2.3.2 | Map Rule 15 / DDSXTY14-72 | Explicit profile, retain prior default until decision; no auto-detection; actual bidirectional test | PARTIAL | d5da722; real vendor CI added, result pending |
 | CDR-C02 | P1 | Mutable union writer loses branch MU | New; related F11 | Additive schema-aware writer API, verify both MU values, versions and orders | VERIFIED | 44db2fa / CI 47320811911 |
 | CDR-C03 | P2 | APPENDABLE read/write depth asymmetry | R04 | Define depth contract and test matched nesting | RECEIVED | — |
 | CDR-C04 | P2 | Invalid UTF-8/UTF-16 accepted | Related F10 | Define Unicode validation boundary; separate BOM/NUL policy from encoding validity | VERIFIED | 06679cc / CI 47323207952 |
@@ -80,10 +80,10 @@ Remote 9141761 CI 47313824770: Linux/Windows 21/21 each, sanitizer 18/18, compar
 
 | Follow-up ID | Related finding | Scope | Status |
 |---|---|---|---|
-| G2-01 | F01/F09 | XCDR1 read_plain_header output alias bypass | FIXED (44db2fa; dedicated regression this commit, CI pending) |
-| G2-02 | F03 | branch_present output alias bypass | FIXED (44db2fa; dedicated regression this commit, CI pending) |
-| G2-03 | F12 | size calculator finish without encapsulation | FIXED (this commit; CI pending) |
-| G2-04 | F11 | absent optional MU short/extended regression | RECEIVED |
+| G2-01 | F01/F09 | XCDR1 read_plain_header output alias bypass | VERIFIED (CI 47327618672; independent re-review pending) |
+| G2-02 | F03 | branch_present output alias bypass | VERIFIED (CI 47327618672; independent re-review pending) |
+| G2-03 | F12 | size calculator finish without encapsulation | VERIFIED (CI 47327618672; independent re-review pending) |
+| G2-04 | F11 | absent optional MU short/extended regression | VERIFIED (CI 47327618672; independent re-review pending) |
 
 Next: fix F02 exact-consumption asymmetry, F04 repository regression, F08 scalar alias symmetry, G2-01/02/04 and C02 branch MU; separate commit for Float128 arrays and Map profile. F05 and F10/C04 require independent normative checks. Preserve strict default and legacy wire formats. F06/R01/R02 performance work requires matched measurement; no global no-regression claim. C01 has actual Fast-CDR evidence from Codex, not Gemini. Claude deferred; final gate unchanged.
 
@@ -120,3 +120,5 @@ Next: fix F02 exact-consumption asymmetry, F04 repository regression, F08 scalar
 - c8d7f76 compare 47326696438: all 288 cases / 3-run medians captured; 8 MiB fresh BE sequence 8.2–29.1% shorter, reused 47.5–56.1%; 128 KiB fresh BE sequence 6.1–19.4% longer, 128 KiB BE write mixed/regressed and 128B reused BE write worst 95.6% longer (nanosecond-scale, noisy across runners). F06/R02 remain PARTIAL; no universal performance sign-off. C03/R04 partial: remove redundant internal DHEADER read transaction in aggregate and collection via private Xcdr2Codec helper; standalone public read_delimited retains transaction and rollback. Existing configured max_depth continues to limit active transactions and read-limit scopes independently, not schema depth. cdr_depth_contract verifies equal read/write limit for nested APPENDABLE and nonprimitive sequence (both versions/orders, 1/2/4/8/16), N+1 rejection, truncated samples, budget rollback, standalone header contract. Other nested member/optional/atomic overhead still differs; adapter must enforce schema depth separately. CI pending.
 
 - G2-01/G2-02 dedicated regressions: real typed output objects in borrowed backing storage outside the active sample limit, no type-punned object lifetime; XCDR1 wrapper and both-version mutable union reject before publication/callback, preserve cursor/output; independent header output succeeds. Both orders. No production code change. CI pending.
+
+- b6d4e95 CI 47327618672: all four jobs successful, including full strict Linux/Windows builds and G2-01/02/03/04 and nested APPENDABLE/collection regressions. C03/R04 remain PARTIAL for broader transaction/schema-depth contract; F06/R02 remain PARTIAL for measured regressions. C01: added opt-in actual Fast-CDR 2.3.2 interoperability executable, pinned public source commit 8df5fbde2889d5244e57f4bb3a97fa70545f5483; independent Linux/MSVC static vendor CI, raw maps XCDR1/2 LE/BE empty/single/multi and >128KiB strings, 16 cases each platform, compare bytes and decode both directions plus self roundtrips. No production vendor linkage. Test source written and committed; CI results pending. No claim of vendor exchange until test execution succeeds; no RTPS transport/RTI/Cyclone/product validation.

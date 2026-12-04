@@ -25,3 +25,5 @@ For each finding report severity (P0–P3), file/function/line at pinned SHA, vi
 6. Freeze the CDR module interfaces only after gate acceptance. DSS/XTypes prototype integration may run earlier, but final product release additionally requires legacy API/ABI and wire compatibility, existing DynamicType no-regression measurements, and real UMAA >64 KiB data tests.
 
 Current state (2026-12-04): Gemini initial review of f0411d2 and re-review of 9141761 received; seven original findings resolved, five partial, two unresolved; Codex review of 9141761 received. See [review index](docs/reviews/README.md) and [tracker](docs/reviews/TRACKER.md). Claude temporarily deferred due to user usage limits. No final sign-off; CI success alone is not acceptance.
+
+Vendor gate: optional actual Fast-CDR 2.3.2 test (C01) added in .github/workflows/fastcdr-interop.yml. CI result must be captured against the candidate SHA before accepting counted map interop. Raw codec exchange alone is not network DDS interoperability. Other product/reviewer gates unchanged.

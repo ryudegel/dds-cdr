@@ -155,3 +155,6 @@ Fresh swapped sequence compare 47326696438 shows 8 MiB BE growth improvement 8.2
 
 ## Aliasing regression completion (G2-01/G2-02)
 Added dedicated wrapper and union output alias regressions using actual enum/bool objects in borrowed backing storage outside the active frame. Both orders, union both versions, unchanged output/cursor and no callback on rejection. Previously implemented guards unchanged; CI pending.
+
+## Actual Fast-CDR map interoperability test (C01)
+Latest b6d4e95 CI 47327618672 all four jobs passed; strict warning gate and dedicated alias tests verified by CI. Added independent opt-in DDS_CDR_BUILD_FASTCDR_INTEROP with exact Fast-CDR 2.3.2 (8df5fbde2889d5244e57f4bb3a97fa70545f5483) and separate Linux/Windows workflow. Raw CDR maps, 16 cases, both directions with full consumption and byte equality, includes >128KiB. Vendor is statically linked only to the test executable; no production dependency. New vendor workflow pending; C01 remains partial until verified. No full DDS network exchange or actual UMAA tests. F06/R02 performance and broader depth/RTPS policies remain open.
