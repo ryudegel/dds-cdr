@@ -4,7 +4,18 @@
 #include <cstdlib>
 #include <iostream>
 #include <numeric>
+#include <new>
 #include <vector>
+// Count ordinary C++ allocations on the benchmark thread only.
+static thread_local bool track_alloc=false;
+static thread_local size_t alloc_count=0;
+void* operator new(size_t n){
+    if(track_alloc)++alloc_count;
+    if(void* p=std::malloc(n?n:1))return p;
+    throw std::bad_alloc();
+}
+void operator delete(void* p) noexcept {std::free(p);}
+void operator delete(void* p,size_t) noexcept {std::free(p);}
 using namespace dds::cdr;
 using Clock=std::chrono::steady_clock;
 struct Payload {std::vector<uint8_t> bytes;};
@@ -30,11 +41,13 @@ int main(){
         Payload input{std::vector<uint8_t>(n,42)},output{std::vector<uint8_t>(n)};
         std::vector<double> samples[8];
         for(auto& s:samples)s.reserve(iterations);
+        size_t allocations[8]={};
         CdrBuffer b(CdrVersion::XCDR2,Endianness::LITTLE);
         for(size_t i=0;i<iterations+1000;++i){
             for(size_t j=0;j<8;++j){
                 const size_t mode=(j+i)%8;
                 check(b.load(mode>=5?input.bytes.data():nullptr,mode>=5?n:0));
+                alloc_count=0;track_alloc=true;
                 const auto start=Clock::now();
                 bool ok=false;
                 switch(mode){
@@ -48,6 +61,7 @@ int main(){
                 case 7:ok=b.decode_atomic(output,[n](CdrBuffer& buf,Payload& dst){dst.bytes.resize(n);return buf.read_bytes(dst.bytes.data(),n);});break;
                 }
                 const auto end=Clock::now();
+                track_alloc=false;if(i>=1000)allocations[mode]+=alloc_count;
                 check(ok&&b.position()==n);
                 if(mode<5)check(b.bytes()==input.bytes);else check(output.bytes==input.bytes);
                 if(i>=1000)samples[mode].push_back(std::chrono::duration<double,std::nano>(end-start).count());
@@ -58,7 +72,38 @@ int main(){
             auto& s=samples[m];std::sort(s.begin(),s.end());
             std::cout<<"bytes="<<n<<" mode="<<names[m]<<" mean_ns="<<std::accumulate(s.begin(),s.end(),0.0)/s.size()
                 <<" p50_ns="<<s[s.size()/2]<<" p99_ns="<<s[(s.size()*99)/100-1]
-                <<" p999_ns="<<s[(s.size()*999)/1000-1]<<" max_ns="<<s.back()<<" samples="<<s.size()<<"\n";
+                <<" p999_ns="<<s[(s.size()*999)/1000-1]<<" max_ns="<<s.back()<<" alloc_per_op="<<double(allocations[m])/iterations<<" samples="<<s.size()<<"\n";
         }
+    }
+    // Compare scalar direct, scalar callback, and bulk on identical uint64 data.
+    auto scalar=[](CdrBuffer& b,void* p){return b.write_scalar(p,8);};
+    BodyCodec volatile call=scalar;
+    for(size_t n:{64u,256u,1024u,2048u,4096u,16384u,65536u}){
+        std::vector<uint64_t> values(n/8,0x1122334455667788ULL);
+        double elapsed[3]={};size_t allocs[3]={};
+        constexpr size_t repeats=2000;
+        for(size_t i=0;i<repeats+100;++i){
+            for(size_t j=0;j<3;++j){
+                size_t m=(i+j)%3;
+                CdrBuffer b(CdrVersion::XCDR2,Endianness::LITTLE);
+                alloc_count=0;track_alloc=true;
+                auto start=Clock::now();
+                bool ok=true;
+                if(m==2)ok=b.write_array(values.data(),values.size(),8);
+                else for(auto& v:values){
+                    if(!(m==0?b.write_scalar(&v,8):call(b,&v))){ok=false;break;}
+                }
+                auto end=Clock::now();track_alloc=false;
+                check(ok&&b.position()==n);
+                if(i>=100){elapsed[m]+=std::chrono::duration<double,std::nano>(end-start).count();allocs[m]+=alloc_count;}
+                check(b.seek(0));
+                std::vector<uint64_t> decoded(values.size());
+                check(b.read_array(decoded.data(),decoded.size(),8)&&decoded==values);
+            }
+        }
+        const char* names[]={"scalar_direct","scalar_callback","bulk"};
+        for(size_t m=0;m<3;++m)
+            std::cout<<"array_bytes="<<n<<" mode="<<names[m]<<" mean_ns="<<elapsed[m]/repeats
+                <<" alloc_per_op="<<double(allocs[m])/repeats<<" samples="<<repeats<<"\n";
     }
 }
