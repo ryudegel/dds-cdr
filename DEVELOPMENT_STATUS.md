@@ -152,3 +152,6 @@ Windows strict Release now passes (47326534291 / 47326696438); GCC Release stopp
 
 ## Internal DHEADER depth symmetry (C03/R04)
 Fresh swapped sequence compare 47326696438 shows 8 MiB BE growth improvement 8.2–29.1%, but 128 KiB fresh BE sequence remains slower 6.1–19.4%. F06/R02 not closed. Internal DHEADER parsing in aggregate/collection now shares the containing transaction; public standalone read_delimited still transactional. Existing max_depth remains a transaction/read-limit scope bound, not IDL schema depth. Added nested depth and rollback regression. Other codec depth asymmetries and adapter schema limit remain open. CI pending.
+
+## Aliasing regression completion (G2-01/G2-02)
+Added dedicated wrapper and union output alias regressions using actual enum/bool objects in borrowed backing storage outside the active frame. Both orders, union both versions, unchanged output/cursor and no callback on rejection. Previously implemented guards unchanged; CI pending.

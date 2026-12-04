@@ -80,8 +80,8 @@ Remote 9141761 CI 47313824770: Linux/Windows 21/21 each, sanitizer 18/18, compar
 
 | Follow-up ID | Related finding | Scope | Status |
 |---|---|---|---|
-| G2-01 | F01/F09 | XCDR1 read_plain_header output alias bypass | RECEIVED |
-| G2-02 | F03 | branch_present output alias bypass | RECEIVED |
+| G2-01 | F01/F09 | XCDR1 read_plain_header output alias bypass | FIXED (44db2fa; dedicated regression this commit, CI pending) |
+| G2-02 | F03 | branch_present output alias bypass | FIXED (44db2fa; dedicated regression this commit, CI pending) |
 | G2-03 | F12 | size calculator finish without encapsulation | FIXED (this commit; CI pending) |
 | G2-04 | F11 | absent optional MU short/extended regression | RECEIVED |
 
@@ -118,3 +118,5 @@ Next: fix F02 exact-consumption asymmetry, F04 repository regression, F08 scalar
 - CI 47326534291 and 47326696438: Windows Release, sanitizer and compare passed; GCC 15 Release failed on test_map_profile.cpp:68 array-bounds diagnostic in copied golden fixture. Replaced both count-byte mutations with bounds-checked at(), no changed expected bytes or diagnostic suppression. F14 remains open pending full strict build.
 
 - c8d7f76 compare 47326696438: all 288 cases / 3-run medians captured; 8 MiB fresh BE sequence 8.2–29.1% shorter, reused 47.5–56.1%; 128 KiB fresh BE sequence 6.1–19.4% longer, 128 KiB BE write mixed/regressed and 128B reused BE write worst 95.6% longer (nanosecond-scale, noisy across runners). F06/R02 remain PARTIAL; no universal performance sign-off. C03/R04 partial: remove redundant internal DHEADER read transaction in aggregate and collection via private Xcdr2Codec helper; standalone public read_delimited retains transaction and rollback. Existing configured max_depth continues to limit active transactions and read-limit scopes independently, not schema depth. cdr_depth_contract verifies equal read/write limit for nested APPENDABLE and nonprimitive sequence (both versions/orders, 1/2/4/8/16), N+1 rejection, truncated samples, budget rollback, standalone header contract. Other nested member/optional/atomic overhead still differs; adapter must enforce schema depth separately. CI pending.
+
+- G2-01/G2-02 dedicated regressions: real typed output objects in borrowed backing storage outside the active sample limit, no type-punned object lifetime; XCDR1 wrapper and both-version mutable union reject before publication/callback, preserve cursor/output; independent header output succeeds. Both orders. No production code change. CI pending.

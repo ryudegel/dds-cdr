@@ -26,6 +26,20 @@ static void reproduce_review_baseline(){
 }
 int main(int argc,char** argv){
     if(argc==2&&std::strcmp(argv[1],"--review-baseline")==0){reproduce_review_baseline();return 0;}
+    // G2-01: a real enum object inside the borrowed backing range, but
+    // outside the active frame. Publication must not mutate borrowed storage.
+    for(auto endian:{Endianness::LITTLE,Endianness::BIG}){
+        struct Sample {std::array<uint8_t,4> header;Endianness output;};
+        Sample sample{{0,static_cast<uint8_t>(endian==Endianness::LITTLE?1:0),0,0},
+                      endian==Endianness::LITTLE?Endianness::BIG:Endianness::LITTLE};
+        const auto before=sample.output;
+        CdrBuffer buffer(CdrVersion::XCDR1,endian);
+        check(buffer.borrow_input(reinterpret_cast<const uint8_t*>(&sample),sizeof sample)&&buffer.set_payload_end(4));
+        check(!Xcdr1Codec::read_plain_header(buffer,sample.output)&&sample.output==before&&buffer.position()==0&&buffer.remaining()==4);
+        Endianness independent=before;
+        check(Xcdr1Codec::read_plain_header(buffer,independent)&&independent==endian&&buffer.remaining()==0);
+        check(buffer.reset_output());
+    }
     for(auto v:{CdrVersion::XCDR1,CdrVersion::XCDR2})
     for(auto endian:{Endianness::LITTLE,Endianness::BIG})
     for(bool borrowed:{false,true})

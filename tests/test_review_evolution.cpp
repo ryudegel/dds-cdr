@@ -2,6 +2,8 @@
 #include "dds/cdr/Xcdr1Codec.h"
 #include "dds/cdr/Xcdr2Codec.h"
 #include <cstdlib>
+#include <array>
+#include <algorithm>
 using namespace dds::cdr;
 namespace {
 void check(bool ok){if(!ok)std::abort();}
@@ -95,6 +97,17 @@ int main(){
             check(AggregateCodec::write_mutable_member(u,0,true,4,put_tag,nullptr));
             end_union(u,marker);
             const auto emitted=u.bytes();
+            // G2-02: output is a real bool within the borrowed backing range,
+            // not type-punned wire storage. Restrict the active frame to bytes.
+            struct Sample {std::array<uint8_t,64> wire{};bool present=true;};
+            Sample sample;
+            check(emitted.size()<=sample.wire.size());
+            std::copy(emitted.begin(),emitted.end(),sample.wire.begin());
+            check(u.borrow_input(reinterpret_cast<const uint8_t*>(&sample),sizeof sample)&&u.set_payload_end(emitted.size()));
+            State alias_state;
+            check(!AggregateCodec::read_mutable_union(u,get_tag,select,&alias_state,{Xcdr1MemberTail::EXACT,true},sample.present)
+                  &&sample.present&&alias_state.tags==0&&alias_state.branches==0&&u.position()==0);
+            check(u.reset_output());
             check(u.load(emitted.data(),emitted.size()));
             State state;
             bool branch_present=true;
