@@ -19,7 +19,7 @@ bool Xcdr1Codec::write_parameter_header(CdrBuffer& b,uint32_t id,bool mu,uint32_
     CdrBuffer::WriteTransaction tx(b);
     if(!tx.valid())return false;
     return tx.commit([&]()->bool{
-    if(b.version()!=CdrVersion::XCDR1 || id>0x0fffffffu) return false;
+    if(b.version()!=CdrVersion::XCDR1 || id>=0x0fffffffu) return false;
     // Align the parameter header as a 4-byte unit.
     if(id<=0x3f00u && length<=0xffffu){
         const uint32_t h=b.endianness()==Endianness::LITTLE?

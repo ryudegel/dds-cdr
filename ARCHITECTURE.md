@@ -103,3 +103,6 @@ Raw reset_origin is idle-only (otherwise no effect); ScopedOrigin changes/restor
 
 ## REV-08 collection schema minimum
 New CollectionCodec::read overload accepts a conservative min_element_bytes lower bound per element or map pair, excluding inter-element padding. Counted loops reject count > remaining/minimum before budget/callback, and enforce the minimum after each callback. Printed delimited map enforces the per-pair minimum. Zero retains legal zero-byte counted elements, subject to existing work budget. Existing overloads keep compatibility; product adapters must pass a schema-derived minimum (positive when known), and configure appropriate work limits. This is not a blanket CPU quota.
+
+## REV-05 and REV-10
+Writer and ID-aware size APIs reject the DynamicData invalid-ID sentinel 0x0fffffff (and larger values); retain other 28-bit IDs including 0x0fffc000..0x0ffffffe because DDSXTY14-8 removed the outdated reserved range. This is an explicit writer API policy, not a claim that the raw 28-bit header field cannot represent the sentinel; reader raw parsing remains unchanged. Schema hash collision/sentinel handling remains adapter-owned. New write_mutable_union_sized uses compact known-length discriminator and sized branch, preserving legacy overload and rollback. XCDR1 extended branch overhead is explicit. No branch prepass.

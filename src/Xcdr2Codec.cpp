@@ -31,7 +31,7 @@ bool Xcdr2Codec::write_member_header(CdrBuffer& b,uint32_t id,bool mu,uint8_t lc
     CdrBuffer::WriteTransaction tx(b);
     if(!tx.valid())return false;
     return tx.commit([&]()->bool{
-    if(id>0x0fffffffu || lc>7) return false;
+    if(id>=0x0fffffffu || lc>7) return false;
     const uint32_t h=(mu?0x80000000u:0u)|(static_cast<uint32_t>(lc)<<28)|id;
     return b.write_scalar(&h,4) && (lc!=4 || b.write_scalar(&length,4));
     }());

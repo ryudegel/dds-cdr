@@ -46,6 +46,10 @@ public:
     static bool write_mutable_union(CdrBuffer&,BodyCodec discriminator,uint32_t discriminator_length,UnionSelector,uint32_t branch_length,void*);
     // Explicit branch MU from the selected writer-side schema; legacy overload uses false.
     static bool write_mutable_union(CdrBuffer&,BodyCodec discriminator,uint32_t discriminator_length,UnionSelector,uint32_t branch_length,void*,bool branch_must_understand);
+    // Single-pass variable selected branch; fixed discriminator length is
+    // schema-known. XCDR2 discriminator uses compact header, branch uses sized
+    // LC4 (XCDR1 extended PID). Existing union overloads are unchanged.
+    static bool write_mutable_union_sized(CdrBuffer&,BodyCodec discriminator,uint32_t discriminator_length,UnionSelector,void*,bool branch_must_understand=false);
     static bool read_mutable_union(CdrBuffer&,BodyCodec discriminator,UnionSelector,void*);
     // On success, reports whether the selected reader branch was on the wire.
     static bool read_mutable_union(CdrBuffer&,BodyCodec discriminator,UnionSelector,void*,

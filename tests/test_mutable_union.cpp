@@ -95,4 +95,68 @@ int main(){
             check(b.reset_output());
         }
     }
+    // REV-10: variable branch is encoded once, without a size prepass.
+    for(auto version:{CdrVersion::XCDR1,CdrVersion::XCDR2})
+    for(auto endian:{Endianness::LITTLE,Endianness::BIG})
+    for(bool mu:{false,true})
+    for(size_t length:{size_t(1),size_t(8),size_t(65537)}){
+        struct Variable {std::vector<uint8_t> payload;size_t calls=0;bool absent=false,fail=false,throws=false,invalid=false;};
+        Variable value{std::vector<uint8_t>(length,0x53)};
+        auto select_body=[](void* p,uint32_t& id,BodyCodec& fn){
+            auto& s=*static_cast<Variable*>(p);
+            id=s.invalid?0u:5u;
+            fn=s.absent?nullptr:+[](CdrBuffer& out,void* q){
+                auto& state=*static_cast<Variable*>(q);++state.calls;
+                if(!out.write_bytes(state.payload.data(),state.payload.size()))return false;
+                if(state.throws)throw std::runtime_error("rollback");
+                return !state.fail;
+            };
+            return true;
+        };
+        auto select_read=[](void* p,uint32_t& id,BodyCodec& fn){
+            id=5;
+            fn=static_cast<Variable*>(p)->absent?nullptr:+[](CdrBuffer& in,void* q){
+                auto& state=*static_cast<Variable*>(q);++state.calls;
+                std::vector<uint8_t> data(state.payload.size());
+                return in.read_bytes(data.data(),data.size())&&data==state.payload;
+            };
+            return true;
+        };
+        CdrBuffer buffer(version,endian);
+        check(AggregateCodec::write_mutable_union_sized(buffer,put32,4,select_body,&value,mu)&&value.calls==1);
+        const bool le=endian==Endianness::LITTLE,v2=version==CdrVersion::XCDR2;
+        std::vector<uint8_t> expected;
+        auto word=[&](uint32_t n){for(unsigned i=0;i<4;++i)expected.push_back(static_cast<uint8_t>(n>>(8u*(le?i:3u-i))));};
+        if(v2){
+            word(static_cast<uint32_t>(16+length));
+            word(0xa0000000u);word(7);
+            word((mu?0x80000000u:0u)|0x40000005u);word(static_cast<uint32_t>(length));
+        }else{
+            word(le?0x00044000u:0x40000004u);word(7);
+            word(le?0x00087f01u:0x7f010008u);word((mu?0x40000000u:0u)|5u);word(static_cast<uint32_t>(length));
+        }
+        expected.insert(expected.end(),value.payload.begin(),value.payload.end());
+        if(!v2){while(expected.size()%4)expected.push_back(0);word(le?0x00007f02u:0x7f020000u);}
+        check(buffer.bytes()==expected);
+        value.calls=0;
+        check(buffer.borrow_input(expected.data(),expected.size()));
+        auto read_disc=[](CdrBuffer& in,void*){uint32_t x=0;return in.read_scalar(&x,4)&&x==7;};
+        check(AggregateCodec::read_mutable_union(buffer,read_disc,select_read,&value)&&value.calls==1&&buffer.remaining()==0);
+        check(buffer.reset_output());
+        const uint8_t prefix=9;check(buffer.write_bytes(&prefix,1));const auto before=buffer.bytes();
+        value.fail=true;
+        check(!AggregateCodec::write_mutable_union_sized(buffer,put32,4,select_body,&value,mu)&&buffer.bytes()==before&&buffer.position()==1);
+        value.fail=false;value.throws=true;
+        bool caught=false;
+        try{AggregateCodec::write_mutable_union_sized(buffer,put32,4,select_body,&value,mu);}catch(const std::runtime_error&){caught=true;}
+        check(caught&&buffer.bytes()==before&&buffer.position()==1&&buffer.idle());
+        value.throws=false;value.invalid=true;
+        check(!AggregateCodec::write_mutable_union_sized(buffer,put32,4,select_body,&value,mu)&&buffer.bytes()==before);
+        value.invalid=false;value.absent=true;value.calls=0;
+        check(buffer.reset_output()&&AggregateCodec::write_mutable_union_sized(buffer,put32,4,select_body,&value,mu)&&value.calls==0);
+        const auto absent=buffer.bytes();check(buffer.borrow_input(absent.data(),absent.size()));
+        check(AggregateCodec::read_mutable_union(buffer,read_disc,select_read,&value)&&value.calls==0&&buffer.remaining()==0);
+        check(buffer.reset_output());
+    }
+
 }

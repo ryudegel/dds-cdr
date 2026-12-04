@@ -224,3 +224,6 @@ REV-01 charge strings against dynamic byte budget before allocation and validati
 
 ## REV-12 non-sequence LC5 regression
 Added independent golden vectors, exact size parity, header bounds and round-trip decode for narrow/wide strings and APPENDABLE/MUTABLE aggregates with DHEADER reuse, empty/one/65537 units, both wire orders and MU values (48 additional cases). Existing primitive LC5–7 tests unchanged. Current candidate vendor rerun still open; CI pending.
+
+## REV-05/10 and cleared sequence evidence
+ e50817f CI 47353457927 completed all four jobs successfully. New 336-case compare (includes 48 cleared reuse cases): vs pre-experiment parent 3de55ad, cleared 128KiB LE median 31.55% shorter, BE 15.29%; cleared 8MiB LE 29.78%, BE 20.47% shorter. Live 8MiB LE/BE medians 0.90% shorter / 1.68% longer; isolated regressions remain. Versus b6503d7 cleared 8MiB LE/BE median 42.82%/37.56% shorter. REV-01/03/04/06/08 and non-sequence LC5 tests passed. REV-05 writer sentinel policy rejects 0x0fffffff but retains upper 28-bit range otherwise (DDSXTY14-8); raw reader unchanged, hash sentinel policy adapter-owned. REV-10 opt-in union compact discriminator + sized branch, golden and rollback tests >64KiB. CI pending.

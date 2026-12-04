@@ -81,4 +81,40 @@ int main(){
             uint64_t x=0;check(b.read_scalar(&x,8)&&x==123&&b.remaining()==0);
         }
     }
+    // REV-05: API sentinel must never be serialized as a member ID.
+    // Preserve the upper 28-bit range otherwise (DDSXTY14-8).
+    for(auto version:{CdrVersion::XCDR1,CdrVersion::XCDR2})
+    for(auto endian:{Endianness::LITTLE,Endianness::BIG}){
+        for(uint32_t id:{0x0fffbfffu,0x0fffc000u,0x0ffffffeu,0x0fffffffu,0x10000000u,0xffffffffu}){
+            const bool valid=id<0x0fffffffu;
+            CdrBuffer buffer(version,endian);
+            State state{std::vector<uint8_t>(4,0x51),0};
+            const uint8_t prefix=7;
+            check(buffer.write_bytes(&prefix,1));
+            const auto before=buffer.bytes();
+            CdrSizeCalculator size(version);
+            check(size.bytes(1)&&size.sized_member_header(id)==valid);
+            if(!valid)check(size.size()==1);
+            check(AggregateCodec::write_mutable_member_sized(buffer,id,false,put,&state)==valid);
+            check(state.calls==(valid?1u:0u));
+            if(!valid)check(buffer.bytes()==before&&buffer.position()==1);
+            check(buffer.reset_output());
+            check(AggregateCodec::write_mutable_member(buffer,id,false,4,put,&state)==valid);
+            check(buffer.reset_output());
+            check(AggregateCodec::write_mutable_member_compact(buffer,id,false,4,put,&state)==valid);
+            check(buffer.reset_output());
+            if(version==CdrVersion::XCDR1){
+                check(Xcdr1Codec::write_parameter_header(buffer,id,false,4)==valid);
+                CdrSizeCalculator header(version);
+                check(header.parameter_header(id,4)==valid);
+            }else{
+                check(Xcdr2Codec::write_member_header(buffer,id,false,2)==valid);
+                check(buffer.reset_output());
+                auto empty=[](CdrBuffer& out,void*){const uint32_t zero=0;return out.write_scalar(&zero,4);};
+                check(AggregateCodec::write_mutable_member_reused_length(buffer,id,false,5,empty,nullptr)==valid);
+            }
+            if(!valid)check(buffer.bytes().empty()&&buffer.position()==0);
+        }
+    }
+
 }

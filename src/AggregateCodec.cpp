@@ -162,7 +162,7 @@ bool AggregateCodec::write_mutable_member_impl(CdrBuffer& b,uint32_t id,bool mu,
 }
 bool AggregateCodec::write_mutable_member_sized(CdrBuffer& b,uint32_t id,bool mu,BodyCodec fn,void* ctx){
     CdrBuffer::WriteTransaction tx(b);
-    if(!tx.valid()||!fn||id>0x0fffffffu)return false;
+    if(!tx.valid()||!fn||id>=0x0fffffffu)return false;
     const bool v1=b.version()==CdrVersion::XCDR1;
     // Reserve the final header form from the outset. No insertion or
     // relocation of serialized payload, even when the length exceeds 64 KiB.
@@ -215,4 +215,17 @@ bool AggregateCodec::write_mutable_union(CdrBuffer& b,BodyCodec disc,uint32_t dl
     if(!select(ctx,id,branch)||(branch&&(!id||!write_mutable_member(b,id,mu,bl,branch,ctx))))return false;
     return tx.commit(v2?Xcdr2Codec::end_delimited(b,marker):Xcdr1Codec::write_sentinel(b));
 }
+bool AggregateCodec::write_mutable_union_sized(CdrBuffer& b,BodyCodec disc,uint32_t dl,UnionSelector select,void* ctx,bool mu){
+    if(!disc||!select)return false;
+    CdrBuffer::WriteTransaction tx(b);
+    if(!tx.valid())return false;
+    size_t marker=0;
+    const bool v2=b.version()==CdrVersion::XCDR2;
+    if(v2&&!Xcdr2Codec::begin_delimited(b,marker))return false;
+    if(!write_mutable_member_compact(b,0,true,dl,disc,ctx))return false;
+    uint32_t id=0;BodyCodec branch=nullptr;
+    if(!select(ctx,id,branch)||(branch&&(!id||!write_mutable_member_sized(b,id,mu,branch,ctx))))return false;
+    return tx.commit(v2?Xcdr2Codec::end_delimited(b,marker):Xcdr1Codec::write_sentinel(b));
+}
+
 }

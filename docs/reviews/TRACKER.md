@@ -183,3 +183,5 @@ Source [Gemini a63ef23 report](gemini/a63ef23-2026-12-04-rereview.md), structure
 - REV-08: additive schema-minimum collection read API; legacy zero-byte contract retained, new positive-size schemas reject impossible counts before callbacks. Regression tests added. 33b25ba CI 47351254039 Linux/sanitizer/compare passed, MSVC C4456 test local shadowing fixed. New CI pending. Adapter adoption remains required.
 
 - REV-12 non-sequence LC5: new golden and size parity cases for strings and delimited aggregates (48), including >64KiB. Cleared reuse benchmark already added; current vendor rerun remains open. CI pending.
+
+- e50817f CI 47353457927 all four jobs passed. REV-01/03/04/06/08 regression pass; REV-02 cleared reuse performance vs 3de55ad: 128KiB LE/BE median 31.55%/15.29% shorter, 8MiB 29.78%/20.47% shorter. Live 8MiB mixed, no universal sign-off. REV-12 LC5 string/wstring/delimited cases passed, vendor still open. REV-05 explicit write API sentinel rejection only (not whole reserved range; https://issues.omg.org/issues/DDSXTY14-8), raw decode unchanged. REV-10 additive sized union with golden/rollback tests. New CI pending.
