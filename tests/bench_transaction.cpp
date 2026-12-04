@@ -18,6 +18,13 @@ static bool nested(CdrBuffer& b,void* p){
 }
 static void check(bool ok){if(!ok)std::abort();}
 int main(){
+    // Batch timer calibration: report clock overhead without subtracting noisy samples.
+    double timer_ns=0;
+    for(size_t i=0;i<20000;++i){
+        const auto a=Clock::now(),z=Clock::now();
+        timer_ns+=std::chrono::duration<double,std::nano>(z-a).count();
+    }
+    std::cout<<"timer_pair_mean_ns="<<timer_ns/20000<<"\n";
     constexpr size_t iterations=20000;
     for(size_t n:{64u,256u,1024u,2048u,4096u,16384u,65536u}){
         Payload input{std::vector<uint8_t>(n,42)},output{std::vector<uint8_t>(n)};
