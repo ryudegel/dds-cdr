@@ -3,6 +3,9 @@
 #include <limits>
 namespace dds::cdr {
 bool CollectionCodec::write(CdrBuffer& b,CollectionKind k,bool primitive,size_t n,size_t bound,ElementCodec fn,void* ctx){
+    CdrBuffer::WriteTransaction tx(b);
+    if(!tx.valid())return false;
+    return tx.commit([&]()->bool{
     if(!fn||n>bound||n>std::numeric_limits<uint32_t>::max())return false;
     const bool delimited=b.version()==CdrVersion::XCDR2&&!primitive;
     size_t marker=0;
@@ -16,6 +19,7 @@ bool CollectionCodec::write(CdrBuffer& b,CollectionKind k,bool primitive,size_t 
         if(!fn(b,i,ctx)||(delimited&&k==CollectionKind::MAP&&b.position()==p))return false;
     }
     return !delimited||Xcdr2Codec::end_delimited(b,marker);
+    }());
 }
 namespace {
 bool read_body(CdrBuffer& b,CollectionKind k,bool delimited,size_t array_count,size_t bound,ElementCodec fn,void* ctx,size_t& out){
@@ -37,6 +41,9 @@ bool read_body(CdrBuffer& b,CollectionKind k,bool delimited,size_t array_count,s
 }
 }
 bool CollectionCodec::read(CdrBuffer& b,CollectionKind k,bool primitive,size_t array_count,size_t bound,ElementCodec fn,void* ctx,size_t& count){
+    CdrBuffer::ReadTransaction tx(b);
+    
+    return tx.commit([&]()->bool{
     if(!fn)return false;
     const bool delimited=b.version()==CdrVersion::XCDR2&&!primitive;
     if(!delimited)return read_body(b,k,false,array_count,bound,fn,ctx,count);
@@ -44,5 +51,6 @@ bool CollectionCodec::read(CdrBuffer& b,CollectionKind k,bool primitive,size_t a
     if(!Xcdr2Codec::read_delimited(b,end))return false;
     CdrBuffer::ScopedReadLimit guard(b,end);
     return guard.valid()&&read_body(b,k,true,array_count,bound,fn,ctx,count);
+    }());
 }
 }
