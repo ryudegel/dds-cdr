@@ -3,12 +3,15 @@
 #include "dds/cdr/Xcdr1Codec.h"
 #include "dds/cdr/ValueCodec.h"
 #include <utility>
+#include <unordered_set>
+#include <optional>
 namespace dds::cdr {
 bool AggregateCodec::write(CdrBuffer& b,Extensibility e,BodyCodec fn,void* ctx){
-    if(!fn)return false;
-    if(b.version()!=CdrVersion::XCDR2||e==Extensibility::FINAL)return fn(b,ctx);
+    CdrBuffer::WriteTransaction tx(b);
+    if(!fn||!tx.valid())return false;
+    if(b.version()!=CdrVersion::XCDR2||e==Extensibility::FINAL)return tx.commit(fn(b,ctx));
     size_t marker=0;
-    return Xcdr2Codec::begin_delimited(b,marker)&&fn(b,ctx)&&Xcdr2Codec::end_delimited(b,marker);
+    return tx.commit(Xcdr2Codec::begin_delimited(b,marker)&&fn(b,ctx)&&Xcdr2Codec::end_delimited(b,marker));
 }
 bool AggregateCodec::read(CdrBuffer& b,Extensibility e,BodyCodec fn,void* ctx){
     if(!fn)return false;
@@ -35,11 +38,15 @@ bool AggregateCodec::read_mutable(CdrBuffer& b,MemberReader fn,void* ctx){
     auto body=[](CdrBuffer& buf,void* opaque)->bool{
         auto& state=*static_cast<std::pair<MemberReader,void*>*>(opaque);
         const bool v2=buf.version()==CdrVersion::XCDR2;
+        std::unordered_set<uint32_t> seen;
         while(!v2||buf.remaining()){
             uint32_t id=0;bool mu=false;size_t end=0;
             if(v2){MemberHeader h;if(!Xcdr2Codec::read_member_header(buf,h))return false;id=h.id;mu=h.must_understand;end=h.end;}
             else{ParameterHeader h;if(!Xcdr1Codec::read_parameter_header(buf,h))return false;if(h.sentinel)return true;id=h.id;mu=h.must_understand;end=h.end;}
+            if(!seen.insert(id).second)return false;
             CdrBuffer::ScopedReadLimit guard(buf,end);
+            std::optional<CdrBuffer::ScopedOrigin> origin;
+            if(!v2)origin.emplace(buf);
             if(!guard.valid())return false;
             const size_t start=buf.position();
             const auto result=state.first(buf,id,state.second);
@@ -62,13 +69,16 @@ bool AggregateCodec::read_optional_xcdr1(CdrBuffer& b,uint32_t id,bool& present,
     if(b.version()!=CdrVersion::XCDR1||!Xcdr1Codec::read_parameter_header(b,h)||h.sentinel||h.id!=id)return false;
     if(h.end==b.position()){present=false;return true;}
     CdrBuffer::ScopedReadLimit guard(b,h.end);
+    CdrBuffer::ScopedOrigin origin(b);
     if(!guard.valid()||!fn||!fn(b,ctx)||b.position()!=h.end)return false;
     present=true;return true;
 }
 bool AggregateCodec::write_optional_xcdr1(CdrBuffer& b,uint32_t id,bool present,uint32_t length,BodyCodec fn,void* ctx){
     if(b.version()!=CdrVersion::XCDR1||(present&&(!fn||!length)))return false;
-    if(!Xcdr1Codec::write_parameter_header(b,id,false,present?length:0))return false;
+    CdrBuffer::WriteTransaction tx(b);
+    if(!tx.valid()||!Xcdr1Codec::write_parameter_header(b,id,false,present?length:0))return false;
     const size_t start=b.position();
-    return !present||(fn(b,ctx)&&b.position()-start==length);
+    CdrBuffer::ScopedOrigin origin(b);
+    return tx.commit(!present||(fn(b,ctx)&&b.position()-start==length));
 }
 }
