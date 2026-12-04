@@ -6,7 +6,7 @@ Gemini가 보고한 F01~F14는 리뷰어 분류이며 GPT 독립 확인 전이�
 
 | ID | 리뷰어 우선순위 | 모듈 | 요약 | 검증 계획 | 상태 | 수정 SHA | 시험/CI | 재리뷰 |
 |---|---|---|---|---|---|---|---|---|
-| CDR-F01 | P0 | Encapsulation / CdrBuffer | payload_end 경계 확장 | 경계 단조 축소, F09와 함께 롤백 검토 | RECEIVED | — | — | — |
+| CDR-F01 | P0 | Encapsulation / CdrBuffer | payload_end 경계 확장 | 경계 단조 축소, F09와 함께 롤백 검토 | FIXED | this commit (see Git history) | cdr_frame_boundary; baseline repro/CI pending | — |
 | CDR-F02 | P0 | Aggregate / MutableUnionReader | XCDR1 APPENDABLE 진화 및 padding | 타입 인지 정책과 strict 기본 유지 여부 검토 | RECEIVED | — | — | — |
 | CDR-F03 | P0 | MutableUnionReader | 선택 브랜치 생략 | 타입 할당 가능성 및 기본값 정책 검토 | RECEIVED | — | — | — |
 | CDR-F04 | P1 | Xcdr1Codec | PID_IGNORE budget 우회 | 스킵 과금 및 rollback | RECEIVED | — | — | — |
@@ -14,7 +14,7 @@ Gemini가 보고한 F01~F14는 리뷰어 분류이며 GPT 독립 확인 전이�
 | CDR-F06 | P1 | CdrBuffer bulk | padding 및 BE zero-init | 예외 안전성 유지, 동일 조건 측정 | RECEIVED | — | — | — |
 | CDR-F07 | P1 | CdrBuffer endian | uint32 swap 병목 | 이식성 유지, 전후 벤치마크 | RECEIVED | — | — | — |
 | CDR-F08 | P1 | ValueCodec | Float128 배열 표현 및 alias | 별도 MSB-first API, raw array 계약 검토 | RECEIVED | — | — | — |
-| CDR-F09 | P1 | Encapsulation / Transaction | atomic decode와 header 충돌 | F01과 함께 payload_end snapshot | RECEIVED | — | — | — |
+| CDR-F09 | P1 | Encapsulation / Transaction | atomic decode와 header 충돌 | F01과 함께 payload_end snapshot | FIXED | this commit (see Git history) | cdr_frame_boundary; baseline repro/CI pending | — |
 | CDR-F10 | P1 | ValueCodec | wstring BOM/NUL | 종료 NUL과 문자열 내부 문자 규칙 구분 | RECEIVED | — | — | — |
 | CDR-F11 | P1 | AggregateCodec | XCDR1 optional MU | 표준 검증 후 additive API | RECEIVED | — | — | — |
 | CDR-F12 | P2 | SizeCalculator | RTPS padding/sentinel 크기 | 독립 byte parity | RECEIVED | — | — | — |
@@ -53,3 +53,5 @@ Gemini가 보고한 F01~F14는 리뷰어 분류이며 GPT 독립 확인 전이�
 ## 처리 기록
 
 - 2026-12-04: Gemini 보고서 접수. 14개 F (P0 3, P1 8, P2 2, P3 1), 5개 R 그룹. 원문 내용 보존(인라인 코드 Markdown 표기만 정리). 재현 코드 [F1]~[F8], evidence CSV 및 실행 로그는 리뷰에서 언급되었으나 이번 접수에 별도 파일로 제공되지 않음. GPT 검증, 코드 수정, Gemini 재리뷰 및 Claude 리뷰 모두 미수행.
+
+- 2026-12-04 F01/F09: independently inspected f0411d2 source. F01 used full input_size instead of active frame; F09 idle check prohibited the atomic callback. Fixed monotonic public payload boundary and snapshot/restore in ReadTransaction; framing alone can update private cursor/origin/boundary in a read transaction after full validation, with no extra nesting. Public setter stays idle-only. Existing test_stability updated for new framing contract. New cdr_frame_boundary covers both versions/endians, owned/borrowed, all padding sizes, prebounded samples, failure/exception/nested rollback, successful atomic decode and XCDR1 header wrapper, scope/depth rejection and unchanged output on invalid header. Compare job compiles exact reviewed SHA and independently asserts both original symptoms. Status FIXED pending CI, including baseline reproduction. No standard profile change; R03 options policy remains open. Reviewer re-review pending. No unrelated codec changes.

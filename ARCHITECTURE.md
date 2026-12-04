@@ -49,3 +49,7 @@ The CDR engine represents Classic PLAIN_CDR through XCDR1 alignment and Encoding
 ## Review and freeze policy
 
 See REVIEW_GATE.md. Independent Gemini and Claude review of a common pinned candidate, findings triage and re-review are mandatory before declaring CDR implementation complete. Verified module interfaces remain stable where feasible; full cross-module CI is still required. Prototype integration is not final acceptance.
+
+## Framing and transaction contract (F01/F09)
+
+The public set_payload_end is idle-only and monotonic within a bound sample. Rebind/reset is required to expand it. read_encapsulation is a sample-start framing operation; it may execute inside a valid read transaction, but not under scoped origin/member limits or write transactions. It validates the active frame length (not backing storage) before advancing cursor/origin and shrinking the boundary for RTPS padding. ReadTransaction snapshots payload_end along with cursor/origin/budget. Header output is caller-owned and must be staged when publication must roll back. No additional read transaction is opened by framing. cdr_frame_boundary tests the contract; compare job independently reproduces F01/F09 at the original review SHA. No change to wire profiles.

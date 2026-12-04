@@ -57,7 +57,8 @@ int main(){
  check(!ValueCodec::read_primitive_sequence(seq,decoded,4,3)&&seq.position()==0&&decoded.empty());
  CdrBuffer packet(CdrVersion::XCDR2,Endianness::LITTLE);
  check(packet.load(p,sizeof p));
- {CdrBuffer::ReadTransaction tx(packet);check(!read_encapsulation(packet,WireContext::RTPS,h));check(packet.position()==0);}
+ {CdrBuffer::ReadTransaction tx(packet);check(read_encapsulation(packet,WireContext::RTPS,h)&&packet.remaining()==1);}
+ check(packet.position()==0&&packet.remaining()==sizeof p);
  check(read_encapsulation(packet,WireContext::RTPS,h)&&packet.remaining()==1);
  CdrBuffer writer(CdrVersion::XCDR2,Endianness::LITTLE);
  check(write_encapsulation(writer,Encoding::PLAIN,WireContext::RTPS));

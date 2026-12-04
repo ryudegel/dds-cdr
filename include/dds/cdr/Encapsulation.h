@@ -13,5 +13,8 @@ bool inspect_encapsulation(const uint8_t* data,size_t size,WireContext context,E
 bool write_encapsulation(CdrBuffer& b,Encoding encoding,WireContext context);
 // RTPS only: append trailing padding and update options after payload encoding.
 bool finish_rtps_encapsulation(CdrBuffer& b);
+// Read at sample start, outside member/origin scopes and write transactions.
+// May run inside a read transaction; cursor/origin/payload boundary roll back.
+// out is caller-owned (use staging for atomic publication).
 bool read_encapsulation(CdrBuffer& b,WireContext context,Encapsulation& out);
 }

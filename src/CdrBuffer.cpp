@@ -195,7 +195,7 @@ bool CdrBuffer::aliases(const void* p,size_t n) const noexcept {
     return aliases_owned(p,n)||(borrowed_&&ranges_overlap(p,n,borrowed_data_,borrowed_size_));
 }
 bool CdrBuffer::set_payload_end(size_t end) noexcept {
-    if(read_depth_||write_depth_||origin_depth_||!limits_.empty()||end<pos_||end>input_size())return false;
+    if(read_depth_||write_depth_||origin_depth_||!limits_.empty()||end<pos_||end>std::min(input_size(),payload_end_))return false;
     payload_end_=end;return true;
 }
 bool CdrBuffer::configure_decode_limits(size_t elements,size_t depth) noexcept {
@@ -212,11 +212,11 @@ bool CdrBuffer::consume_elements(size_t n) noexcept {
 bool CdrBuffer::consume_bulk_sequence(size_t count,size_t bytes) noexcept {
     return depth_valid()&&budget_.consume_bulk(count,bytes);
 }
-CdrBuffer::ReadTransaction::ReadTransaction(CdrBuffer& b) noexcept:b_(b),pos_(b.pos_),origin_(b.origin_),floor_(b.limit_floor_),depth_(b.limits_.size()),origin_depth_(b.origin_depth_),read_depth_(b.read_depth_),budget_(b.budget_.snapshot()){
+CdrBuffer::ReadTransaction::ReadTransaction(CdrBuffer& b) noexcept:b_(b),pos_(b.pos_),origin_(b.origin_),payload_end_(b.payload_end_),floor_(b.limit_floor_),depth_(b.limits_.size()),origin_depth_(b.origin_depth_),read_depth_(b.read_depth_),budget_(b.budget_.snapshot()){
     ++b_.read_depth_;b_.limit_floor_=depth_;
 }
 CdrBuffer::ReadTransaction::~ReadTransaction(){
-    if(active_){b_.pos_=pos_;b_.origin_=origin_;b_.limits_.resize(depth_);b_.budget_.restore(budget_);}
+    if(active_){b_.pos_=pos_;b_.origin_=origin_;b_.payload_end_=payload_end_;b_.limits_.resize(depth_);b_.budget_.restore(budget_);}
     b_.limit_floor_=floor_;--b_.read_depth_;
 }
 bool CdrBuffer::ReadTransaction::commit(bool success) noexcept{

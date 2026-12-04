@@ -38,12 +38,21 @@ bool write_encapsulation(CdrBuffer& b,Encoding e,WireContext c){
     b.reset_origin(); return true;
 }
 bool read_encapsulation(CdrBuffer& b,WireContext c,Encapsulation& out){
+    // Validate the whole framing operation before mutating sample state.
+    // remaining() is the active frame length at position zero, not the
+    // underlying allocation size. In a read transaction its boundary is
+    // snapshotted together with cursor and origin.
+    if(!b.depth_valid()||b.pos_!=0||b.origin_!=0||b.origin_depth_||
+       !b.limits_.empty()||b.aliases(&out,sizeof(out)))return false;
+    const size_t sample_end=b.remaining();
     Encapsulation e;
-    if(!b.idle() || b.position()!=0 || !inspect_encapsulation(b.input_data(),b.remaining(),c,e) ||
-       e.version!=b.version() || e.endian!=b.endianness()) return false;
-    uint8_t h[4]; if(!b.read_bytes(h,4)) return false;
-    if(e.padding&&!b.set_payload_end(b.input_size()-e.padding))return false;
-    b.reset_origin(); out=e; return true;
+    if(!inspect_encapsulation(b.input_data(),sample_end,c,e)||
+       e.version!=b.version()||e.endian!=b.endianness())return false;
+    // inspect_encapsulation guarantees header + padding fit. No failure
+    // path remains, and no additional transaction/depth charge is needed.
+    b.pos_=b.origin_=4;
+    if(e.padding)b.payload_end_=sample_end-e.padding;
+    out=e;return true;
 }
 bool finish_rtps_encapsulation(CdrBuffer& b){
     Encapsulation e;

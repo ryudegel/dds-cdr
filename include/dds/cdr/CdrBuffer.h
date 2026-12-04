@@ -10,12 +10,15 @@
 namespace dds::cdr {
 enum class Endianness : uint8_t { LITTLE, BIG };
 enum class CdrVersion : uint8_t { XCDR1, XCDR2 };
+enum class WireContext : uint8_t;
+struct Encapsulation;
 class CdrBuffer {
 public:
     explicit CdrBuffer(CdrVersion version, Endianness endian, size_t limit = 64u*1024u*1024u);
     CdrBuffer(const CdrBuffer&)=delete;
     CdrBuffer& operator=(const CdrBuffer&)=delete;
     bool idle() const noexcept {return !read_depth_&&!write_depth_&&!origin_depth_&&limits_.empty();}
+    // Idle only; shrink the active sample boundary, never expand it until reset/rebind.
     bool set_payload_end(size_t end) noexcept;
     // Legacy shared element budget (including primitive sequence counts).
     bool configure_decode_limits(size_t max_elements,size_t max_depth) noexcept;
@@ -76,7 +79,7 @@ public:
         ReadTransaction(const ReadTransaction&)=delete;
         ReadTransaction& operator=(const ReadTransaction&)=delete;
     private:
-        CdrBuffer& b_; size_t pos_,origin_,floor_,depth_,origin_depth_,read_depth_; detail::DecodeBudget::Snapshot budget_; bool active_=true;
+        CdrBuffer& b_; size_t pos_,origin_,payload_end_,floor_,depth_,origin_depth_,read_depth_; detail::DecodeBudget::Snapshot budget_; bool active_=true;
     };
     // Decode into an isolated staging object; publish only after buffer commit.
     // Top-level only: an outer rollback cannot undo publication to destination.
@@ -160,6 +163,8 @@ private:
     size_t read_depth_=0, write_depth_=0, origin_depth_=0;
     size_t max_depth_=128;
     detail::DecodeBudget budget_;
+    // Only framing may change the sample boundary within a read transaction.
+    friend bool read_encapsulation(CdrBuffer&,WireContext,Encapsulation&);
     friend class ValueCodec; // Composite source validation and bulk sequence charging.
     bool consume_bulk_sequence(size_t count,size_t bytes) noexcept;
     bool aliases_owned(const void*,size_t) const noexcept;

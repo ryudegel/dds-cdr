@@ -27,6 +27,14 @@ jobs:
         with:
           ref: ba20a73c4020f9d18327fbdd7189b1fb85dd2bdb
           path: baseline
+      - uses: actions/checkout@v4
+        with:
+          ref: f0411d27984cb5c337e9979fb23ee135bf547a72
+          path: review-baseline
+      - name: Reproduce Gemini F01 and F09 on reviewed revision
+        run: |
+          g++ -std=c++17 -O2 -Ireview-baseline/include tests/test_frame_boundary.cpp review-baseline/src/*.cpp -o repro-frame-baseline
+          ./repro-frame-baseline --review-baseline
       - run: cmake -S baseline -B baseline-build -DDDS_CDR_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Release
       - run: cmake --build baseline-build --target bench_bulk --parallel
       - run: cmake -S . -B current-build -DDDS_CDR_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Release
