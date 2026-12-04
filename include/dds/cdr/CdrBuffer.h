@@ -11,7 +11,8 @@ public:
     CdrBuffer(const CdrBuffer&)=delete;
     CdrBuffer& operator=(const CdrBuffer&)=delete;
     bool set_payload_end(size_t end) noexcept;
-    bool depth_valid() const noexcept {return read_depth_<=128;}
+    bool configure_decode_limits(size_t max_elements,size_t max_depth) noexcept;
+    bool depth_valid() const noexcept {return read_depth_<=max_depth_;}
     bool consume_elements(size_t n) noexcept;
     // Array source/destination must not alias the internal buffer.
     bool write_array(const void*,size_t count,size_t width);
@@ -79,6 +80,7 @@ private:
     std::vector<Limit> limits_;
     size_t payload_end_=SIZE_MAX, patch_floor_=0, limit_floor_=0;
     size_t read_depth_=0, write_depth_=0, origin_depth_=0, budget_=1000000;
+    size_t max_elements_=1000000, max_depth_=128;
     bool aliases(const void*,size_t) const noexcept;
     bool padding(size_t width, size_t& pad) const noexcept;
     bool swap_needed() const noexcept;
