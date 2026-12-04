@@ -3,7 +3,7 @@
 #include "dds/cdr/Xcdr1Codec.h"
 #include "dds/cdr/ValueCodec.h"
 #include <utility>
-#include <unordered_set>
+#include "dds/cdr/detail/MutableMemberTracker.h"
 #include <optional>
 namespace dds::cdr {
 bool AggregateCodec::write(CdrBuffer& b,Extensibility e,BodyCodec fn,void* ctx){
@@ -67,14 +67,15 @@ bool AggregateCodec::read_mutable(CdrBuffer& b,MemberReader fn,void* ctx,const u
     auto body=[](CdrBuffer& buf,void* opaque)->bool{
         auto& state=*static_cast<State*>(opaque);
         const bool v2=buf.version()==CdrVersion::XCDR2;
-        std::unordered_set<uint32_t> seen;
-        std::unordered_set<uint32_t> handled;
-        auto complete=[&](){for(size_t i=0;i<state.count;++i)if(!handled.count(state.required[i]))return false;return true;};
+        detail::MutableMemberTracker members;
+        auto complete=[&](){return members.complete(state.required,state.count);};
         while(!v2||buf.remaining()){
             uint32_t id=0;bool mu=false;size_t end=0;
             if(v2){MemberHeader h;if(!Xcdr2Codec::read_member_header(buf,h))return false;id=h.id;mu=h.must_understand;end=h.end;}
             else{ParameterHeader h;if(!Xcdr1Codec::read_parameter_header(buf,h))return false;if(h.sentinel)return complete();id=h.id;mu=h.must_understand;end=h.end;}
-            if(!buf.consume_elements(1)||!seen.insert(id).second)return false;
+            if(!buf.consume_elements(1))return false;
+            auto* handled=members.insert(id);
+            if(!handled)return false;
             CdrBuffer::ScopedReadLimit guard(buf,end);
             std::optional<CdrBuffer::ScopedOrigin> origin;
             if(!v2)origin.emplace(buf);
@@ -87,7 +88,7 @@ bool AggregateCodec::read_mutable(CdrBuffer& b,MemberReader fn,void* ctx,const u
                 const bool tail=result==MemberResult::HANDLED_APPENDABLE&&!v2;
                 if(result!=MemberResult::HANDLED&&result!=MemberResult::HANDLED_APPENDABLE)return false;
                 if(buf.position()!=end&&!tail)return false;
-                handled.insert(id);
+                *handled=true;
             }
             if(!buf.seek(end))return false;
         }

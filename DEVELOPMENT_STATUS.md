@@ -122,3 +122,6 @@ Added independent detail/UnicodeValidation.h for UTF-8/UTF-16 scalar encoding va
 
 ## Sequence preflight (R02)
 F05/F10/C04 CI all success (47323012124, 47323207952). Read primitive sequences preflight count, overflow, alignment and entire payload before allocation/budget. Reject destination vector alias to borrowed sample, preventing swap from invalidating input. Zero count has no element padding. Existing staging/rollback semantics preserved. cdr_decode_budget adds 128 KiB aligned/truncated, alias, budget, zero-count cases. Reusable destination optimization remains open; new CI pending.
+
+## Mutable structure inline member tracker (R01)
+New private detail/MutableMemberTracker eliminates the two per-read hash sets, using one 32-entry inline index with optional hash overflow. Duplicate/required/unknown/MU and rollback contracts preserved. cdr_mutable_tracker covers inline and overflow boundary, missing/duplicate/unknown required and exceptions. Compare job benchmarks exact prior SHA 15bdb3337ee6ba3087244c309f591e9f33c80d5d vs current in the same environment, including larger samples. CI pending; no measured improvement claimed. R02 capacity reuse remains open.

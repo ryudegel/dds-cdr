@@ -55,3 +55,18 @@ jobs:
             echo "BYTES CURRENT $i"
             ./bench-bytes-current
           done
+
+      - uses: actions/checkout@v4
+        with:
+          ref: 15bdb3337ee6ba3087244c309f591e9f33c80d5d
+          path: mutable-struct-baseline
+      - name: Compare mutable structure tracker (same workload and compiler)
+        run: |
+          g++ -std=c++17 -O3 -DNDEBUG -I mutable-struct-baseline/include tests/bench_mutable_struct.cpp mutable-struct-baseline/src/*.cpp -o bench-struct-base
+          g++ -std=c++17 -O3 -DNDEBUG -I include tests/bench_mutable_struct.cpp src/*.cpp -o bench-struct-current
+          for i in 1 2 3; do
+            echo "STRUCT BASELINE $i"
+            ./bench-struct-base
+            echo "STRUCT CURRENT $i"
+            ./bench-struct-current
+          done

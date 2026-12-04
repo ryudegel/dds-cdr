@@ -65,3 +65,7 @@ CollectionCodec accepts an explicit Xcdr2MapProfile at each map operation. XTYPE
 ## String validation policy
 
 Standard ValueCodec uses isolated detail/UnicodeValidation.h, checks UTF-8/UTF-16 scalar encoding before committing. Narrow strings retain required terminator and reject embedded NUL. Wide strings have byte length without terminator or BOM; strict policy rejects leading FEFF/FFFE and trailing NUL, while interior FEFF and NUL are data. This conservatively resolves the ambiguity between marker and character at the ends; no normalization or blanket noncharacter ban. Narrow byte and wide code-unit bounds unchanged. Adapter must determine legacy DSS code-page compatibility and IDL-level bound semantics. Validation adds a linear scan; measure actual string workloads before claiming no regression.
+
+## Mutable structure member tracking
+
+AggregateCodec uses private detail/MutableMemberTracker to consolidate duplicate detection and handled-member status. The first 32 distinct IDs are inline; overflow is hashed. Required membership is checked against handled status after full scan, preserving duplicate required IDs. No tracker allocation in the inline case; callbacks and other guards may allocate. No public API, layout or wire format changes. Union's range index is unchanged because it has a different responsibility.
