@@ -13,6 +13,8 @@ public:
     bool write_bytes(const uint8_t* value, size_t count);
     bool read_bytes(uint8_t* value, size_t count);
     bool load(const uint8_t* value, size_t count);
+    CdrVersion version() const noexcept { return version_; }
+    Endianness endianness() const noexcept { return endian_; }
     void reset_origin() noexcept;
     const std::vector<uint8_t>& bytes() const noexcept;
     size_t position() const noexcept;
