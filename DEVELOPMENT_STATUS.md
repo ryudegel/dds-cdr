@@ -221,3 +221,6 @@ REV-01 charge strings against dynamic byte budget before allocation and validati
 
 ## REV-08 and Windows strict warning correction
 33b25ba CI 47351254039 Linux, sanitizer, compare passed; Windows failed C4456 shadowing in new origin test, not a wire failure. Rename test local. Add schema-aware CollectionCodec::read min_element_bytes overload: O(1) counted preflight and per-callback progress lower bound; zero permits valid empty FINAL types and retains old overload semantics. Adapter must use the new contract for positive-size schemas. Tests cover million-count empty packet zero callbacks, exact count, callback underconsumption, budget rollback and explicit zero-size mode. CI pending.
+
+## REV-12 non-sequence LC5 regression
+Added independent golden vectors, exact size parity, header bounds and round-trip decode for narrow/wide strings and APPENDABLE/MUTABLE aggregates with DHEADER reuse, empty/one/65537 units, both wire orders and MU values (48 additional cases). Existing primitive LC5–7 tests unchanged. Current candidate vendor rerun still open; CI pending.
