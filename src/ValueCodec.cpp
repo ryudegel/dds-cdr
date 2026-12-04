@@ -1,9 +1,10 @@
 #include "dds/cdr/ValueCodec.h"
 #include <limits>
 #include <cstring>
+#include <algorithm>
 namespace dds::cdr {
 namespace {
-bool valid_width(size_t w){return w==1||w==2||w==4||w==8;}
+bool valid_width(size_t w){return w==1||w==2||w==4||w==8||w==16;}
 bool valid_count(size_t n,size_t w){return valid_width(w)&&n<=std::numeric_limits<size_t>::max()/w;}
 }
 bool ValueCodec::write_bool(CdrBuffer& b,bool v){const uint8_t x=v?1:0;return b.write_scalar(&x,1);}
@@ -75,5 +76,52 @@ bool ValueCodec::read_wstring(CdrBuffer& b,std::u16string& s,size_t bound){
     std::u16string tmp(n/2,u'\0');
     if(!b.read_array(tmp.data(),tmp.size(),2))return false;
     s.swap(tmp);return tx.commit(true);
+}
+namespace {
+bool host_little(){const uint16_t x=1;return *reinterpret_cast<const uint8_t*>(&x)==1;}
+}
+bool ValueCodec::write_float128(CdrBuffer& b,const Float128& bits){
+    auto raw=bits;if(host_little())std::reverse(raw.begin(),raw.end());
+    return b.write_scalar(raw.data(),16);
+}
+bool ValueCodec::read_float128(CdrBuffer& b,Float128& bits){
+    Float128 raw{};if(!b.read_scalar(raw.data(),16))return false;
+    if(host_little())std::reverse(raw.begin(),raw.end());
+    bits=raw;return true;
+}
+bool ValueCodec::write_enum(CdrBuffer& b,int32_t v,unsigned bits){
+    if(!bits||bits>32)return false;
+    if(bits<=8){if(v<-128||v>127)return false;const auto x=static_cast<int8_t>(v);return b.write_scalar(&x,1);}
+    if(bits<=16){if(v<-32768||v>32767)return false;const auto x=static_cast<int16_t>(v);return b.write_scalar(&x,2);}
+    return b.write_scalar(&v,4);
+}
+bool ValueCodec::read_enum(CdrBuffer& b,int32_t& v,unsigned bits){
+    if(!bits||bits>32)return false;
+    if(bits<=8){int8_t x=0;if(!b.read_scalar(&x,1))return false;v=x;return true;}
+    if(bits<=16){int16_t x=0;if(!b.read_scalar(&x,2))return false;v=x;return true;}
+    return b.read_scalar(&v,4);
+}
+bool ValueCodec::write_bitmask(CdrBuffer& b,uint64_t v,unsigned bits){
+    if(!bits||bits>64||(bits<64&&(v>>bits)))return false;
+    if(bits<=8){const auto x=static_cast<uint8_t>(v);return b.write_scalar(&x,1);}
+    if(bits<=16){const auto x=static_cast<uint16_t>(v);return b.write_scalar(&x,2);}
+    if(bits<=32){const auto x=static_cast<uint32_t>(v);return b.write_scalar(&x,4);}
+    return b.write_scalar(&v,8);
+}
+bool ValueCodec::read_bitmask(CdrBuffer& b,uint64_t& v,unsigned bits){
+    if(!bits||bits>64)return false;
+    CdrBuffer::ReadTransaction tx(b);uint64_t x=0;
+    if(bits<=8){uint8_t t=0;if(!b.read_scalar(&t,1))return false;x=t;}
+    else if(bits<=16){uint16_t t=0;if(!b.read_scalar(&t,2))return false;x=t;}
+    else if(bits<=32){uint32_t t=0;if(!b.read_scalar(&t,4))return false;x=t;}
+    else if(!b.read_scalar(&x,8))return false;
+    if(bits<64&&(x>>bits))return false;
+    v=x;return tx.commit(true);
+}
+bool ValueCodec::write_alias(CdrBuffer& b,AliasBody fn,void* ctx){
+    CdrBuffer::WriteTransaction tx(b);return tx.valid()&&fn&&tx.commit(fn(b,ctx));
+}
+bool ValueCodec::read_alias(CdrBuffer& b,AliasBody fn,void* ctx){
+    CdrBuffer::ReadTransaction tx(b);return fn&&tx.commit(fn(b,ctx));
 }
 }
