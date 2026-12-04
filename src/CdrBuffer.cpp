@@ -18,7 +18,7 @@ bool CdrBuffer::swap_needed() const noexcept {
 }
 bool CdrBuffer::write_array(const void* v,size_t n,size_t w){
     size_t p=0;
-    if(!padding(w,p)||(!v&&n)||(read_depth_||payload_end_!=SIZE_MAX||!limits_.empty())||pos_!=data_.size()||pos_>limit_)return false;
+    if(borrowed_||!padding(w,p)||(!v&&n)||(read_depth_||payload_end_!=SIZE_MAX||!limits_.empty())||pos_!=data_.size()||pos_>limit_)return false;
     if(!n)return true;
     if(p>limit_-pos_||n>(limit_-pos_-p)/w)return false;
     const size_t len=n*w;
@@ -36,7 +36,7 @@ bool CdrBuffer::read_array(void* v,size_t n,size_t w){
     if(!n)return true;
     if(p>remaining()||n>(remaining()-p)/w)return false;
     const size_t len=n*w;
-    const auto* src=data_.data()+pos_+p;
+    const auto* src=input_data()+pos_+p;
     if(aliases(v,len))return false;
     auto* dst=static_cast<uint8_t*>(v);
     if(!swap_needed()||w==1)std::memcpy(dst,src,len);
@@ -45,7 +45,7 @@ bool CdrBuffer::read_array(void* v,size_t n,size_t w){
 }
 bool CdrBuffer::write_scalar(const void* v,size_t w){
     size_t p;
-    if(!v || !padding(w,p) || (read_depth_||payload_end_!=SIZE_MAX||!limits_.empty()) || pos_!=data_.size() || pos_>limit_ || p>limit_-pos_ || w>limit_-pos_-p) return false;
+    if(borrowed_ || !v || !padding(w,p) || (read_depth_||payload_end_!=SIZE_MAX||!limits_.empty()) || pos_!=data_.size() || pos_>limit_ || p>limit_-pos_ || w>limit_-pos_-p) return false;
     if(aliases(v,w))return false;
     if(!swap_needed()){
         data_.resize(pos_+p+w,0);
@@ -67,7 +67,7 @@ bool CdrBuffer::write_scalar(const void* v,size_t w){
 bool CdrBuffer::read_scalar(void* v,size_t w){
     size_t p;
     if(!depth_valid() || !v || aliases(v,w) || !padding(w,p) || p>remaining() || w>remaining()-p) return false;
-    uint8_t raw[16]; std::memcpy(raw,data_.data()+pos_+p,w);
+    uint8_t raw[16]; std::memcpy(raw,input_data()+pos_+p,w);
     if(swap_needed()) {
         switch(w) {
         case 2: std::swap(raw[0],raw[1]); break;
@@ -80,24 +80,24 @@ bool CdrBuffer::read_scalar(void* v,size_t w){
     std::memcpy(v,raw,w); pos_+=p+w; return true;
 }
 bool CdrBuffer::write_bytes(const uint8_t* v,size_t n){
-    if((read_depth_||payload_end_!=SIZE_MAX||!limits_.empty()) || pos_!=data_.size() || pos_>limit_ || n>limit_-pos_ || (!v && n)) return false;
+    if(borrowed_||(read_depth_||payload_end_!=SIZE_MAX||!limits_.empty()) || pos_!=data_.size() || pos_>limit_ || n>limit_-pos_ || (!v && n)) return false;
     if(n){ if(aliases(v,n)){const auto q=reinterpret_cast<uintptr_t>(v),base=reinterpret_cast<uintptr_t>(data_.data());if(q<base||q-base>data_.size()||n>data_.size()-(q-base))return false;std::vector<uint8_t> tmp(v,v+n); data_.insert(data_.end(),tmp.begin(),tmp.end());}else data_.insert(data_.end(),v,v+n); }
     pos_+=n; return true;
 }
 bool CdrBuffer::read_bytes(uint8_t* v,size_t n){
     if(!depth_valid() || n>remaining() || (!v && n) || aliases(v,n)) return false;
-    if(n) std::memmove(v,data_.data()+pos_,n);
+    if(n) std::memmove(v,input_data()+pos_,n);
     pos_+=n; return true;
 }
 void CdrBuffer::reset_origin() noexcept {origin_=pos_;}
 const std::vector<uint8_t>& CdrBuffer::bytes() const noexcept {return data_;}
 size_t CdrBuffer::position() const noexcept {return pos_;}
 size_t CdrBuffer::remaining() const noexcept {
-    const size_t end=limits_.empty()?std::min(data_.size(),payload_end_):limits_.back().end;
+    const size_t end=limits_.empty()?std::min(input_size(),payload_end_):limits_.back().end;
     return pos_<=end?end-pos_:0;
 }
 bool CdrBuffer::seek(size_t p) noexcept {
-    const size_t end=limits_.empty()?std::min(data_.size(),payload_end_):limits_.back().end;
+    const size_t end=limits_.empty()?std::min(input_size(),payload_end_):limits_.back().end;
     if(p<origin_ || p>end || (write_depth_&&p!=data_.size()) || (!limits_.empty()&&p<limits_.back().start)) return false;
     pos_=p; return true;
 }
@@ -107,19 +107,27 @@ bool CdrBuffer::push_read_limit(size_t end){
 }
 void CdrBuffer::pop_read_limit() noexcept {if(limits_.size()>limit_floor_) limits_.pop_back();}
 bool CdrBuffer::patch_u32(size_t p,uint32_t v){
-    if(read_depth_||payload_end_!=SIZE_MAX||p<patch_floor_||!limits_.empty() || p>data_.size() || data_.size()-p<4) return false;
+    if(borrowed_||read_depth_||payload_end_!=SIZE_MAX||p<patch_floor_||!limits_.empty() || p>data_.size() || data_.size()-p<4) return false;
     uint8_t raw[4]; std::memcpy(raw,&v,4);
     if(swap_needed()) std::reverse(raw,raw+4);
     std::memcpy(data_.data()+p,raw,4); return true;
 }
-bool CdrBuffer::aliases(const void* p,size_t n) const noexcept {
-    if(!n||!p||!data_.capacity())return false;
+namespace {
+bool ranges_overlap(const void* p,size_t n,const void* storage,size_t size) noexcept {
+    if(!n||!p||!size||!storage)return false;
     const auto q=reinterpret_cast<uintptr_t>(p);
-    const auto base=reinterpret_cast<uintptr_t>(data_.data());
-    return q>=base ? q-base<data_.capacity() : base-q<n;
+    const auto base=reinterpret_cast<uintptr_t>(storage);
+    return q>=base ? q-base<size : base-q<n;
+}
+}
+bool CdrBuffer::aliases_owned(const void* p,size_t n) const noexcept {
+    return ranges_overlap(p,n,data_.data(),data_.capacity());
+}
+bool CdrBuffer::aliases(const void* p,size_t n) const noexcept {
+    return aliases_owned(p,n)||(borrowed_&&ranges_overlap(p,n,borrowed_data_,borrowed_size_));
 }
 bool CdrBuffer::set_payload_end(size_t end) noexcept {
-    if(read_depth_||write_depth_||origin_depth_||!limits_.empty()||end<pos_||end>data_.size())return false;
+    if(read_depth_||write_depth_||origin_depth_||!limits_.empty()||end<pos_||end>input_size())return false;
     payload_end_=end;return true;
 }
 bool CdrBuffer::configure_decode_limits(size_t elements,size_t depth) noexcept {
@@ -142,7 +150,7 @@ bool CdrBuffer::ReadTransaction::commit(bool success) noexcept{
 }
 CdrBuffer::ScopedOrigin::ScopedOrigin(CdrBuffer& b) noexcept:b_(b),origin_(b.origin_){++b_.origin_depth_;b.reset_origin();}
 CdrBuffer::ScopedOrigin::~ScopedOrigin(){b_.origin_=origin_;--b_.origin_depth_;}
-CdrBuffer::WriteTransaction::WriteTransaction(CdrBuffer& b) noexcept:b_(b),pos_(b.pos_),origin_(b.origin_),floor_(b.patch_floor_),origin_depth_(b.origin_depth_),write_depth_(b.write_depth_),active_(!b.read_depth_&&b.payload_end_==SIZE_MAX&&b.limits_.empty()&&b.pos_==b.data_.size()&&b.write_depth_<b.max_depth_),valid_(active_){
+CdrBuffer::WriteTransaction::WriteTransaction(CdrBuffer& b) noexcept:b_(b),pos_(b.pos_),origin_(b.origin_),floor_(b.patch_floor_),origin_depth_(b.origin_depth_),write_depth_(b.write_depth_),active_(!b.borrowed_&&!b.read_depth_&&b.payload_end_==SIZE_MAX&&b.limits_.empty()&&b.pos_==b.data_.size()&&b.write_depth_<b.max_depth_),valid_(active_){
     if(valid_){++b_.write_depth_;b_.patch_floor_=pos_;}
 }
 CdrBuffer::WriteTransaction::~WriteTransaction(){

@@ -19,7 +19,7 @@ No dependency on product type models in the CDR core. Keep the existing OBJECT t
 ## Change rules
 
 - Changes to storage allocation/reuse must not modify wire codecs. Keep existing public signatures stable; add narrowly scoped APIs and explicit lifetime contracts when required.
-- Owned load copies; a future borrowed read view must be separate and explicitly read-only. Do not silently change ownership.
+- Owned load copies; borrow_input explicitly binds a read-only external sample without copying. Caller owns its lifetime and must keep it immutable until detach/reset/destruction. bytes() exposes owned storage only (empty in borrowed mode); readers use input_data()/input_size(). Writes, patching and write transactions are disabled while borrowed. Reset/load/release detach the view; external storage is never released by the buffer.
 - A retained buffer may hold up to its previous peak capacity. Caller can release owned byte storage when done; this is not secure erasure.
 - Buffer pointers and iterators are not stable across mutation; no external concurrent mutation or use across reset.
 - Per-module contract tests are useful for quick iteration. Full CI, sanitizer and cross-module tests remain required before accepting a change; passing module tests is not a license to skip regression testing.
@@ -28,4 +28,4 @@ No dependency on product type models in the CDR core. Keep the existing OBJECT t
 
 ## Remaining work
 
-Separate no-copy reader input ownership from wire rule implementations; establish a reader input abstraction first. Add direct adapters, module-specific independent wire vectors, dependency checks and matched end-to-end performance gates. Existing codecs are not yet certified or frozen.
+Borrowed input now shares the checked CdrBuffer cursor/codec path via active input accessors. Verify the borrowed-input contract and end-to-end load+decode performance before freezing the interface. Separate reader/writer facades can be added later if warranted without duplicating encoding rules. Add direct adapters, module-specific independent wire vectors, dependency checks and matched end-to-end performance gates. Existing codecs are not yet certified or frozen.

@@ -31,15 +31,15 @@ bool write_encapsulation(CdrBuffer& b,Encoding e,WireContext c){
 }
 bool read_encapsulation(CdrBuffer& b,WireContext c,Encapsulation& out){
     Encapsulation e;
-    if(!b.idle() || b.position()!=0 || !inspect_encapsulation(b.bytes().data(),b.remaining(),c,e) ||
+    if(!b.idle() || b.position()!=0 || !inspect_encapsulation(b.input_data(),b.remaining(),c,e) ||
        e.version!=b.version() || e.endian!=b.endianness()) return false;
     uint8_t h[4]; if(!b.read_bytes(h,4)) return false;
-    if(e.padding&&!b.set_payload_end(b.bytes().size()-e.padding))return false;
+    if(e.padding&&!b.set_payload_end(b.input_size()-e.padding))return false;
     b.reset_origin(); out=e; return true;
 }
 bool finish_rtps_encapsulation(CdrBuffer& b){
     Encapsulation e;
-    if(!b.idle()||b.position()!=b.bytes().size()||!inspect_encapsulation(b.bytes().data(),b.bytes().size(),WireContext::RTPS,e)||e.padding||e.version!=b.version()||e.endian!=b.endianness())return false;
+    if(b.is_borrowed()||!b.idle()||b.position()!=b.bytes().size()||!inspect_encapsulation(b.bytes().data(),b.bytes().size(),WireContext::RTPS,e)||e.padding||e.version!=b.version()||e.endian!=b.endianness())return false;
     const uint8_t pad=static_cast<uint8_t>((4-b.position()%4)%4);
     const uint8_t zero[3]={};
     const auto id=b.bytes()[1];

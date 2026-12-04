@@ -7,9 +7,10 @@ void CdrBuffer::reset_sample_state() noexcept {
     payload_end_=SIZE_MAX;
     budget_=max_elements_;
     limits_.clear();
+    borrowed_=false;borrowed_data_=nullptr;borrowed_size_=0;
 }
 bool CdrBuffer::reserve_output(size_t capacity){
-    if(!idle()||payload_end_!=SIZE_MAX||pos_!=data_.size()||capacity>limit_)return false;
+    if(borrowed_||!idle()||payload_end_!=SIZE_MAX||pos_!=data_.size()||capacity>limit_)return false;
     data_.reserve(capacity);
     return true;
 }
@@ -28,7 +29,7 @@ bool CdrBuffer::release_storage() noexcept {
 bool CdrBuffer::load(const uint8_t* v,size_t n){
     if(!idle()||n>limit_||(!v&&n))return false;
     if(!n)return reset_output();
-    if(aliases(v,n)){
+    if(aliases_owned(v,n)){
         // Verify the whole source is live before moving overlapping bytes.
         const auto q=reinterpret_cast<uintptr_t>(v);
         const auto base=reinterpret_cast<uintptr_t>(data_.data());
@@ -41,6 +42,13 @@ bool CdrBuffer::load(const uint8_t* v,size_t n){
         data_.assign(v,v+n);
     }
     reset_sample_state();
+    return true;
+}
+bool CdrBuffer::borrow_input(const uint8_t* v,size_t n) noexcept {
+    if(!idle()||n>limit_||(!v&&n)||aliases_owned(v,n))return false;
+    data_.clear(); // keep owned capacity; borrowed storage is never freed here
+    reset_sample_state();
+    borrowed_=true;borrowed_data_=n?v:nullptr;borrowed_size_=n;
     return true;
 }
 }

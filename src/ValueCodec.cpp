@@ -29,7 +29,7 @@ bool ValueCodec::read_string(CdrBuffer& b,std::string& s,size_t bound){
     if(!b.depth_valid())return false;
     uint32_t n=0;
     if(!b.read_scalar(&n,4)||!n||n-1>bound||n>b.remaining())return false;
-    const char* p=reinterpret_cast<const char*>(b.bytes().data()+b.position());
+    const char* p=reinterpret_cast<const char*>(b.input_data()+b.position());
     if(p[n-1]!='\0'||std::memchr(p,0,n-1))return false;
     std::string tmp(p,n-1);
     if(!b.seek(b.position()+n)||!tx.commit(true))return false;

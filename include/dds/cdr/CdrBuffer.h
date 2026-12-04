@@ -28,8 +28,16 @@ public:
     bool write_bytes(const uint8_t* value, size_t count);
     bool read_bytes(uint8_t* value, size_t count);
     // Copy input into owned storage; retain capacity for reuse. Valid self-subranges supported.
-    // Borrowed input views, if added, will have a distinct lifetime contract.
     bool load(const uint8_t* value, size_t count);
+    // Non-owning, read-only sample. Caller must keep the entire input alive and
+    // immutable until replaced/reset or this buffer is destroyed. No copy.
+    // Rejects overlap with owned storage; nullptr is allowed only at size zero.
+    bool borrow_input(const uint8_t* value,size_t count) noexcept;
+    bool is_borrowed() const noexcept {return borrowed_;}
+    // Active sample storage (owned or borrowed), including encapsulation.
+    // Pointers are valid only under the storage lifetime contract.
+    const uint8_t* input_data() const noexcept {return borrowed_?borrowed_data_:data_.data();}
+    size_t input_size() const noexcept {return borrowed_?borrowed_size_:data_.size();}
     // Reserve total output capacity (not additional bytes); idle append position only.
     // These operations may throw on allocation failure, like write_bytes.
     bool reserve_output(size_t capacity);
@@ -40,6 +48,7 @@ public:
     CdrVersion version() const noexcept { return version_; }
     Endianness endianness() const noexcept { return endian_; }
     void reset_origin() noexcept;
+    // Owned bytes only. Empty in borrowed mode; use input_data/input_size for readers.
     const std::vector<uint8_t>& bytes() const noexcept;
     size_t position() const noexcept;
     size_t remaining() const noexcept;
@@ -141,6 +150,7 @@ private:
     size_t read_depth_=0, write_depth_=0, origin_depth_=0, budget_=1000000;
     size_t max_elements_=1000000, max_depth_=128;
     friend class ValueCodec; // Validate composite write sources before any buffer growth.
+    bool aliases_owned(const void*,size_t) const noexcept;
     bool aliases(const void*,size_t) const noexcept;
     void reset_sample_state() noexcept;
     bool padding(size_t width, size_t& pad) const noexcept;
@@ -149,5 +159,8 @@ private:
     Endianness endian_;
     size_t limit_, pos_=0, origin_=0;
     std::vector<uint8_t> data_;
+    const uint8_t* borrowed_data_=nullptr;
+    size_t borrowed_size_=0;
+    bool borrowed_=false;
 };
 }
