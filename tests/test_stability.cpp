@@ -64,4 +64,8 @@ int main(){
  const auto before=writer.bytes();
  {CdrBuffer::WriteTransaction tx(writer);check(tx.valid());check(!finish_rtps_encapsulation(writer));check(writer.bytes()==before);check(tx.commit(true));}
  check(finish_rtps_encapsulation(writer)&&writer.bytes().size()==8);
+ check(!writer.load(writer.bytes().data(),writer.bytes().size()+1));
+ check(writer.position()==8&&writer.bytes().size()==8);
+ check(writer.load(writer.bytes().data()+4,1));
+ check(writer.position()==0&&writer.bytes().size()==1&&writer.bytes()[0]==7);
 }
