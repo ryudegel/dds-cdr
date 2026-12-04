@@ -36,6 +36,9 @@ public:
     // Body is called once; patch actual length after successful encoding.
     // XCDR1 always uses the extended header, even for small members.
     static bool write_mutable_member_sized(CdrBuffer&,uint32_t id,bool mu,BodyCodec,void*);
+    // XCDR2 only: schema-selected LC5/6/7, reusing the body's first
+    // uint32 as NEXTINT. Verify exact encoded length before commit.
+    static bool write_mutable_member_reused_length(CdrBuffer&,uint32_t id,bool mu,uint8_t lc,BodyCodec,void*);
     // Discriminator id is zero. Selector supplies the active branch id and codec.
     using UnionSelector=bool (*)(void*,uint32_t&,BodyCodec&);
     static bool write_mutable_union(CdrBuffer&,BodyCodec discriminator,uint32_t discriminator_length,UnionSelector,uint32_t branch_length,void*);

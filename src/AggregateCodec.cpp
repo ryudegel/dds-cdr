@@ -178,6 +178,23 @@ bool AggregateCodec::write_mutable_member_sized(CdrBuffer& b,uint32_t id,bool mu
     if(length>std::numeric_limits<uint32_t>::max())return false;
     return tx.commit(b.patch_u32(start-4,static_cast<uint32_t>(length)));
 }
+bool AggregateCodec::write_mutable_member_reused_length(CdrBuffer& b,uint32_t id,bool mu,uint8_t lc,BodyCodec fn,void* ctx){
+    if(b.version()!=CdrVersion::XCDR2||lc<5||lc>7||!fn)return false;
+    CdrBuffer::WriteTransaction tx(b);
+    if(!tx.valid()||!Xcdr2Codec::write_member_header(b,id,mu,lc))return false;
+    const size_t start=b.position();
+    if(!fn(b,ctx)||b.position()<start||b.position()-start<4)return false;
+    const auto* p=b.bytes().data()+start;
+    uint32_t count=0;
+    for(unsigned i=0;i<4;++i){
+        const unsigned shift=8u*(b.endianness()==Endianness::LITTLE?i:3u-i);
+        count|=static_cast<uint32_t>(p[i])<<shift;
+    }
+    const size_t width=lc==5?1u:lc==6?4u:8u;
+    const size_t payload=b.position()-start-4;
+    // Division first: avoid multiplication overflow on 32-bit targets.
+    return tx.commit(payload%width==0&&payload/width==count);
+}
 bool AggregateCodec::write_mutable_union(CdrBuffer& b,BodyCodec disc,uint32_t dl,UnionSelector select,uint32_t bl,void* ctx){
     return write_mutable_union(b,disc,dl,select,bl,ctx,false);
 }

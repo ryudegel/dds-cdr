@@ -185,3 +185,6 @@ Add explicit opt-in compact writer and matching size helper; LC0–3 for known 1
 
 ## F06/R02 candidate disposition
 575547f CI 47339148851 all jobs passed. With longer 128B batches, legacy baseline b6503d7 worst LE fresh write +4.65% time, BE reused +13.98%; BE fresh 128KiB sequence worst +2.69%, 8MiB reused sequence median LE -50.19% and BE -48.49% time (upper middle of group). Immediate parent comparison: no reliable small-write gain; 128KiB fresh BE sequence 5/8 cases >5% slower. Remove added noinline hint on conversion only; keep improved measurement and explicit padding predicate. No global no-regression claim. Recheck both baselines; pending.
+
+## XCDR2 LC5–7 explicit reused-length member path
+Added schema-selected write_mutable_member_reused_length, XCDR2 only. Header uses existing LC5/6/7 forms; verify first body uint32 and actual payload length by division before commit. No automatic schema inference or pre-size walk; existing APIs unchanged. 48 golden cases including >1MiB, both orders/MU, size parity, decode, malformed length and exception rollback. CI pending; normative type-specific selection remains adapter responsibility.
