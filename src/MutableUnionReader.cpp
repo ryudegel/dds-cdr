@@ -99,7 +99,7 @@ bool AggregateCodec::read_mutable_union(CdrBuffer& b,BodyCodec discriminator,Uni
 }
 bool AggregateCodec::read_mutable_union(CdrBuffer& b,BodyCodec discriminator,UnionSelector select,void* ctx,
                                          MutableUnionReadOptions options,bool& branch_present){
-    if(!discriminator||!select)return false;
+    if(!discriminator||!select||b.aliases(&branch_present,sizeof(branch_present)))return false;
     UnionReadState state{discriminator,select,ctx,options,false};
     // Aggregate::read provides the transaction and the XCDR2 DHEADER boundary.
     if(!read(b,Extensibility::MUTABLE,read_union_body_indexed,&state))return false;

@@ -4,6 +4,7 @@ namespace dds::cdr {
 enum class Extensibility { FINAL, APPENDABLE, MUTABLE };
 using BodyCodec=bool (*)(CdrBuffer&,void*);
 // HANDLED_APPENDABLE opts into skipping a bounded XCDR1 APPENDABLE tail.
+// XCDR2 accepts it only when the member was consumed exactly.
 enum class MemberResult { HANDLED, UNKNOWN, ERROR, HANDLED_APPENDABLE };
 enum class Xcdr1MemberTail { EXACT, APPENDABLE };
 struct MutableUnionReadOptions {
@@ -31,6 +32,8 @@ public:
     // Discriminator id is zero. Selector supplies the active branch id and codec.
     using UnionSelector=bool (*)(void*,uint32_t&,BodyCodec&);
     static bool write_mutable_union(CdrBuffer&,BodyCodec discriminator,uint32_t discriminator_length,UnionSelector,uint32_t branch_length,void*);
+    // Explicit branch MU from the selected writer-side schema; legacy overload uses false.
+    static bool write_mutable_union(CdrBuffer&,BodyCodec discriminator,uint32_t discriminator_length,UnionSelector,uint32_t branch_length,void*,bool branch_must_understand);
     static bool read_mutable_union(CdrBuffer&,BodyCodec discriminator,UnionSelector,void*);
     // On success, reports whether the selected reader branch was on the wire.
     static bool read_mutable_union(CdrBuffer&,BodyCodec discriminator,UnionSelector,void*,

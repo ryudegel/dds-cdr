@@ -1,5 +1,6 @@
 #include "dds/cdr/ValueCodec.h"
 #include "dds/cdr/CollectionCodec.h"
+#include "dds/cdr/Xcdr1Codec.h"
 #include "dds/cdr/detail/DecodeBudget.h"
 #include <cstdlib>
 #include <iostream>
@@ -7,6 +8,25 @@
 using namespace dds::cdr;
 static void check(bool ok){if(!ok)std::abort();}
 int main(){
+    // F04: skipped PID_IGNORE headers are charged and failure restores budget.
+    for(auto endian:{Endianness::LITTLE,Endianness::BIG}){
+        const bool le=endian==Endianness::LITTLE;
+        CdrBuffer b(CdrVersion::XCDR1,endian);
+        for(size_t n:{size_t(5),size_t(6)}){
+            std::vector<uint8_t> raw;
+            for(size_t i=0;i<n;++i){
+                if(le)raw.insert(raw.end(),{0x03,0x3f,0,0});
+                else raw.insert(raw.end(),{0x3f,0x03,0,0});
+            }
+            if(le)raw.insert(raw.end(),{0x02,0x7f,0,0});
+            else raw.insert(raw.end(),{0x7f,0x02,0,0});
+            check(b.borrow_input(raw.data(),raw.size())&&b.configure_decode_budgets(5,64,8));
+            ParameterHeader h;h.id=99;
+            if(n==5)check(Xcdr1Codec::read_parameter_header(b,h)&&h.sentinel&&b.remaining()==0&&!b.consume_elements(1));
+            else check(!Xcdr1Codec::read_parameter_header(b,h)&&h.id==99&&b.position()==0&&b.consume_elements(5)&&!b.consume_elements(1));
+            check(b.reset_output());
+        }
+    }
     detail::DecodeBudget policy(10);
     check(policy.consume_bulk(10,10)&&!policy.consume_bulk(1,1));
     check(policy.consume_elements(1000000)&&!policy.consume_elements(1));

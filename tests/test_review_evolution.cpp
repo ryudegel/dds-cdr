@@ -12,6 +12,8 @@ bool get_first(CdrBuffer& b,void*){uint32_t x=0;return b.read_scalar(&x,4)&&x==1
 bool get_tag(CdrBuffer& b,void* p){++static_cast<State*>(p)->tags;uint32_t x=0;return b.read_scalar(&x,4)&&x==7;}
 bool get_branch(CdrBuffer& b,void* p){++static_cast<State*>(p)->branches;return get_first(b,nullptr);}
 bool select(void*,uint32_t& id,BodyCodec& fn){id=5;fn=get_branch;return true;}
+bool put_first(CdrBuffer& b,void*){const uint32_t x=11;return b.write_scalar(&x,4);}
+bool select_write(void*,uint32_t& id,BodyCodec& fn){id=5;fn=put_first;return true;}
 MemberResult exact(CdrBuffer& b,uint32_t id,void*){return id==1&&get_first(b,nullptr)?MemberResult::HANDLED:MemberResult::ERROR;}
 MemberResult evolve(CdrBuffer& b,uint32_t id,void*){return id==1&&get_first(b,nullptr)?MemberResult::HANDLED_APPENDABLE:MemberResult::ERROR;}
 void end_union(CdrBuffer& b,size_t marker){
@@ -27,6 +29,17 @@ int main(){
         check(b.load(mutable_sample.data(),mutable_sample.size()));
         check(!AggregateCodec::read_mutable(b,exact,nullptr)&&b.position()==0);
         check(AggregateCodec::read_mutable(b,evolve,nullptr)&&b.remaining()==0);
+        // F02: exact XCDR2 member consumption accepts the schema-level
+        // APPENDABLE result, but must not allow a leftover XCDR2 tail.
+        {
+            CdrBuffer a(CdrVersion::XCDR2,e);size_t marker=0;
+            check(Xcdr2Codec::begin_delimited(a,marker)&&AggregateCodec::write_mutable_member(a,1,false,4,put_first,nullptr)&&Xcdr2Codec::end_delimited(a,marker));
+            auto bytes=a.bytes();check(a.load(bytes.data(),bytes.size()));
+            check(AggregateCodec::read_mutable(a,evolve,nullptr)&&a.remaining()==0);
+            check(a.reset_output()&&Xcdr2Codec::begin_delimited(a,marker)&&AggregateCodec::write_mutable_member(a,1,false,8,put_pair,nullptr)&&Xcdr2Codec::end_delimited(a,marker));
+            bytes=a.bytes();check(a.load(bytes.data(),bytes.size()));
+            check(!AggregateCodec::read_mutable(a,evolve,nullptr)&&a.position()==0);
+        }
         for(uint32_t id:{uint32_t(3),uint32_t(0x12345)}){
             check(b.reset_output());
             check(AggregateCodec::write_optional_xcdr1(b,id,true,8,put_pair,nullptr,true));
@@ -41,8 +54,42 @@ int main(){
             check(!AggregateCodec::read_optional_xcdr1(b,id,present,get_first,nullptr)&&!present&&b.position()==0);
             check(AggregateCodec::read_optional_xcdr1(b,id,present,get_first,nullptr,Xcdr1MemberTail::APPENDABLE)
                   &&present&&b.remaining()==0);
+            // F11: absent optional still carries its schema MU.
+            check(b.reset_output()&&AggregateCodec::write_optional_xcdr1(b,id,false,0,nullptr,nullptr,true));
+            const std::vector<uint8_t> absent=id==3?
+                (le?std::vector<uint8_t>{3,0x40,0,0}:std::vector<uint8_t>{0x40,3,0,0}):
+                (le?std::vector<uint8_t>{1,0x7f,8,0,0x45,0x23,1,0x40,0,0,0,0}:
+                    std::vector<uint8_t>{0x7f,1,0,8,0x40,1,0x23,0x45,0,0,0,0});
+            check(b.bytes()==absent&&b.load(absent.data(),absent.size()));
+            check(Xcdr1Codec::read_parameter_header(b,ph)&&ph.id==id&&ph.must_understand&&ph.end==b.position());
+            check(b.seek(0));present=true;
+            check(AggregateCodec::read_optional_xcdr1(b,id,present,nullptr,nullptr)&&!present&&b.remaining()==0);
         }
         for(auto v:{CdrVersion::XCDR1,CdrVersion::XCDR2}){
+            // C02: schema MU must survive the high-level writer.
+            for(bool mu:{false,true}){
+                CdrBuffer w(v,e);
+                check(AggregateCodec::write_mutable_union(w,put_tag,4,select_write,4,nullptr,mu));
+                const auto bytes=w.bytes();check(w.load(bytes.data(),bytes.size()));
+                if(v==CdrVersion::XCDR1){
+                    ParameterHeader disc,branch;
+                    check(Xcdr1Codec::read_parameter_header(w,disc)&&disc.id==0&&disc.must_understand&&w.seek(disc.end));
+                    check(Xcdr1Codec::read_parameter_header(w,branch)&&branch.id==5&&branch.must_understand==mu);
+                }else{
+                    size_t end=0;MemberHeader disc,branch;
+                    check(Xcdr2Codec::read_delimited(w,end)&&end==bytes.size());
+                    check(Xcdr2Codec::read_member_header(w,disc)&&disc.id==0&&disc.must_understand&&w.seek(disc.end));
+                    check(Xcdr2Codec::read_member_header(w,branch)&&branch.id==5&&branch.must_understand==mu);
+                }
+                // A reader that does not understand branch 5 must reject only MU=true.
+                check(w.load(bytes.data(),bytes.size()));
+                auto no_branch=[](void*,uint32_t&,BodyCodec& fn){fn=nullptr;return true;};
+                State unknown;
+                check(AggregateCodec::read_mutable_union(w,get_tag,no_branch,&unknown)==!mu);
+                if(mu)check(w.position()==0);
+                check(w.reset_output()&&AggregateCodec::write_mutable_union(w,put_tag,4,select_write,4,nullptr));
+                if(!mu)check(w.bytes()==bytes);
+            }
             CdrBuffer u(v,e);size_t marker=0;
             if(v==CdrVersion::XCDR2)check(Xcdr2Codec::begin_delimited(u,marker));
             check(AggregateCodec::write_mutable_member(u,0,true,4,put_tag,nullptr));

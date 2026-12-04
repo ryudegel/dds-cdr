@@ -104,3 +104,6 @@ Run 47313657670 surfaced a GCC 15 warning on the unchanged test_buffer fixture w
 
 ## Gemini re-review intake
 User supplied re-review of 9141761, archived in docs/reviews/gemini/9141761-2026-12-04-rereview.md. Seven original findings resolved by reviewer (F01/F03/F07/F09/F11/F12/F13), five partial (F02/F04/F06/F08/F14), two unresolved (F05/F10). R01–R05 open. Follow-ups G2-01–04 tracked separately; Codex C01–05 linked. No source changes in intake. Reviewer claims distinguished from CI. Final independent review and product gates remain open.
+
+## Re-review follow-up 1
+F02 exact XCDR2 member handling aligned with union API (no XCDR2 tail skipping), F04 ignored PID budget regression, F08 scalar write alias guard and borrowed typed-object test, optional absent MU golden vectors, C02 additive branch MU overload; wrapper output alias guards G2-01/02. Existing signatures and wire defaults preserved. CI pending. Float128 array API, map compatibility profile, remaining policy and performance items open. See tracker.

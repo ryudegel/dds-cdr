@@ -85,7 +85,7 @@ bool AggregateCodec::read_mutable(CdrBuffer& b,MemberReader fn,void* ctx,const u
             if(result==MemberResult::UNKNOWN){if(mu||buf.position()!=start)return false;}
             else {
                 const bool tail=result==MemberResult::HANDLED_APPENDABLE&&!v2;
-                if(result!=MemberResult::HANDLED&&!tail)return false;
+                if(result!=MemberResult::HANDLED&&result!=MemberResult::HANDLED_APPENDABLE)return false;
                 if(buf.position()!=end&&!tail)return false;
                 handled.insert(id);
             }
@@ -146,6 +146,9 @@ bool AggregateCodec::write_mutable_member(CdrBuffer& b,uint32_t id,bool mu,uint3
     return tx.commit(ok);
 }
 bool AggregateCodec::write_mutable_union(CdrBuffer& b,BodyCodec disc,uint32_t dl,UnionSelector select,uint32_t bl,void* ctx){
+    return write_mutable_union(b,disc,dl,select,bl,ctx,false);
+}
+bool AggregateCodec::write_mutable_union(CdrBuffer& b,BodyCodec disc,uint32_t dl,UnionSelector select,uint32_t bl,void* ctx,bool mu){
     if(!disc||!select)return false;
     CdrBuffer::WriteTransaction tx(b);
     if(!tx.valid())return false;
@@ -154,7 +157,7 @@ bool AggregateCodec::write_mutable_union(CdrBuffer& b,BodyCodec disc,uint32_t dl
     if(v2&&!Xcdr2Codec::begin_delimited(b,marker))return false;
     if(!write_mutable_member(b,0,true,dl,disc,ctx))return false;
     uint32_t id=0;BodyCodec branch=nullptr;
-    if(!select(ctx,id,branch)||(branch&&(!id||!write_mutable_member(b,id,false,bl,branch,ctx))))return false;
+    if(!select(ctx,id,branch)||(branch&&(!id||!write_mutable_member(b,id,mu,bl,branch,ctx))))return false;
     return tx.commit(v2?Xcdr2Codec::end_delimited(b,marker):Xcdr1Codec::write_sentinel(b));
 }
 }

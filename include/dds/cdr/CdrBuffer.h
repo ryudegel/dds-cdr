@@ -165,6 +165,8 @@ private:
     detail::DecodeBudget budget_;
     // Only framing may change the sample boundary within a read transaction.
     friend bool read_encapsulation(CdrBuffer&,WireContext,Encapsulation&);
+    friend class AggregateCodec;
+    friend class Xcdr1Codec;
     friend class ValueCodec; // Composite source validation and bulk sequence charging.
     bool consume_bulk_sequence(size_t count,size_t bytes) noexcept;
     bool aliases_owned(const void*,size_t) const noexcept;

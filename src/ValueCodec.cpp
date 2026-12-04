@@ -80,6 +80,7 @@ namespace {
 bool host_little(){const uint16_t x=1;return *reinterpret_cast<const uint8_t*>(&x)==1;}
 }
 bool ValueCodec::write_float128(CdrBuffer& b,const Float128& bits){
+    if(b.aliases(&bits,bits.size()))return false;
     auto raw=bits;if(host_little())std::reverse(raw.begin(),raw.end());
     return b.write_scalar(raw.data(),16);
 }

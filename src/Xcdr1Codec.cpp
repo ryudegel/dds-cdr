@@ -5,6 +5,7 @@ bool Xcdr1Codec::write_plain_header(CdrBuffer& b,Endianness e){
     return b.version()==CdrVersion::XCDR1 && b.endianness()==e && write_encapsulation(b,Encoding::PLAIN,WireContext::RTPS);
 }
 bool Xcdr1Codec::read_plain_header(CdrBuffer& b,Endianness& e){
+    if(b.aliases(&e,sizeof(e)))return false;
     Encapsulation h;
     if(!inspect_encapsulation(b.input_data(),b.remaining(),WireContext::RTPS,h) ||
        h.version!=CdrVersion::XCDR1 || h.encoding!=Encoding::PLAIN ||

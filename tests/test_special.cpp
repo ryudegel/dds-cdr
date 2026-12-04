@@ -15,6 +15,13 @@ int main(){
     std::vector<uint8_t> golden(v==CdrVersion::XCDR1?8:4,0);golden[0]=1;
     auto wire=one;if(le)std::reverse(wire.begin(),wire.end());
     golden.insert(golden.end(),wire.begin(),wire.end());check(f.bytes()==golden);
+    // F08: real Float128 object backing a borrowed sample; aliasing must
+    // reject without consuming or modifying the object.
+    auto aliased=one;
+    check(f.borrow_input(aliased.data(),aliased.size()));
+    check(!ValueCodec::read_float128(f,aliased)&&f.position()==0&&aliased==one);
+    check(!ValueCodec::write_float128(f,aliased)&&f.position()==0&&aliased==one);
+    check(f.reset_output());
     CdrSizeCalculator c(v);check(c.scalar(1)&&c.scalar(16)&&c.size()==golden.size());
     for(size_t n=1;n<golden.size();++n){check(f.load(golden.data(),n)&&f.seek(1));ValueCodec::Float128 out{};check(!ValueCodec::read_float128(f,out)&&f.position()==1&&out==ValueCodec::Float128{});}
     check(f.load(golden.data(),golden.size())&&f.seek(1));ValueCodec::Float128 out{};check(ValueCodec::read_float128(f,out)&&out==one);
