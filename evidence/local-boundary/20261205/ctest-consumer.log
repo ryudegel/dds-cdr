@@ -1,0 +1,8 @@
+Internal ctest changing into directory: /mnt/data/cdr-local-gate/build-consumer
+Test project /mnt/data/cdr-local-gate/build-consumer
+    Start 1: consumer_boundary
+1/1 Test #1: consumer_boundary ................   Passed    0.00 sec
+
+100% tests passed, 0 tests failed out of 1
+
+Total Test time (real) =   0.00 sec

@@ -54,3 +54,7 @@ The owner clarified that all tests executable in the available environment may a
 
 ## 2026-12-05: Owner post-phase-1 documentation requirement
 After the independent dds-cdr module is judged development-complete (not after SMART DDS product replacement), perform detailed Korean function-level and line-level source annotations and create a Korean developer/user manual. See docs/PHASE1_DOCUMENTATION_PLAN.md for coverage, contracts, offline usage examples and post-comment regression checks. Status PENDING until core completion; this policy update does not start commenting or manual writing, change code, or claim new validation. Keep existing standard-first core scope and no-Actions policy.
+
+## 2026-12-05 — Owner decision to proceed while target environments are built
+
+Vendor SDK/Windows/ARM64/native BE execution is deferred until the relevant environment is available. Continue feasible module and consumer-owned adapter development without waiting. Maintain pinned local candidate, explicit deferred register and targeted regression; do not treat deferral as PASS. If a vendor problem emerges, isolate it to the responsible adapter or generic codec as appropriate; do not force vendor quirks into default normative core. Cross-module and affected peer regression required even for narrow changes. No change to final independent-review, correctness, interoperability or product acceptance gates. Claude quota must not block ongoing development; Gemini results can be triaged when received. No external reviewer submission, Actions or paid resources without approval.

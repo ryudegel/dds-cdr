@@ -35,3 +35,6 @@ Test commit 0e8fd72 adds 64MiB composite 8,388,608-element regression, libFuzzer
 | DV-13 | Linux diagnostic ABI swap PASS; Windows/ARM64/native BE and actual product DLL/SO ABI PENDING/DEFERRED | Exact product boundary and compiler/STL/config, existing client binary without rebuild, symbol/layout/behavior verification; require explicit Strict migration where relied on |
 
 DV-06/07/08/09 and 32-bit conditional remain as previously recorded. No new vendor/Windows execution; prior historical evidence only. See evidence/abi-fuzz/20261205/README.md.
+
+## Owner deferral confirmation (2026-12-05)
+Proceed without waiting for unavailable vendor/target environments. DV-01/02/05/12 remain DEFERRED, to be replayed on exact then-current candidate when environment is ready. Linux forced portable Release 39/39 is additional source-branch evidence only, not native target validation. Consumer boundary diagnostic 1/1 is not actual product integration. DV-11 review remains pending. See evidence/local-boundary/20261205/README.md.
