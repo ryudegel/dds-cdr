@@ -1,0 +1,105 @@
+name: OpenDDS and Cyclone extended UDP interop
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/vendor-network-extensions.yml', 'tests/interop/vendors/mappings/**', 'tests/interop/vendors/extensions/**', 'src/**', 'include/**']
+permissions:
+  contents: read
+jobs:
+  cyclone-udp:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        mapping: ['c', 'cpp']
+        mode: ['legacy','union']
+    steps:
+      - name: Build pinned public C and ISO C++ libraries before private checkout
+        run: |
+          set -eu
+          export GIT_TERMINAL_PROMPT=0 GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
+          for part in cyclonedds cyclonedds-cxx; do
+            case "$part" in
+              cyclonedds) sha=e54e991f75a3e67f8e628da3171122e36ea5b872;;
+              *) sha=20ccaa519ca09a7b1776b8630389aa19ce8da61a;;
+            esac
+            git init "$RUNNER_TEMP/$part"
+            git -C "$RUNNER_TEMP/$part" -c credential.helper= fetch --no-tags --depth=1 "https://github.com/eclipse-cyclonedds/$part.git" "$sha"
+            git -C "$RUNNER_TEMP/$part" checkout --detach FETCH_HEAD
+            test "$(git -C "$RUNNER_TEMP/$part" rev-parse HEAD)" = "$sha"
+            cmake -S "$RUNNER_TEMP/$part" -B "$RUNNER_TEMP/$part-build" -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -DBUILD_EXAMPLES=OFF -DENABLE_SECURITY=OFF -DENABLE_ICEORYX=OFF -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/vendor-install" -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/vendor-install"
+            cmake --build "$RUNNER_TEMP/$part-build" --parallel 2
+            cmake --install "$RUNNER_TEMP/$part-build"
+          done
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build generated type and codec adapter
+        run: |
+          export LD_LIBRARY_PATH="$RUNNER_TEMP/vendor-install/lib"
+          src=tests/interop/vendors/mappings/cyclone
+          opts=""
+          if [ "${{ matrix.mode }}" = union ]; then src=tests/interop/vendors/extensions/cyclone; opts="-DAPPEND_ONLY=ON -DEXT_UNION=ON"; fi
+          cmake -S "$src" -B mapping-build $opts -DNETWORK_PROBES=ON -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/vendor-install"
+          cmake --build mapping-build --target ${{ matrix.mapping }}_network --parallel 2
+      - name: Isolated UDP process pairs
+        run: |
+          export LD_LIBRARY_PATH="$RUNNER_TEMP/vendor-install/lib"
+          export CYCLONEDDS_URI='<CycloneDDS><Domain Id="any"><General><Interfaces><NetworkInterface name="lo"/></Interfaces><AllowMulticast>false</AllowMulticast></General><Discovery><ParticipantIndex>auto</ParticipantIndex><Peers><Peer address="127.0.0.1"/></Peers></Discovery></Domain></CycloneDDS>'
+          kind=MUTABLE1
+          if [ "${{ matrix.mode }}" = union ]; then kind=APPEND_UNION; fi
+          for kind in $kind; do
+            sudo unshare --net bash -eu -c '
+              ip link set lo up
+              export LD_LIBRARY_PATH="$5" CYCLONEDDS_URI="$6"
+              exec setpriv --reuid "$1" --regid "$2" --clear-groups timeout 90s bash -eu -c "
+                ./mapping-build/$3 codec $4 & a=\$!
+                ./mapping-build/$3 vendor $4 & b=\$!
+                trap \"kill \$a \$b 2>/dev/null || true\" EXIT
+                rc=0
+                wait \$a || rc=1
+                wait \$b || rc=1
+                exit \$rc
+              "
+            ' bash "$(id -u)" "$(id -g)" "${{ matrix.mapping }}_network" "$kind" "$LD_LIBRARY_PATH" "$CYCLONEDDS_URI"
+          done
+  opendds-udp:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        modern: ['OFF', 'ON']
+        mode: ['legacy','union']
+    steps:
+      - name: Pull public pinned image before private checkout
+        run: docker pull ghcr.io/opendds/opendds@sha256:4c90445b5829d53e5877bf4fb40c9ba193718aadba3b614532f3849e784e72e2
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build and run isolated Recorder/Replayer and typed endpoints
+        run: |
+          docker run --rm --network none -v "$PWD:/work:ro" -w /work --entrypoint bash ghcr.io/opendds/opendds@sha256:4c90445b5829d53e5877bf4fb40c9ba193718aadba3b614532f3849e784e72e2 -lc '
+            set -e
+            source /opt/OpenDDS/setenv.sh
+            src=tests/interop/vendors/mappings/opendds
+            opts=""; kinds=MUTABLE1
+            if [ "${{ matrix.mode }}" = union ]; then src=tests/interop/vendors/extensions/opendds; opts=-DEXT_UNION=ON; kinds="APPEND_UNION MUTABLE_UNION"; fi
+            cmake -S "$src" $opts -B /tmp/mapping -DMODERN=${{ matrix.modern }} -DNETWORK_PROBES=ON -DCMAKE_BUILD_TYPE=Release
+            cmake --build /tmp/mapping --target network_probe --parallel 2
+            rc=0
+            for kind in $kinds; do
+              timeout 100s bash -c "
+                /tmp/mapping/network_probe codec $kind -DCPSConfigFile tests/interop/vendors/mappings/opendds/rtps.ini & a=\$!
+                /tmp/mapping/network_probe vendor $kind -DCPSConfigFile tests/interop/vendors/mappings/opendds/rtps.ini & b=\$!
+                trap \"kill \$a \$b 2>/dev/null || true\" EXIT
+                rc=0
+                wait \$a || rc=1
+                wait \$b || rc=1
+                exit \$rc
+              " || rc=1
+            done
+            exit "$rc"
+          '

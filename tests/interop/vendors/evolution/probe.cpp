@@ -84,7 +84,7 @@ int main(){
         // Inspect the generated wire independently before attributing a failure.
         dc::CdrBuffer body(v,raw[1]&1?dc::Endianness::LITTLE:dc::Endianness::BIG);
         check(body.borrow_input(raw.data()+4,raw.size()-4),"MU body");
-        size_t end=0;check(dc::Xcdr2Codec::read_delimited_body(body,end)&&end==raw.size()-4,"MU delimiter");
+        size_t end=0;check(dc::Xcdr2Codec::read_delimited(body,end)&&end==raw.size()-4,"MU delimiter");
         bool found=false,marked=false;
         while(body.position()<end){
             dc::MemberHeader h;check(dc::Xcdr2Codec::read_member_header(body,h)&&h.end<=end,"MU header");

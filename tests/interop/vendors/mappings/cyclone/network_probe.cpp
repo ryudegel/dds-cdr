@@ -1,20 +1,32 @@
 #include "extended_sample.h"
+#include "../../extensions/union_codec.h"
 #include <dds/dds.h>
 #include <dds/ddsi/ddsi_serdata.h>
 #include <chrono>
 #include <thread>
 #ifdef CPP_MAPPING
-#include "MappingCpp.hpp"
 #include <dds/dds.hpp>
+#ifdef EXT_NETWORK_UNION
+#include "AppendOnlyExtendedCpp.hpp"
+using AppendUnion=CppAppendUnion;
+#else
+#include "MappingCpp.hpp"
 using Final=MappingCpp;using Append=MappingCppAppend;using Mutable=MappingCppMutable;using Opt=MappingCppOptional;using Union=MappingCppUnion;
+#endif
+#else
+#ifdef EXT_NETWORK_UNION
+#include "AppendOnlyExtendedC.h"
+using AppendUnion=CAppendUnion;
 #else
 #include "MappingC.h"
 using Final=MappingC;using Append=MappingCAppend;using Mutable=MappingCMutable;using Opt=MappingCOptional;using Union=MappingCUnion;
 #endif
+#endif
 using namespace interop;
 using namespace std::chrono_literals;
-enum class Kind{FINAL,APPENDABLE,MUTABLE,OPTIONAL,UNION};
-constexpr auto v=dc::CdrVersion::XCDR2;
+enum class Kind{FINAL,APPENDABLE,MUTABLE,OPTIONAL,UNION,APPEND_UNION};
+template<Kind K>constexpr bool is_union=K==Kind::UNION||K==Kind::APPEND_UNION;
+static auto v=dc::CdrVersion::XCDR2;
 constexpr auto e=dc::Endianness::LITTLE;
 struct Value {Sample s;OptionalSample o;Choice c;};
 template<Kind K>std::vector<Value> values(){
@@ -23,7 +35,7 @@ template<Kind K>std::vector<Value> values(){
         Value x;x.s=sample(n);x.o.text=x.s.text;x.c.text=x.s.text;x.c.disc=1;result.push_back(x);
         if constexpr(K==Kind::OPTIONAL){x.o.present=true;result.push_back(x);}
     }
-    if constexpr(K==Kind::UNION){Value x;x.c.disc=0;x.c.number=0x87654321u;result.push_back(x);}
+    if constexpr(is_union<K>){Value x;x.c.disc=0;x.c.number=0x87654321u;result.push_back(x);}
     return result;
 }
 template<Kind K>constexpr dc::Extensibility ext(){
@@ -39,7 +51,8 @@ template<Kind K>constexpr dc::Encoding enc(){
 template<Kind K>std::vector<uint8_t> wire_encode(const Value& x){
     std::vector<uint8_t> body;
     if constexpr(K==Kind::OPTIONAL)body=optional_encode(v,e,x.o);
-    else if constexpr(K==Kind::UNION)body=choice_encode(v,e,x.c);
+    else if constexpr(K==Kind::APPEND_UNION)body=ext_union_encode(v,e,dc::Extensibility::APPENDABLE,x.c);
+    else if constexpr(is_union<K>)body=choice_encode(v,e,x.c);
     else body=extended_encode(v,e,ext<K>(),x.s);
     dc::CdrBuffer b(v,e);
     check(dc::write_encapsulation(b,enc<K>(),dc::WireContext::RTPS)&&b.write_bytes(body.data(),body.size())&&dc::finish_rtps_encapsulation(b),"frame encode");
@@ -52,28 +65,29 @@ template<Kind K>void wire_decode(const std::vector<uint8_t>& wire,const Value& x
     check(b.borrow_input(wire.data(),wire.size())&&dc::read_encapsulation(b,dc::WireContext::RTPS,h),"network bind");
     const std::vector<uint8_t> body(wire.begin()+b.position(),wire.begin()+b.position()+b.remaining());
     if constexpr(K==Kind::OPTIONAL)optional_decode(h.version,h.endian,body,x.o);
-    else if constexpr(K==Kind::UNION)choice_decode(h.version,h.endian,body,x.c);
-    else extended_decode(h.version,h.endian,ext<K>(),body,x.s);
+    else if constexpr(K==Kind::APPEND_UNION)ext_union_decode(h.version,h.endian,dc::Extensibility::APPENDABLE,body,x.c);
+    else if constexpr(is_union<K>)choice_decode(h.version,h.endian,body,x.c);
+    else extended_decode(h.version,h.endian,ext<K>(),body,x.s,v==dc::CdrVersion::XCDR1&&K==Kind::MUTABLE?dc::Xcdr1MutableProfile::PADDED_LENGTH:dc::Xcdr1MutableProfile::STRICT);
 }
 template<Kind K,class T>void fill(T& t,Value& x){
 #ifdef CPP_MAPPING
     if constexpr(K==Kind::OPTIONAL){t.tag(x.o.tag);t.text(x.o.text);if(x.o.present)t.opt()=x.o.opt;}
-    else if constexpr(K==Kind::UNION){if(x.c.disc==0)t.choice().number(x.c.number);else t.choice().text(x.c.text);}
+    else if constexpr(is_union<K>){if(x.c.disc==0)t.choice().number(x.c.number);else t.choice().text(x.c.text);}
     else{t.tag(x.s.tag);t.stamp(x.s.stamp);t.text(x.s.text);}
 #else
     if constexpr(K==Kind::OPTIONAL){t.tag=x.o.tag;t.text=x.o.text.data();t.opt=x.o.present?&x.o.opt:nullptr;}
-    else if constexpr(K==Kind::UNION){t.choice._d=x.c.disc;if(x.c.disc==0)t.choice._u.number=x.c.number;else t.choice._u.text=x.c.text.data();}
+    else if constexpr(is_union<K>){t.choice._d=x.c.disc;if(x.c.disc==0)t.choice._u.number=x.c.number;else t.choice._u.text=x.c.text.data();}
     else{t.tag=x.s.tag;t.stamp=x.s.stamp;t.text=x.s.text.data();}
 #endif
 }
 template<Kind K,class T>bool verify(const T& t,const Value& x){
 #ifdef CPP_MAPPING
     if constexpr(K==Kind::OPTIONAL)return t.tag()==x.o.tag&&t.text()==x.o.text&&bool(t.opt())==x.o.present&&(!x.o.present||*t.opt()==x.o.opt);
-    else if constexpr(K==Kind::UNION)return t.choice()._d()==x.c.disc&&(x.c.disc==0?t.choice().number()==x.c.number:t.choice().text()==x.c.text);
+    else if constexpr(is_union<K>)return t.choice()._d()==x.c.disc&&(x.c.disc==0?t.choice().number()==x.c.number:t.choice().text()==x.c.text);
     else return t.tag()==x.s.tag&&t.stamp()==x.s.stamp&&t.text()==x.s.text;
 #else
     if constexpr(K==Kind::OPTIONAL)return t.tag==x.o.tag&&t.text&&x.o.text==t.text&&bool(t.opt)==x.o.present&&(!x.o.present||*t.opt==x.o.opt);
-    else if constexpr(K==Kind::UNION)return t.choice._d==x.c.disc&&(x.c.disc==0?t.choice._u.number==x.c.number:t.choice._u.text&&x.c.text==t.choice._u.text);
+    else if constexpr(is_union<K>)return t.choice._d==x.c.disc&&(x.c.disc==0?t.choice._u.number==x.c.number:t.choice._u.text&&x.c.text==t.choice._u.text);
     else return t.tag==x.s.tag&&t.stamp==x.s.stamp&&t.text&&x.s.text==t.text;
 #endif
 }
@@ -118,7 +132,7 @@ template<Kind K,class T>void run(bool custom,const std::string& label
     dds::topic::Topic<T> tx_topic(participant,tx),rx_topic(participant,rx);
     dds::pub::Publisher pub(participant);dds::sub::Subscriber sub(participant);
     using namespace dds::core::policy;
-    const DataRepresentation repr(DataRepresentationIdSeq{DataRepresentationId::XCDR2});
+    const DataRepresentation repr(DataRepresentationIdSeq{v==dc::CdrVersion::XCDR1?static_cast<DataRepresentationId>(DDS_DATA_REPRESENTATION_XCDR1):DataRepresentationId::XCDR2});
     auto wq=pub.default_datawriter_qos();wq<<Reliability::Reliable()<<History::KeepAll()<<repr;
     auto rq=sub.default_datareader_qos();rq<<Reliability::Reliable()<<History::KeepAll()<<repr;
     dds::pub::DataWriter<T> typed_writer(pub,tx_topic,wq);dds::sub::DataReader<T> typed_reader(sub,rx_topic,rq);
@@ -129,7 +143,7 @@ template<Kind K,class T>void run(bool custom,const std::string& label
     check(tx_topic>0&&rx_topic>0,"topics");
     auto* qos=dds_create_qos();check(qos!=nullptr,"qos");
     dds_qset_reliability(qos,DDS_RELIABILITY_RELIABLE,DDS_SECS(5));dds_qset_history(qos,DDS_HISTORY_KEEP_ALL,0);
-    const dds_data_representation_id_t repr=DDS_DATA_REPRESENTATION_XCDR2;dds_qset_data_representation(qos,1,&repr);
+    const dds_data_representation_id_t repr=v==dc::CdrVersion::XCDR1?DDS_DATA_REPRESENTATION_XCDR1:DDS_DATA_REPRESENTATION_XCDR2;dds_qset_data_representation(qos,1,&repr);
     const auto writer=dds_create_writer(participant,tx_topic,qos,nullptr),reader=dds_create_reader(participant,rx_topic,qos,nullptr);
     dds_delete_qos(qos);check(writer>0&&reader>0,"endpoints");
 #endif
@@ -182,10 +196,15 @@ int main(int argc,char** argv){
 #else
 #define RUN(K,T,D) run<Kind::K,T>(custom,kind,D)
 #endif
-    if(kind=="FINAL"){RUN(FINAL,Final,MappingC_desc);}
+#ifdef EXT_NETWORK_UNION
+    if(kind=="APPEND_UNION"){RUN(APPEND_UNION,AppendUnion,CAppendUnion_desc);}
+#else
+    if(kind=="MUTABLE1"){v=dc::CdrVersion::XCDR1;RUN(MUTABLE,Mutable,MappingCMutable_desc);}
+    else if(kind=="FINAL"){RUN(FINAL,Final,MappingC_desc);}
     else if(kind=="APPENDABLE"){RUN(APPENDABLE,Append,MappingCAppend_desc);}
     else if(kind=="MUTABLE"){RUN(MUTABLE,Mutable,MappingCMutable_desc);}
     else if(kind=="OPTIONAL"){RUN(OPTIONAL,Opt,MappingCOptional_desc);}
     else if(kind=="UNION"){RUN(UNION,Union,MappingCUnion_desc);}
+#endif
     else check(false,"unknown kind");
 }
