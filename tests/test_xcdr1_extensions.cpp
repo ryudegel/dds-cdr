@@ -111,6 +111,20 @@ int main(){
         ParameterHeader h;
         check(Xcdr1Codec::read_parameter_header(b,h)&&h.id==0x3f04&&!h.must_understand&&h.end==known.size());
         check(b.reset_output());
+        // R26-08: recognized PID_EXTENDED has an exactly eight-byte
+        // extension in both supported profiles, not an extensible header.
+        for(auto profile:{Xcdr1ParameterProfile::STRICT,Xcdr1ParameterProfile::OPENDDS_LEGACY_USER_TYPE})
+        for(uint32_t length:{0u,4u,7u,8u,9u,12u,65535u}){
+            std::vector<uint8_t> raw;
+            header(raw,profile==Xcdr1ParameterProfile::STRICT?0x7f01u:0xff01u,length,le);
+            word(raw,1,4,le);word(raw,4,4,le);word(raw,7,4,le);
+            check(b.borrow_input(raw.data(),raw.size()));
+            h={99,true,true,123};
+            const bool ok=Xcdr1Codec::read_parameter_header(b,h,profile);
+            check(ok==(length==8));
+            if(ok)check(h.id==1&&h.end==16&&b.position()==12&&get(b,nullptr));
+            else check(h.id==99&&h.must_understand&&h.sentinel&&h.end==123&&b.position()==0);
+        }
         // Unsupported future flag bits, malformed slength, oversized llength.
         for(unsigned kind=0;kind<3;++kind){
             std::vector<uint8_t> raw;

@@ -2,7 +2,6 @@
 #include "dds/cdr/Xcdr2Codec.h"
 #include "dds/cdr/Xcdr1Codec.h"
 #include "dds/cdr/ValueCodec.h"
-#include <utility>
 #include "dds/cdr/detail/MutableMemberTracker.h"
 #include "dds/cdr/detail/Xcdr1Compat.h"
 #include <optional>

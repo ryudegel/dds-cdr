@@ -85,6 +85,36 @@ int main(){
         auto fail=[](CdrBuffer& x,size_t,void*){uint32_t key=7;check(x.write_scalar(&key,4));return false;};
         check(!CollectionCodec::write(b,CollectionKind::MAP,false,1,2,fail,nullptr,profile)&&b.bytes().empty()&&b.position()==0);
     }
+    // R26-08: real schema-classification fixtures. A primitive pair has
+    // a count only; a string key makes the pair nonprimitive, even when
+    // the value is primitive. The older profile-invariance tests below
+    // intentionally treat the primitive flag as an opaque API input.
+    for(auto v:{CdrVersion::XCDR1,CdrVersion::XCDR2})
+    for(auto e:{Endianness::LITTLE,Endianness::BIG})
+    for(auto profile:{Xcdr2MapProfile::XTYPES_1_3_PRINTED,Xcdr2MapProfile::COUNTED})
+    for(bool primitive:{false,true}){
+        const bool le=e==Endianness::LITTLE;
+        const bool delimited=v==CdrVersion::XCDR2&&!primitive;
+        std::vector<uint8_t> body;
+        if(!delimited||profile==Xcdr2MapProfile::COUNTED)word(body,1,le);
+        if(primitive)word(body,7,le);
+        else {word(body,2,le);body.insert(body.end(),{'A',0,0,0});}
+        word(body,9,le);
+        std::vector<uint8_t> expected;
+        if(delimited)word(expected,static_cast<uint32_t>(body.size()),le);
+        expected.insert(expected.end(),body.begin(),body.end());
+        auto write_pair=[](CdrBuffer& b,size_t,void* p){
+            uint32_t key=7,value=9;
+            return (*static_cast<bool*>(p)?b.write_scalar(&key,4):ValueCodec::write_string(b,"A",1))&&b.write_scalar(&value,4);
+        };
+        auto read_pair=[](CdrBuffer& b,size_t,void* p){
+            uint32_t key=0,value=0;std::string s;
+            return (*static_cast<bool*>(p)?b.read_scalar(&key,4)&&key==7:ValueCodec::read_string(b,s,1)&&s=="A")&&b.read_scalar(&value,4)&&value==9;
+        };
+        CdrBuffer b(v,e);check(CollectionCodec::write(b,CollectionKind::MAP,primitive,1,1,write_pair,&primitive,profile)&&b.bytes()==expected);
+        check(b.borrow_input(expected.data(),expected.size()));size_t count=99;
+        check(CollectionCodec::read(b,CollectionKind::MAP,primitive,0,1,read_pair,&primitive,count,profile)&&count==1&&b.remaining()==0);
+    }
     // Profile does not alter XCDR1 or primitive map/sequence/array encodings.
     for(auto v:{CdrVersion::XCDR1,CdrVersion::XCDR2})
     for(auto e:{Endianness::LITTLE,Endianness::BIG})

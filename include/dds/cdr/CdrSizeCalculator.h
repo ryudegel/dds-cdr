@@ -10,6 +10,8 @@ public:
     bool string(size_t length);
     bool wstring(size_t length);
     bool sequence(size_t count,size_t width);
+    // Four-octet sample framing, matching write_encapsulation in either
+    // engine context; not a standalone two-octet ENC_HEADER size.
     bool encapsulation();
     // Requires prior encapsulation(). Match the writer: a successful
     // nonzero RTPS padding finalization cannot be repeated; zero padding

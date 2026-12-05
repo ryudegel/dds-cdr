@@ -13,6 +13,11 @@ enum class Xcdr2MapProfile { XTYPES_1_3_PRINTED, COUNTED };
 using ElementCodec=bool (*)(CdrBuffer&,size_t,void*);
 class CollectionCodec {
 public:
+    // The caller supplies schema classification: for ARRAY/SEQUENCE,
+    // primitive means a primitive element type; for MAP, both key and
+    // value must be primitive (e.g. map<string, int32> is false).
+    // XCDR2 nonprimitive collections are delimited. Map profile selection
+    // affects only nonprimitive XCDR2 maps, never primitive maps.
     static bool write(CdrBuffer&,CollectionKind,bool primitive,size_t count,size_t bound,ElementCodec,void*);
     static bool read(CdrBuffer&,CollectionKind,bool primitive,size_t array_count,size_t bound,ElementCodec,void*,size_t& count);
     // The existing overloads retain the 1.3 printed Rule 15 behavior.

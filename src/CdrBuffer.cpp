@@ -2,7 +2,6 @@
 #include <algorithm>
 #include <cstring>
 #include <limits>
-#include <functional>
 #ifdef _MSC_VER
 #include <intrin.h>
 #endif

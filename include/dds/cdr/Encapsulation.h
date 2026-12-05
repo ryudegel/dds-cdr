@@ -2,6 +2,10 @@
 #include "CdrBuffer.h"
 namespace dds::cdr {
 enum class Encoding : uint8_t { PLAIN, DELIMITED, PARAMETER_LIST };
+// Both contexts here use four-octet sample framing. RTPS uses Table 60
+// identifiers and RTPS options; XTYPES uses Table 39 identifiers plus two
+// zero option octets (this engine's non-RTPS framing profile). The latter
+// is not the standalone two-octet XTypes 1.3 ENC_HEADER operation.
 enum class WireContext : uint8_t { RTPS, XTYPES };
 // Explicit receive policy only. XTypes non-RTPS options remain strict.
 enum class RtpsOptionsPolicy : uint8_t { STRICT, IGNORE_UNASSIGNED };

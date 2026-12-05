@@ -1,5 +1,7 @@
 cmake_minimum_required(VERSION 3.16)
 project(dds_cdr LANGUAGES CXX)
+# Consumer-internal OBJECT target: not a separately exported shared-library ABI.
+# Consumers own the external API, compiler/STL compatibility and DLL/DSO boundary.
 add_library(dds_cdr OBJECT src/CdrBuffer.cpp src/CdrBufferStorage.cpp src/Xcdr1Codec.cpp src/Xcdr2Codec.cpp src/Encapsulation.cpp src/ValueCodec.cpp src/CollectionCodec.cpp src/AggregateCodec.cpp src/MutableUnionReader.cpp src/CdrSizeCalculator.cpp)
 target_compile_features(dds_cdr PUBLIC cxx_std_17)
 target_include_directories(dds_cdr PUBLIC include)

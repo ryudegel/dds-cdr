@@ -1,5 +1,6 @@
 #include "dds/cdr/Encapsulation.h"
 #include "dds/cdr/Xcdr1Codec.h"
+#include "dds/cdr/CdrSizeCalculator.h"
 #include <array>
 #include <cstdlib>
 using namespace dds::cdr;
@@ -62,6 +63,24 @@ int main(){
             check(b.reset_output());
         }
         check(write_encapsulation(b,enc,WireContext::XTYPES));
+        // R26-08: independent expected Table 39 identifier and explicit
+        // zero options, including size calculator/origin parity.
+        const unsigned base_id=v==CdrVersion::XCDR1?(enc==Encoding::PLAIN?0u:2u):
+            (enc==Encoding::PLAIN?0x10u:enc==Encoding::PARAMETER_LIST?0x12u:0x14u);
+        const std::vector<uint8_t> expected{0,static_cast<uint8_t>(base_id+(e==Endianness::LITTLE)),0,0};
+        check(b.bytes()==expected&&b.position()==4);
+        CdrSizeCalculator calc(v);check(calc.encapsulation()&&calc.size()==4);
+        const uint64_t value=0x0102030405060708ULL;
+        check(b.write_scalar(&value,8)&&calc.scalar(8)&&calc.size()==12&&b.bytes().size()==12);
+        auto xtypes_sample=b.bytes();Encapsulation parsed;parsed.padding=99;
+        for(size_t n=0;n<4;++n){
+            check(!inspect_encapsulation(xtypes_sample.data(),n,WireContext::XTYPES,parsed)&&parsed.padding==99);
+            check(b.borrow_input(xtypes_sample.data(),n));
+            check(!read_encapsulation(b,WireContext::XTYPES,parsed)&&b.position()==0&&parsed.padding==99);
+        }
+        check(b.borrow_input(xtypes_sample.data(),xtypes_sample.size())&&read_encapsulation(b,WireContext::XTYPES,parsed));
+        uint64_t decoded=0;check(parsed.encoding==enc&&parsed.padding==0&&b.position()==4&&b.read_scalar(&decoded,8)&&decoded==value&&b.remaining()==0);
+        check(b.reset_output()&&write_encapsulation(b,enc,WireContext::XTYPES));
         auto raw=b.bytes();
         raw.at(2)=1;
         Encapsulation out;
