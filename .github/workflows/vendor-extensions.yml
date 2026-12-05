@@ -1,0 +1,74 @@
+name: Vendor extension diagnostic interop
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/vendor-extensions.yml', 'tests/interop/vendors/extensions/**']
+permissions:
+  contents: read
+jobs:
+  opendds-extension:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        modern: ['OFF','ON']
+        union: ['OFF','ON']
+    steps:
+      - name: Pull pinned public image
+        run: docker pull ghcr.io/opendds/opendds@sha256:4c90445b5829d53e5877bf4fb40c9ba193718aadba3b614532f3849e784e72e2
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compile and run independently, offline
+        run: |
+          docker run --rm --network none -v "$PWD:/work:ro" -w /work --entrypoint bash ghcr.io/opendds/opendds@sha256:4c90445b5829d53e5877bf4fb40c9ba193718aadba3b614532f3849e784e72e2 -lc '
+            set -e
+            source /opt/OpenDDS/setenv.sh
+            cmake -S tests/interop/vendors/extensions/opendds -B /tmp/ext -DMODERN=${{ matrix.modern }} -DEXT_UNION=${{ matrix.union }} -DCMAKE_BUILD_TYPE=Release
+            cmake --build /tmp/ext --parallel 2
+            if [ "${{ matrix.union }}" = ON ]; then modes="APPEND_UNION MUTABLE_UNION"; else modes="APPENDABLE1 MUTABLE1"; fi
+            rc=0
+            for mode in $modes; do /tmp/ext/ext_probe "$mode" || rc=1; done
+            exit "$rc"
+          '
+  cyclone-extension:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        union: ['OFF','ON']
+    steps:
+      - name: Build pinned public C and ISO C++ libraries before private checkout
+        run: |
+          set -eu
+          export GIT_TERMINAL_PROMPT=0 GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
+          for part in cyclonedds cyclonedds-cxx; do
+            case "$part" in
+              cyclonedds) sha=e54e991f75a3e67f8e628da3171122e36ea5b872;;
+              *) sha=20ccaa519ca09a7b1776b8630389aa19ce8da61a;;
+            esac
+            git init "$RUNNER_TEMP/$part"
+            git -C "$RUNNER_TEMP/$part" -c credential.helper= fetch --no-tags --depth=1 "https://github.com/eclipse-cyclonedds/$part.git" "$sha"
+            git -C "$RUNNER_TEMP/$part" checkout --detach FETCH_HEAD
+            test "$(git -C "$RUNNER_TEMP/$part" rev-parse HEAD)" = "$sha"
+            cmake -S "$RUNNER_TEMP/$part" -B "$RUNNER_TEMP/$part-build" -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -DBUILD_EXAMPLES=OFF -DENABLE_SECURITY=OFF -DENABLE_ICEORYX=OFF -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/vendor-install" -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/vendor-install"
+            cmake --build "$RUNNER_TEMP/$part-build" --parallel 2
+            cmake --install "$RUNNER_TEMP/$part-build"
+          done
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compile and run independently, offline
+        run: |
+          export LD_LIBRARY_PATH="$RUNNER_TEMP/vendor-install/lib"
+          cmake -S tests/interop/vendors/extensions/cyclone -B ext-build -DEXT_UNION=${{ matrix.union }} -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/vendor-install"
+          cmake --build ext-build --parallel 2
+          if [ "${{ matrix.union }}" = ON ]; then modes="APPEND_UNION MUTABLE_UNION"; else modes="MUTABLE1 OPTIONAL1"; fi
+          rc=0
+          for probe in c_probe cpp_probe; do
+            for mode in $modes; do
+              sudo unshare --net --setuid "$(id -u)" --setgid "$(id -g)" env LD_LIBRARY_PATH="$LD_LIBRARY_PATH" ./ext-build/"$probe" "$mode" || rc=1
+            done
+          done
+          exit "$rc"
