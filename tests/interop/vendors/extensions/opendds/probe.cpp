@@ -17,7 +17,14 @@ void cross(const char* label,dc::CdrVersion v,dc::Endianness e,T& value,const st
     ACE_Message_Block mb(512u*1024u);std::memset(mb.wr_ptr(),0,mb.space());
     od::Serializer writer(&mb,enc);check(writer<<value,"OpenDDS generated write");
     const auto* p=reinterpret_cast<const uint8_t*>(mb.rd_ptr());
-    const std::vector<uint8_t> vendor(p,p+mb.length());decode_ours(vendor);
+    const std::vector<uint8_t> vendor(p,p+mb.length());
+    if(std::string(label)=="MUTABLE1"){
+        std::cout<<"MUTABLE1 vendor_size="<<vendor.size()<<" ours_size="<<ours.size()<<" vendor_prefix=";
+        for(size_t i=0;i<vendor.size()&&i<64;++i)std::cout<<unsigned(vendor[i])<<",";
+        std::cout<<" ours_prefix=";for(size_t i=0;i<ours.size()&&i<64;++i)std::cout<<unsigned(ours[i])<<",";
+        std::cout<<std::endl;
+    }
+    decode_ours(vendor);
     ACE_Message_Block input(ours.size());check(input.copy(reinterpret_cast<const char*>(ours.data()),ours.size())==0,"bind");
     od::Serializer reader(&input,enc);T out;
     check(reader>>out,"OpenDDS generated read");check(verify(out)&&input.length()==0,"OpenDDS generated equality/consumption");

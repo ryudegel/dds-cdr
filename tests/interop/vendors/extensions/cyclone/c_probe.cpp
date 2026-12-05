@@ -1,5 +1,7 @@
 #include "../union_codec.h"
-#ifdef EXT_UNION
+#if defined(APPEND_ONLY)
+#include "AppendOnlyExtendedC.h"
+#elif defined(EXT_UNION)
 #include "ExtendedC.h"
 #else
 #include "MappingC.h"
@@ -23,6 +25,13 @@ void cross(const char* label,const dds_topic_descriptor_t& td,T& value,dc::CdrVe
         dds_ostreamBE_t os{};dds_ostreamBE_init(&os,&alloc,0,version);
         check(dds_stream_write_sampleBE(&os,&alloc,&value,&desc),"Cyclone C BE write");
         vendor.assign(os.x.m_buffer,os.x.m_buffer+os.x.m_index);dds_ostreamBE_fini(&os,&alloc);
+    }
+
+    if(std::string(label)=="MUTABLE1"){
+        std::cout<<"MUTABLE1 vendor_size="<<vendor.size()<<" ours_size="<<ours.size()<<" vendor_prefix=";
+        for(size_t i=0;i<vendor.size()&&i<64;++i)std::cout<<unsigned(vendor[i])<<",";
+        std::cout<<" ours_prefix=";for(size_t i=0;i<ours.size()&&i<64;++i)std::cout<<unsigned(ours[i])<<",";
+        std::cout<<std::endl;
     }
     decode_ours(vendor);
     auto normalized=ours;uint32_t actual=0;
@@ -54,7 +63,9 @@ int main(int argc,char** argv){
         const auto v=dc::CdrVersion::XCDR2;
         for(int d:{0,1}){Choice c;c.disc=d;c.text=s.text;
             if(mode=="APPEND_UNION")union_case<CAppendUnion>(mode.c_str(),CAppendUnion_desc,v,e,dc::Extensibility::APPENDABLE,c);
+#ifndef APPEND_ONLY
             else if(mode=="MUTABLE_UNION")union_case<CMutableUnion>(mode.c_str(),CMutableUnion_desc,v,e,dc::Extensibility::MUTABLE,c);
+#endif
             else check(false,"union mode");
         }
 #else

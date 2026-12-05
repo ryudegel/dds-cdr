@@ -37,7 +37,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        union: ['OFF','ON']
+        include:
+          - union: 'OFF'
+            append: 'OFF'
+          - union: 'ON'
+            append: 'ON'
+          - union: 'ON'
+            append: 'OFF'
     steps:
       - name: Build pinned public C and ISO C++ libraries before private checkout
         run: |
@@ -62,9 +68,9 @@ jobs:
       - name: Compile and run independently, offline
         run: |
           export LD_LIBRARY_PATH="$RUNNER_TEMP/vendor-install/lib"
-          cmake -S tests/interop/vendors/extensions/cyclone -B ext-build -DEXT_UNION=${{ matrix.union }} -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/vendor-install"
+          cmake -S tests/interop/vendors/extensions/cyclone -B ext-build -DEXT_UNION=${{ matrix.union }} -DAPPEND_ONLY=${{ matrix.append }} -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/vendor-install"
           cmake --build ext-build --parallel 2
-          if [ "${{ matrix.union }}" = ON ]; then modes="APPEND_UNION MUTABLE_UNION"; else modes="MUTABLE1 OPTIONAL1"; fi
+          if [ "${{ matrix.append }}" = ON ]; then modes="APPEND_UNION"; elif [ "${{ matrix.union }}" = ON ]; then modes="APPEND_UNION MUTABLE_UNION"; else modes="MUTABLE1 OPTIONAL1"; fi
           rc=0
           for probe in c_probe cpp_probe; do
             for mode in $modes; do

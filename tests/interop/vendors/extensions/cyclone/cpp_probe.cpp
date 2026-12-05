@@ -1,5 +1,7 @@
 #include "../union_codec.h"
-#ifdef EXT_UNION
+#if defined(APPEND_ONLY)
+#include "AppendOnlyExtendedCpp.hpp"
+#elif defined(EXT_UNION)
 #include "ExtendedCpp.hpp"
 #else
 #include "MappingCpp.hpp"
@@ -16,6 +18,13 @@ void cross(const char* label,dc::CdrVersion v,dc::Endianness e,T& value,const st
     std::vector<uint8_t> vendor(measure.position(),0);
     Stream writer(order);writer.set_buffer(vendor.data(),vendor.size());
     check(write(writer,value,key_mode::not_key)&&writer.position()==vendor.size(),"Cyclone C++ write");
+
+    if(std::string(label)=="MUTABLE1"){
+        std::cout<<"MUTABLE1 vendor_size="<<vendor.size()<<" ours_size="<<ours.size()<<" vendor_prefix=";
+        for(size_t i=0;i<vendor.size()&&i<64;++i)std::cout<<unsigned(vendor[i])<<",";
+        std::cout<<" ours_prefix=";for(size_t i=0;i<ours.size()&&i<64;++i)std::cout<<unsigned(ours[i])<<",";
+        std::cout<<std::endl;
+    }
     decode_ours(vendor);auto input=ours;Stream reader(order);reader.set_buffer(input.data(),input.size());T out;
     check(read(reader,out,key_mode::not_key)&&reader.position()==input.size()&&verify(out),"Cyclone C++ read");
     std::cout<<"SERIALIZATION PASS Cyclone ISO C++ "<<label<<" XCDR"<<(v==dc::CdrVersion::XCDR1?1:2)<<" "<<(e==dc::Endianness::LITTLE?"LE":"BE")<<" bytes="<<ours.size()<<" exact="<<(ours==vendor)<<std::endl;
@@ -40,7 +49,9 @@ int main(int argc,char** argv){
         const auto v=dc::CdrVersion::XCDR2;
         for(int d:{0,1}){Choice c;c.disc=d;c.text=s.text;
             if(mode=="APPEND_UNION")union_case<CppAppendUnion>(mode.c_str(),v,e,dc::Extensibility::APPENDABLE,c);
+#ifndef APPEND_ONLY
             else if(mode=="MUTABLE_UNION")union_case<CppMutableUnion>(mode.c_str(),v,e,dc::Extensibility::MUTABLE,c);
+#endif
             else check(false,"union mode");
         }
 #else

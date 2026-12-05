@@ -47,7 +47,17 @@ template<Kind K>std::vector<uint8_t> encode_wire(const Value& x){
     check(dc::write_encapsulation(b,enc<K>(),dc::WireContext::RTPS)&&b.write_bytes(raw.data(),raw.size())&&dc::finish_rtps_encapsulation(b),"wire encode");
     return b.bytes();
 }
-template<Kind K>void decode_wire(const std::vector<uint8_t>& wire,const Value& x){
+template<Kind K>void decode_wire(const std::vector<uint8_t>& recorded,const Value& x){
+    // OpenDDS Recorder exposes logical payload without RTPS alignment bytes,
+    // while the encapsulation options retain the original pad count.
+    // Reconstitute only that exact, bounded shape at the Recorder boundary.
+    auto wire=recorded;
+    if(wire.size()>=4&&wire.size()%4){
+        const auto pad=static_cast<size_t>(wire[3]&3u);
+        check(pad==(4-wire.size()%4)%4,"Recorder missing pad metadata");
+        wire.insert(wire.end(),pad,0);
+        std::cout<<"Recorder reconstructed tail="<<pad<<std::endl;
+    }
     dc::Encapsulation h;
     const bool inspected=dc::inspect_encapsulation(wire.data(),wire.size(),dc::WireContext::RTPS,h,dc::RtpsOptionsPolicy::IGNORE_UNASSIGNED);
     if(!inspected||h.version!=v||h.encoding!=enc<K>()){
