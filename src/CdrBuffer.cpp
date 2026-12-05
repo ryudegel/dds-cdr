@@ -236,7 +236,18 @@ bool CdrBuffer::read_scalar(void* v,size_t w){
 }
 bool CdrBuffer::write_bytes(const uint8_t* v,size_t n){
     if(borrowed_||(read_depth_||payload_end_!=SIZE_MAX||!limits_.empty()) || pos_!=data_.size() || pos_>limit_ || n>limit_-pos_ || (!v && n)) return false;
-    if(n){ if(aliases(v,n)){const auto q=reinterpret_cast<uintptr_t>(v),base=reinterpret_cast<uintptr_t>(data_.data());if(q<base||q-base>data_.size()||n>data_.size()-(q-base))return false;std::vector<uint8_t> tmp(v,v+n); data_.insert(data_.end(),tmp.begin(),tmp.end());}else data_.insert(data_.end(),v,v+n); }
+    if(n){
+        if(aliases(v,n)){
+            const auto q=reinterpret_cast<uintptr_t>(v),base=reinterpret_cast<uintptr_t>(data_.data());
+            if(q<base||q-base>data_.size()||n>data_.size()-(q-base))return false;
+            const size_t offset=q-base;
+            // Resize constructs live byte objects and may relocate storage.
+            // Recover the source from its offset, not the invalidated pointer.
+            // The appended destination is disjoint from the old live range.
+            data_.resize(pos_+n);
+            std::memcpy(data_.data()+pos_,data_.data()+offset,n);
+        }else data_.insert(data_.end(),v,v+n);
+    }
     pos_+=n; return true;
 }
 bool CdrBuffer::read_bytes(uint8_t* v,size_t n){

@@ -129,18 +129,21 @@ bool ValueCodec::read_wstring(CdrBuffer& b,std::u16string& s,size_t bound){
     if(!count){if(!tx.commit(true))return false;s.clear();return true;}
     size_t pad=0;
     if(!b.padding(2,pad)||pad>b.remaining()||n>b.remaining()-pad)return false;
+    // Reject malformed wire data before allocating or publishing, even when
+    // the caller's destination has insufficient capacity. The input remains
+    // immutable for the entire read; no typed view of wire bytes is formed.
+    const auto* first=b.input_data()+b.position()+pad;
+    if(!detail::valid_utf16_wire(first,count,b.endianness()==Endianness::LITTLE,b.string_validation()==StringValidation::Strict))return false;
     if(count<=s.capacity()){
-        // Validate wire units before changing caller-owned storage. No typed
-        // unaligned reads. Resize has strong exception guarantee; the only
-        // subsequent operations are a validated copy and transaction commit.
-        const auto* first=b.input_data()+b.position()+pad;
-        if(!detail::valid_utf16_wire(first,count,b.endianness()==Endianness::LITTLE,b.string_validation()==StringValidation::Strict))return false;
+        // Resize has strong exception guarantee; the only subsequent
+        // operations are a validated copy and transaction commit.
         s.resize(count);
         b.copy_validated_array(s.data(),count,2,pad,b.swap_needed());
         return tx.commit(true);
     }
     std::u16string tmp(count,u'\0');
-    if(!b.read_array(tmp.data(),tmp.size(),2)||!detail::valid_utf16_string(tmp,b.string_validation()==StringValidation::Strict)||!tx.commit(true))return false;
+    b.copy_validated_array(tmp.data(),count,2,pad,b.swap_needed());
+    if(!tx.commit(true))return false;
     s.swap(tmp);return true;
 }
 static_assert(sizeof(ValueCodec::Float128)==16,"Float128 requires contiguous 16-byte representation");

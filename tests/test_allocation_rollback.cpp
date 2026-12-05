@@ -1,0 +1,114 @@
+#include "dds/cdr/ValueCodec.h"
+#include "dds/cdr/AggregateCodec.h"
+#include <cstdlib>
+#include <new>
+#include <iostream>
+#include <algorithm>
+#include <stdexcept>
+using namespace dds::cdr;
+// Single-threaded test only. No allocation instrumentation in the engine.
+namespace {
+bool armed=false; size_t attempts=0,fail_at=0;
+void begin(size_t fail=0){attempts=0;fail_at=fail;armed=true;}
+size_t end(){armed=false;return attempts;}
+void check(bool ok){if(!ok)std::abort();}
+}
+#if defined(_MSC_VER)
+#define CDR_TEST_NOINLINE __declspec(noinline)
+#else
+#define CDR_TEST_NOINLINE __attribute__((noinline))
+#endif
+CDR_TEST_NOINLINE void* operator new(size_t n){
+    if(armed&&++attempts==fail_at)throw std::bad_alloc();
+    if(void* p=std::malloc(n?n:1))return p;
+    throw std::bad_alloc();
+}
+CDR_TEST_NOINLINE void* operator new[](size_t n){return ::operator new(n);}
+CDR_TEST_NOINLINE void operator delete(void* p) noexcept {std::free(p);}
+CDR_TEST_NOINLINE void operator delete[](void* p) noexcept {std::free(p);}
+CDR_TEST_NOINLINE void operator delete(void* p,size_t) noexcept {std::free(p);}
+CDR_TEST_NOINLINE void operator delete[](void* p,size_t) noexcept {std::free(p);}
+namespace {
+size_t injected=0, zero_alloc=0;
+template<class F> void expect_alloc_failure(F f,size_t index){
+    begin(index);bool caught=false;
+    try{(void)f();}catch(const std::bad_alloc&){caught=true;}catch(...){end();throw;}
+    const auto n=end();check(caught&&n==index);++injected;
+}
+template<class F> void expect_no_alloc(F f,bool expected){
+    begin(1);bool result=false;bool caught=false;
+    try{result=f();}catch(const std::bad_alloc&){caught=true;}catch(...){end();throw;}
+    const auto n=end();check(!caught&&n==0&&result==expected);++zero_alloc;
+}
+void word(std::vector<uint8_t>& out,uint32_t x,unsigned w,Endianness e){for(unsigned i=0;i<w;++i)out.push_back(static_cast<uint8_t>(x>>(8*(e==Endianness::LITTLE?i:w-1-i))));}
+}
+int main(){
+    for(auto v:{CdrVersion::XCDR1,CdrVersion::XCDR2})for(auto e:{Endianness::LITTLE,Endianness::BIG}){
+        constexpr size_t n=65539;
+        CdrBuffer b(v,e);
+        const std::string narrow(n,'A');
+        const std::u16string wide(n,u'\ud55c');
+        std::vector<uint8_t> values(n*8);for(size_t i=0;i<values.size();++i)values[i]=static_cast<uint8_t>(i%251);
+        for(auto policy:{StringValidation::Basic,StringValidation::Strict}){
+            check(b.reset_output()&&b.set_string_validation(policy));
+            // Writer growth: inject every actual allocation in a nested write.
+            for(int kind=0;kind<3;++kind){
+                auto put=[&](){return kind==0?ValueCodec::write_string(b,narrow,n):kind==1?ValueCodec::write_wstring(b,wide,n):ValueCodec::write_primitive_sequence(b,values.data(),n,8,n);};
+                auto init=[&](){check(b.release_storage());const uint8_t marker=0x5a;check(b.write_bytes(&marker,1));};
+                init();begin();check(put());const auto allocations=end();const auto golden=b.bytes();check(allocations>0);
+                for(size_t k=1;k<=allocations;++k){
+                    init();expect_alloc_failure(put,k);check(b.idle()&&b.position()==1&&b.bytes().size()==1&&b.bytes()[0]==0x5a);
+                    check(put()&&b.bytes()==golden);
+                }
+                init();check(b.reserve_output(golden.size()));expect_no_alloc(put,true);check(b.bytes()==golden);
+                // Fresh read allocation failure must restore budget and cursor;
+                // retry without reload proves that the exact budget was restored.
+                check(b.borrow_input(golden.data(),golden.size())&&b.seek(1));
+                const size_t budget=kind==0?n+1:kind==1?n*2:n*8;
+                check(b.configure_decode_budgets(0,budget,128));
+                std::string s="old";std::u16string w=u"old";std::vector<uint8_t> a{1,2,3};
+                auto get=[&](){return kind==0?ValueCodec::read_string(b,s,n):kind==1?ValueCodec::read_wstring(b,w,n):ValueCodec::read_primitive_sequence(b,a,8,n);};
+                expect_alloc_failure(get,1);check(b.idle()&&b.position()==1&&s=="old"&&w==u"old"&&a.size()==3&&a[0]==1);
+                check(get()&&b.remaining()==0);check(kind==0?s==narrow:kind==1?w==wide:a==values);
+                check(b.borrow_input(golden.data(),golden.size())&&b.seek(1));
+                s.clear();w.clear();a.clear();expect_no_alloc(get,true);check(kind==0?s==narrow:kind==1?w==wide:a==values);
+            }
+            // Validated live self-subrange: no scratch allocation when reserved,
+            // only one allocation when growing. No use of stale source pointer.
+            std::vector<uint8_t> original(131073);for(size_t i=0;i<original.size();++i)original[i]=static_cast<uint8_t>(i%251);
+            const size_t offset=3,len=original.size()-offset;
+            auto expected=original;expected.insert(expected.end(),original.begin()+offset,original.end());
+            check(b.release_storage()&&b.load(original.data(),original.size())&&b.seek(original.size()));
+            expect_alloc_failure([&](){return b.write_bytes(b.bytes().data()+offset,len);},1);
+            check(b.bytes()==original&&b.position()==original.size());
+            begin();check(b.write_bytes(b.bytes().data()+offset,len));check(end()==1&&b.bytes()==expected);
+            check(b.load(original.data(),original.size())&&b.seek(original.size())&&b.reserve_output(expected.size()));
+            expect_no_alloc([&](){return b.write_bytes(b.bytes().data()+offset,len);},true);check(b.bytes()==expected);
+            check(b.load(original.data(),original.size())&&b.seek(original.size()));
+            {CdrBuffer::WriteTransaction tx(b);check(tx.valid());expect_no_alloc([&](){return b.write_bytes(b.bytes().data()+offset,len);},true);}
+            check(b.bytes()==original&&b.position()==original.size());
+            check(!b.write_bytes(b.bytes().data()+offset,len+1)&&b.bytes()==original);
+            // Wide strings: malformed data with a fresh destination must fail
+            // before any allocation, not throw bad_alloc. Test both policies.
+            for(int malformed=0;malformed<3;++malformed){
+                if(malformed==2&&policy==StringValidation::Basic)continue;
+                std::vector<uint8_t> raw;word(raw,static_cast<uint32_t>(n*2),4,e);
+                for(size_t i=0;i<n;++i)word(raw,(malformed==0&&i==0)?0xfeff:(malformed==1&&i==n-1)?0:(malformed==2&&i==n-1)?0xd800:0xac00,2,e);
+                check(b.borrow_input(raw.data(),raw.size())&&b.configure_decode_budgets(0,n*2,128));
+                std::u16string out=u"old";const auto* ptr=out.data();const auto cap=out.capacity();
+                expect_no_alloc([&](){return ValueCodec::read_wstring(b,out,n);},false);
+                check(b.idle()&&b.position()==0&&out==u"old"&&out.data()==ptr&&out.capacity()==cap);
+                // Budget was restored: a direct consume via the public
+                // bulk-sequence decoder is tested by the allocation retry
+                // above; for malformed data preserve cursor and destination.
+                check(b.reset_output());
+            }
+        }
+        // Overflow read-limit stack allocation: outer read transaction must
+        // restore all logical state after an exception in the fifth push.
+        check(b.release_storage()&&b.load(values.data(),values.size()));
+        expect_alloc_failure([&](){CdrBuffer::ReadTransaction tx(b);for(int i=0;i<5;++i)check(b.push_read_limit(values.size()));return tx.commit(true);},1);
+        check(b.idle()&&b.position()==0&&b.remaining()==values.size());
+    }
+    std::cout<<"PASS injected allocation failures="<<injected<<" zero-allocation checks="<<zero_alloc<<'\n';
+}

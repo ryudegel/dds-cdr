@@ -158,6 +158,10 @@ if(DDS_CDR_BUILD_TESTS)
   target_link_libraries(test_utf8_scalar PRIVATE dds_cdr)
   add_test(NAME cdr_utf8_scalar COMMAND test_utf8_scalar)
   set_tests_properties(cdr_utf8_scalar PROPERTIES LABELS "unicode;review")
+  add_executable(test_allocation_rollback tests/test_allocation_rollback.cpp)
+  target_link_libraries(test_allocation_rollback PRIVATE dds_cdr)
+  add_test(NAME cdr_allocation_rollback COMMAND test_allocation_rollback)
+  set_tests_properties(cdr_allocation_rollback PROPERTIES LABELS "storage;rollback;review")
   # Apply one strict policy to every standalone test and benchmark executable,
   # without exporting warning flags into downstream product targets.
   get_property(cdr_local_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
