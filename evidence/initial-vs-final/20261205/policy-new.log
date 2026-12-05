@@ -1,0 +1,7 @@
+fixture,fresh_write,reused_write,fresh_read,reused_read
+0,2,0,1,0
+1,2,0,1,0
+2,2,0,1,0
+Basic malformed_utf8_accepted=1 lone_surrogate_accepted=1 bom_accepted=0
+Strict malformed_utf8_accepted=0 lone_surrogate_accepted=0 bom_accepted=0
+budget reject and exact-limit retry PASS
