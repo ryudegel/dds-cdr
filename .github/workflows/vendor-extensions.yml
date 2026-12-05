@@ -72,3 +72,42 @@ jobs:
             done
           done
           exit "$rc"
+  fastdds3-extension:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        union: ['OFF','ON']
+    steps:
+      - name: Install public dependencies before private checkout
+        run: |
+          docker pull debian:trixie-slim
+          docker image inspect debian:trixie-slim --format '{{index .RepoDigests 0}}'
+          docker run --name fastdds3-deps debian:trixie-slim bash -ec '
+            apt-get update
+            apt-get install -y --no-install-recommends g++ libfastdds-dev=3.1.2+ds-1+b1 fastddsgen=4.0.4+dfsg-1 default-jre-headless
+            dpkg-query -W libfastdds-dev fastddsgen libfastcdr-dev
+          '
+          docker commit fastdds3-deps local-fastdds3:ci
+          docker rm fastdds3-deps
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build and run independent extension probes
+        run: |
+          docker run --rm --network none -v "$PWD:/work:ro" -w /work local-fastdds3:ci bash -ec '
+            mkdir /tmp/generated
+            if [ "${{ matrix.union }}" = ON ]; then
+              cp tests/interop/vendors/extensions/fastdds3/ExtendedUnion.idl /tmp/generated/
+              idl=ExtendedUnion.idl; defs=-DEXT_UNION; modes="APPEND_UNION MUTABLE_UNION"
+            else
+              cp tests/interop/vendors/mappings/fastdds3/Advanced.idl /tmp/generated/
+              idl=Advanced.idl; defs=""; modes="APPENDABLE1 MUTABLE1 OPTIONAL1"
+            fi
+            (cd /tmp/generated && fastddsgen "$idl")
+            g++ -std=c++17 -O2 $defs -Iinclude -I/tmp/generated tests/interop/vendors/extensions/fastdds3/probe.cpp $(find /tmp/generated -type f \( -name "*.cxx" -o -name "*.cpp" \)) src/*.cpp -lfastdds -lfastcdr -pthread -o /tmp/ext
+            rc=0
+            for mode in $modes; do /tmp/ext "$mode" || rc=1; done
+            exit "$rc"
+          '

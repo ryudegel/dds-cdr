@@ -306,3 +306,6 @@ OpenDDS first network run c00eb6a 47458038949: Classic and Modern both build and
 
 ## Isolated extension diagnostics
 Add separate offline diagnostic workflow for OpenDDS Classic/C++11 and Cyclone C/ISO C++: legacy XCDR1 APPENDABLE/MUTABLE (OpenDDS), MUTABLE/OPTIONAL (Cyclone), plus generated APPENDABLE and MUTABLE union XCDR2, explicit IDs 5/6, two active branches, both byte orders and 7 boundary lengths. Build isolation prevents new union generator limitations from blocking previously verified mapping jobs. Union helper uses existing aggregate APIs; no core edits. Test results pending. Fast DDS 3 non-final union still open. No external publication.
+
+## Fast DDS 3 verified real UDP
+c0b5a1d run 47458499169 job 145477881695 passed: 49/49 generated XCDR2 conditions (42 exact) and actual DDS UDP 43/43 each direction (FINAL 7, APPENDABLE 7, MUTABLE 7, OPTIONAL 14, FINAL UNION 8). All codec callbacks recorded, no reordering, maximum 131073 chars. Existing Fast DDS 2 + Cyclone C/C++ verified 188 directional deliveries; total 274 when counting Fast DDS 3's 86 once. Adapter-only zero tail alignment policy used; no core changes. Add Fast DDS 3 independent XCDR1 APPENDABLE/MUTABLE/OPTIONAL and XCDR2 APPENDABLE/MUTABLE union diagnostics to extension workflow, results pending.
