@@ -1,9 +1,6 @@
 name: Vendor C++ mapping interop
-on:
-  workflow_dispatch:
-  push:
-    branches: [main]
-    paths: ['.github/workflows/vendor-mappings.yml', 'tests/interop/vendors/mappings/**']
+# Manual only: owner approval required; never dispatch automatically.
+on: [workflow_dispatch]
 permissions:
   contents: read
 jobs:

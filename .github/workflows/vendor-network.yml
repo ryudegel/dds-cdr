@@ -1,9 +1,6 @@
 name: Vendor DDS network interop
-on:
-  workflow_dispatch:
-  push:
-    branches: [main]
-    paths: ['.github/workflows/vendor-network.yml', 'tests/interop/vendors/mappings/fastdds/network_probe.cpp', 'tests/interop/vendors/mappings/cyclone/network_probe.cpp', 'tests/interop/vendors/mappings/cyclone/CMakeLists.txt', 'tests/interop/vendors/mappings/opendds/**']
+# Manual only: owner approval required; never dispatch automatically.
+on: [workflow_dispatch]
 permissions:
   contents: read
 jobs:

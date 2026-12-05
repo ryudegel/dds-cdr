@@ -1,9 +1,6 @@
 name: Fast DDS 3 extended UDP interop
-on:
-  workflow_dispatch:
-  push:
-    branches: [main]
-    paths: ['.github/workflows/vendor-fastdds3-network-extensions.yml', 'tests/interop/vendors/extensions/fastdds3/**', 'tests/interop/vendors/extensions/union_codec.h', 'src/**', 'include/**']
+# Manual only: owner approval required; never dispatch automatically.
+on: [workflow_dispatch]
 permissions:
   contents: read
 jobs:

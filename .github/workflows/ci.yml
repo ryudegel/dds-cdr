@@ -1,5 +1,6 @@
 name: CDR CI
-on: [push, pull_request, workflow_dispatch]
+# Manual only: owner approval required; never dispatch automatically.
+on: [workflow_dispatch]
 permissions:
   contents: read
 jobs:

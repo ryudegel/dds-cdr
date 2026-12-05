@@ -1,9 +1,6 @@
 name: OpenDDS and Cyclone extended UDP interop
-on:
-  workflow_dispatch:
-  push:
-    branches: [main]
-    paths: ['.github/workflows/vendor-network-extensions.yml', 'tests/interop/vendors/mappings/**', 'tests/interop/vendors/extensions/**', 'src/**', 'include/**']
+# Manual only: owner approval required; never dispatch automatically.
+on: [workflow_dispatch]
 permissions:
   contents: read
 jobs:

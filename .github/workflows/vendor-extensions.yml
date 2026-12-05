@@ -1,9 +1,6 @@
 name: Vendor extension diagnostic interop
-on:
-  workflow_dispatch:
-  push:
-    branches: [main]
-    paths: ['.github/workflows/vendor-extensions.yml', 'tests/interop/vendors/extensions/**', 'src/**', 'include/**', 'tests/interop/vendors/extended_sample.h']
+# Manual only: owner approval required; never dispatch automatically.
+on: [workflow_dispatch]
 permissions:
   contents: read
 jobs:

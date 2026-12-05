@@ -1,9 +1,6 @@
 name: Open-source vendor interop
-on:
-  workflow_dispatch:
-  push:
-    branches: [main]
-    paths: ['.github/workflows/opensource-interop.yml', 'tests/interop/vendors/**']
+# Manual only: owner approval required; never dispatch automatically.
+on: [workflow_dispatch]
 permissions:
   contents: read
 jobs:

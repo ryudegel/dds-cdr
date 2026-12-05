@@ -1,10 +1,6 @@
 name: Fast-CDR interop
-# Owner-authorized rerun when this test/workflow changes; manual otherwise.
-on:
-  workflow_dispatch:
-  push:
-    branches: [main]
-    paths: ['.github/workflows/fastcdr-interop.yml', 'tests/interop/test_fastcdr_interop.cpp']
+# Manual only: owner approval required; never dispatch automatically.
+on: [workflow_dispatch]
 permissions:
   contents: read
 jobs:
