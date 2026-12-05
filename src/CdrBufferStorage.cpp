@@ -43,10 +43,13 @@ bool CdrBuffer::load(const uint8_t* v,size_t n){
         if(q<base||q-base>data_.size()||n>data_.size()-(q-base))return false;
         std::memmove(data_.data(),v,n);
         data_.resize(n);
-    }else{
-        // Non-overlapping input. assign reuses capacity where sufficient and
-        // uint8_t element operations cannot throw. No extra temporary vector.
+    }else if(n<=data_.capacity()){
+        // No allocation and uint8_t element operations cannot throw.
         data_.assign(v,v+n);
+    }else{
+        // Stage growth: assign need not preserve the old sample on bad_alloc.
+        std::vector<uint8_t> tmp(v,v+n);
+        data_.swap(tmp);
     }
     reset_sample_state();
     return true;

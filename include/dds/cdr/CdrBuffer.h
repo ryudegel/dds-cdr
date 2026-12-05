@@ -45,6 +45,7 @@ public:
     bool write_bytes(const uint8_t* value, size_t count);
     bool read_bytes(uint8_t* value, size_t count);
     // Copy input into owned storage; retain capacity for reuse. Valid self-subranges supported.
+    // Allocation failure leaves the active sample, cursor and budgets unchanged.
     bool load(const uint8_t* value, size_t count);
     // Non-owning, read-only sample. Caller must keep the entire input alive and
     // immutable until replaced/reset or this buffer is destroyed. No copy.
@@ -69,6 +70,8 @@ public:
     // Reset sample state and release owned byte storage. Idle only.
     bool release_storage() noexcept;
     // Idle-only policy; retained across sample resets. Basic assumes valid Unicode.
+    // Untrusted network input requires Strict before decoding; adapters must
+    // explicitly select their trust policy, including on reused buffers.
     bool set_string_validation(StringValidation policy) noexcept;
     StringValidation string_validation() const noexcept { return string_validation_; }
     CdrVersion version() const noexcept { return version_; }

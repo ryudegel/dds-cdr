@@ -23,7 +23,8 @@ public:
     static bool read_alias(CdrBuffer&,AliasBody,void*);
     static bool write_bool(CdrBuffer&,bool);
     static bool read_bool(CdrBuffer&,bool&);
-    // Standard string codecs expect valid UTF-8/UTF-16; Strict checks encoding. Narrow bound is
+    // Standard string codecs expect valid UTF-8/UTF-16; Basic assumes it, Strict checks it.
+    // Adapters receiving untrusted input must select Strict before decoding. Narrow bound is
     // bytes, wide bound is UTF-16 code units (adapter owns IDL bound policy).
     // Wide strings reject leading FEFF/FFFE and trailing NUL as wire markers;
     // interior NUL/FEFF are data. Narrow strings reject embedded NUL.
@@ -34,6 +35,7 @@ public:
     // Explicit legacy XCDR1/Classic CDR octet-string compatibility.
     // Byte bound, required final NUL, no embedded NUL; no transcoding.
     // Not an OMG XTypes UTF-8 codec. XCDR2 rejects this opt-in.
+    // Basic standard strings still require valid UTF-8 by caller contract.
     static bool write_raw_string(CdrBuffer&,const std::string&,size_t bound);
     static bool read_raw_string(CdrBuffer&,std::string&,size_t bound);
     // Raw primitive array/sequence elements are host-endian byte representations,

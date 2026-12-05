@@ -104,6 +104,23 @@ int main(){
                 check(b.reset_output());
             }
         }
+        // load growth must preserve the active sample and state even on STLs
+        // whose vector::assign destroys the old allocation before allocating.
+        for(bool borrowed:{false,true}){
+            const std::vector<uint8_t> initial{1,2,3,4,5,6,7,8};
+            check(b.release_storage());
+            check(borrowed?b.borrow_input(initial.data(),initial.size()):b.load(initial.data(),initial.size()));
+            check(b.set_string_validation(StringValidation::Strict)&&b.configure_decode_budgets(3,8,128));
+            check(b.seek(3)&&b.try_reset_origin()&&b.set_payload_end(6)&&b.consume_elements(2));
+            const auto* ptr=b.input_data();const auto cap=b.bytes().capacity();
+            expect_alloc_failure([&](){return b.load(values.data(),values.size());},1);
+            check(b.idle()&&b.is_borrowed()==borrowed&&b.input_data()==ptr&&b.input_size()==8&&b.bytes().capacity()==cap);
+            check(std::equal(initial.begin(),initial.end(),b.input_data())&&b.position()==3&&b.remaining()==3);
+            check(b.string_validation()==StringValidation::Strict&&!b.consume_elements(2)&&b.consume_elements(1));
+            check(b.load(values.data(),values.size())&&!b.is_borrowed()&&b.bytes()==values&&b.position()==0&&b.remaining()==values.size());
+            expect_no_alloc([&](){return b.load(initial.data(),initial.size());},true);
+            check(b.bytes()==initial&&b.position()==0&&b.consume_elements(3));
+        }
         // Overflow read-limit stack allocation: outer read transaction must
         // restore all logical state after an exception in the fifth push.
         check(b.release_storage()&&b.load(values.data(),values.size()));
