@@ -1,0 +1,1023 @@
+# Gemini 추가 검토 06 — Aggregate/Union/Wire 시험
+원본 SHA: f3ab31ef81dc86513ce0d9da9c8d8fd88d51b704
+시험 소스만 정적 검토. FINAL/APPENDABLE/MUTABLE, optional/union, PID/EMHEADER/LC, evolution, explicit legacy policy, rollback, size parity의 검증 누락 및 잘못된 기대값 중심. 최대 5개 중요 발견, G06-xx / P0~P3 / 원본 파일·줄 / 최소 추가 시험 / 근거. 실제 빌드용 패키지가 아니며 실행하지 않은 시험을 통과로 표시하지 마세요. 전체 ZIP 요청이나 소스 수정 금지.
+
+================ SOURCE: tests/test_aggregate.cpp (blob aa5853335c55921565312f5f310d0163338df074) ================
+#include "dds/cdr/AggregateCodec.h"
+#include "dds/cdr/ValueCodec.h"
+#include "dds/cdr/Xcdr2Codec.h"
+#include "dds/cdr/Xcdr1Codec.h"
+#include <cstdlib>
+using namespace dds::cdr;
+static void check(bool v){if(!v)std::abort();}
+static bool put(CdrBuffer& b,void*){uint32_t x=7;return b.write_scalar(&x,4);}
+static bool get(CdrBuffer& b,void*){uint32_t x=0;return b.read_scalar(&x,4)&&x==7;}
+static bool put_mut(CdrBuffer& b,void*){return Xcdr2Codec::write_member_header(b,1,false,2)&&put(b,nullptr);}
+static bool get_mut(CdrBuffer& b,void*){MemberHeader h;return Xcdr2Codec::read_member_header(b,h)&&h.id==1&&get(b,nullptr)&&b.position()==h.end;}
+int main(){
+    for(auto version:{CdrVersion::XCDR1,CdrVersion::XCDR2})
+    for(auto endian:{Endianness::LITTLE,Endianness::BIG}){
+        CdrBuffer invalid(version,endian);
+        const auto kind=static_cast<Extensibility>(99);
+        size_t calls=0;
+        auto body=[](CdrBuffer&,void* ctx){++*static_cast<size_t*>(ctx);return true;};
+        check(!AggregateCodec::write(invalid,kind,body,&calls)&&calls==0&&invalid.position()==0&&invalid.bytes().empty());
+        const uint8_t raw[]={0,0,0,0};
+        check(invalid.borrow_input(raw,sizeof(raw)));
+        check(!AggregateCodec::read(invalid,kind,body,&calls)&&calls==0&&invalid.position()==0);
+    }
+    for(auto e:{Extensibility::FINAL,Extensibility::APPENDABLE,Extensibility::MUTABLE}){
+        CdrBuffer b(CdrVersion::XCDR2,Endianness::LITTLE);
+        check(AggregateCodec::write(b,e,e==Extensibility::MUTABLE?put_mut:put,nullptr));
+        std::vector<uint8_t> g;
+        if(e==Extensibility::APPENDABLE)g={4,0,0,0};
+        if(e==Extensibility::MUTABLE)g={8,0,0,0,1,0,0,0x20};
+        g.insert(g.end(),{7,0,0,0});
+        check(b.bytes()==g);check(b.load(g.data(),g.size()));
+        check(AggregateCodec::read(b,e,e==Extensibility::MUTABLE?get_mut:get,nullptr)&&b.remaining()==0);
+    }
+    CdrBuffer b(CdrVersion::XCDR2,Endianness::LITTLE);
+    check(AggregateCodec::write_optional(b,true,put,nullptr));
+    check(AggregateCodec::write_optional(b,false,nullptr,nullptr));
+    const std::vector<uint8_t> g={1,0,0,0,7,0,0,0,0};
+    check(b.bytes()==g);check(b.load(g.data(),g.size()));
+    bool p=false;check(AggregateCodec::read_optional(b,p,get,nullptr)&&p);
+    check(AggregateCodec::read_optional(b,p,nullptr,nullptr)&&!p);
+    CdrBuffer u(CdrVersion::XCDR1,Endianness::LITTLE);
+    check(AggregateCodec::union_body(u,put,put,nullptr));
+    check(u.bytes()==std::vector<uint8_t>({7,0,0,0,7,0,0,0}));
+    check(u.load(u.bytes().data(),u.bytes().size()));check(AggregateCodec::union_body(u,get,get,nullptr));
+    for(auto v:{CdrVersion::XCDR1,CdrVersion::XCDR2})
+    for(auto e:{Endianness::LITTLE,Endianness::BIG}){
+        for(bool mu:{false,true}){
+            CdrBuffer m(v,e);
+            size_t marker=0;
+            if(v==CdrVersion::XCDR2)check(Xcdr2Codec::begin_delimited(m,marker));
+            for(uint32_t id:{1u,2u}){
+                if(v==CdrVersion::XCDR2)check(Xcdr2Codec::write_member_header(m,id,id==2&&mu,2));
+                else check(Xcdr1Codec::write_parameter_header(m,id,id==2&&mu,4));
+                check(put(m,nullptr));
+            }
+            if(v==CdrVersion::XCDR2)check(Xcdr2Codec::end_delimited(m,marker));
+            else check(Xcdr1Codec::write_sentinel(m));
+            check(m.load(m.bytes().data(),m.bytes().size()));
+            auto reader=[](CdrBuffer& buf,uint32_t id,void*){return id==1?(get(buf,nullptr)?MemberResult::HANDLED:MemberResult::ERROR):MemberResult::UNKNOWN;};
+            check(AggregateCodec::read_mutable(m,reader,nullptr)==!mu);
+        }
+        CdrBuffer o(CdrVersion::XCDR1,e);
+        check(AggregateCodec::write_optional_xcdr1(o,3,true,4,put,nullptr));
+        check(AggregateCodec::write_optional_xcdr1(o,4,false,0,nullptr,nullptr));
+        check(o.load(o.bytes().data(),o.bytes().size()));
+        bool present=false;
+        check(AggregateCodec::read_optional_xcdr1(o,3,present,get,nullptr)&&present);
+        check(AggregateCodec::read_optional_xcdr1(o,4,present,nullptr,nullptr)&&!present);
+        CdrBuffer branch(v,e);
+        auto select=[](CdrBuffer& buf,void*,BodyCodec& fn){uint8_t d=2; if(!buf.write_scalar(&d,1))return false;fn=put;return true;};
+        check(AggregateCodec::selected_union(branch,select,nullptr));
+        check(branch.bytes().size()==8);
+        check(branch.load(branch.bytes().data(),branch.bytes().size()));
+        auto decode=[](CdrBuffer& buf,void*,BodyCodec& fn){uint8_t d=0;if(!buf.read_scalar(&d,1)||d!=2)return false;fn=get;return true;};
+        check(AggregateCodec::selected_union(branch,decode,nullptr));
+    }
+    for(auto v:{CdrVersion::XCDR1,CdrVersion::XCDR2})
+    for(auto e:{Endianness::LITTLE,Endianness::BIG})
+    for(int mode=0;mode<3;++mode){
+        CdrBuffer m(v,e);
+        size_t marker=0;
+        if(v==CdrVersion::XCDR2)check(Xcdr2Codec::begin_delimited(m,marker));
+        check(AggregateCodec::write_mutable_member(m,0,true,4,put,nullptr));
+        if(mode!=2)check(AggregateCodec::write_mutable_member(m,mode==1?0u:5u,false,4,put,nullptr));
+        if(v==CdrVersion::XCDR2)check(Xcdr2Codec::end_delimited(m,marker));
+        else check(Xcdr1Codec::write_sentinel(m));
+        check(m.load(m.bytes().data(),m.bytes().size()));
+        auto select=[](void*,uint32_t& id,BodyCodec& fn){id=5;fn=get;return true;};
+        check(AggregateCodec::read_mutable_union(m,get,select,nullptr)==(mode==0));
+        if(mode!=0)check(m.position()==0);
+    }
+    CdrBuffer aligned(CdrVersion::XCDR1,Endianness::LITTLE);
+    auto put64=[](CdrBuffer& b,void*){uint64_t x=1;return b.write_scalar(&x,8);};
+    check(AggregateCodec::write_mutable_member(aligned,1,false,8,put64,nullptr));
+    check(aligned.bytes()==std::vector<uint8_t>({1,0,8,0,1,0,0,0,0,0,0,0}));
+    CdrBuffer limited(CdrVersion::XCDR2,Endianness::LITTLE,5);
+    check(!ValueCodec::write_string(limited,"abc",3)&&limited.bytes().empty());
+    for(auto v:{CdrVersion::XCDR1,CdrVersion::XCDR2})
+    for(auto e:{Endianness::LITTLE,Endianness::BIG}){
+        auto select=[](void*,uint32_t& id,BodyCodec& fn){id=5;fn=get;return true;};
+        auto encode=[](void*,uint32_t& id,BodyCodec& fn){id=5;fn=put;return true;};
+        CdrBuffer union_sample(v,e);
+        check(AggregateCodec::write_mutable_union(union_sample,put,4,encode,4,nullptr));
+        check(union_sample.load(union_sample.bytes().data(),union_sample.bytes().size()));
+        check(AggregateCodec::read_mutable_union(union_sample,get,select,nullptr));
+        CdrBuffer reversed(v,e);size_t marker=0;
+        if(v==CdrVersion::XCDR2)check(Xcdr2Codec::begin_delimited(reversed,marker));
+        check(AggregateCodec::write_mutable_member(reversed,5,false,4,put,nullptr));
+        check(AggregateCodec::write_mutable_member(reversed,0,true,4,put,nullptr));
+        if(v==CdrVersion::XCDR2)check(Xcdr2Codec::end_delimited(reversed,marker));
+        else check(Xcdr1Codec::write_sentinel(reversed));
+        const auto raw=reversed.bytes();
+        for(size_t n=0;n<raw.size();++n){
+            check(reversed.load(raw.data(),n));
+            check(!AggregateCodec::read_mutable_union(reversed,get,select,nullptr)&&reversed.position()==0);
+        }
+        check(reversed.load(raw.data(),raw.size()));
+        check(AggregateCodec::read_mutable_union(reversed,get,select,nullptr));
+    }
+    for(bool mu:{false,true}){
+        CdrBuffer ignored_pid(CdrVersion::XCDR1,Endianness::LITTLE);
+        const std::vector<uint8_t> raw={3,static_cast<uint8_t>(mu?0x7f:0x3f),1,0,0xaa,0,0,0,2,0x7f,0,0};
+        check(ignored_pid.load(raw.data(),raw.size()));
+        ParameterHeader h;
+        check(Xcdr1Codec::read_parameter_header(ignored_pid,h)&&h.sentinel&&ignored_pid.position()==raw.size());
+        for(size_t n=0;n<raw.size();++n){
+            check(ignored_pid.load(raw.data(),n));
+            check(!Xcdr1Codec::read_parameter_header(ignored_pid,h)&&ignored_pid.position()==0);
+        }
+    }
+}
+================ END SOURCE: tests/test_aggregate.cpp ================
+
+================ SOURCE: tests/test_classic_cdr.cpp (blob db3c66d73c050c093c5b1475940089ba96d43ba3) ================
+#include "dds/cdr/CdrBuffer.h"
+#include "dds/cdr/CdrSizeCalculator.h"
+#include "dds/cdr/ValueCodec.h"
+#include "dds/cdr/Encapsulation.h"
+#include "dds/cdr/AggregateCodec.h"
+#include <algorithm>
+#include <cstdlib>
+#include <vector>
+using namespace dds::cdr;
+static void check(bool ok){if(!ok)std::abort();}
+
+// Fixed hand-written PLAIN_CDR vectors, independent of the writer and size
+// calculator. Origin is after the 4-byte header. No trailing RTPS pad.
+int main(){
+    for(auto e:{Endianness::LITTLE,Endianness::BIG}){
+        const bool le=e==Endianness::LITTLE;
+        std::vector<uint8_t> golden={0,static_cast<uint8_t>(le?1:0),0,0,
+            0x7f,0,0,0,0,0,0,0};
+        const std::vector<uint8_t> number=le?std::vector<uint8_t>{8,7,6,5,4,3,2,1}:std::vector<uint8_t>{1,2,3,4,5,6,7,8};
+        golden.insert(golden.end(),number.begin(),number.end());
+        const std::vector<uint8_t> rest=le?
+            std::vector<uint8_t>{3,0,0,0,'a','b',0,0,2,0,0,0,0x34,0x12,0x78,0x56,1}:
+            std::vector<uint8_t>{0,0,0,3,'a','b',0,0,0,0,0,2,0x12,0x34,0x56,0x78,1};
+        golden.insert(golden.end(),rest.begin(),rest.end());
+        const uint8_t tag=0x7f;const uint64_t word=0x0102030405060708ULL;
+        const uint16_t values[]={0x1234,0x5678};
+        CdrBuffer b(CdrVersion::XCDR1,e);
+        CdrSizeCalculator size(CdrVersion::XCDR1);
+        check(size.encapsulation()&&size.scalar(1)&&size.scalar(8)&&size.string(2)&&size.sequence(2,2)&&size.scalar(1));
+        check(size.size()==golden.size()&&golden.size()==37);
+        check(b.reserve_output(size.size())&&write_encapsulation(b,Encoding::PLAIN,WireContext::XTYPES));
+        check(b.write_scalar(&tag,1)&&b.write_scalar(&word,8)&&ValueCodec::write_string(b,"ab",2)&&
+              ValueCodec::write_primitive_sequence(b,values,2,2,2)&&ValueCodec::write_bool(b,true));
+        check(b.bytes()==golden);
+        // Header-free mode has the identical payload and alignment origin.
+        CdrBuffer raw(CdrVersion::XCDR1,e);
+        check(raw.write_scalar(&tag,1)&&raw.write_scalar(&word,8)&&ValueCodec::write_string(raw,"ab",2)&&
+              ValueCodec::write_primitive_sequence(raw,values,2,2,2)&&ValueCodec::write_bool(raw,true));
+        check(raw.bytes()==std::vector<uint8_t>(golden.begin()+4,golden.end()));
+        auto decode=[&](CdrBuffer& in){
+            uint8_t t=0;uint64_t w=0;std::string str;std::vector<uint8_t> seq;bool flag=false;
+            return in.read_scalar(&t,1)&&t==tag&&in.read_scalar(&w,8)&&w==word&&
+                ValueCodec::read_string(in,str,2)&&str=="ab"&&ValueCodec::read_primitive_sequence(in,seq,2,2)&&
+                seq.size()==4&&std::equal(seq.begin(),seq.end(),reinterpret_cast<const uint8_t*>(values))&&
+                ValueCodec::read_bool(in,flag)&&flag&&in.remaining()==0;
+        };
+        for(auto context:{WireContext::XTYPES,WireContext::RTPS}){
+            check(b.borrow_input(golden.data(),golden.size()));
+            Encapsulation enc;
+            check(read_encapsulation(b,context,enc)&&enc.version==CdrVersion::XCDR1&&enc.encoding==Encoding::PLAIN&&enc.padding==0&&decode(b));
+        }
+        for(size_t n=0;n<golden.size();++n){
+            check(b.borrow_input(golden.data(),n));
+            Encapsulation enc;
+            if(read_encapsulation(b,WireContext::XTYPES,enc))check(!decode(b));
+        }
+        check(b.borrow_input(golden.data()+4,golden.size()-4)&&decode(b));
+        check(b.reset_output());
+        // Legacy DSS-style octet sequence exceeding 64 KiB; exact independent prefix.
+        std::vector<uint8_t> payload(131073);
+        for(size_t i=0;i<payload.size();++i)payload[i]=static_cast<uint8_t>(i);
+        check(write_encapsulation(b,Encoding::PLAIN,WireContext::XTYPES)&&
+            ValueCodec::write_primitive_sequence(b,payload.data(),payload.size(),1,payload.size()));
+        std::vector<uint8_t> large=le?std::vector<uint8_t>{0,1,0,0,1,0,2,0}:std::vector<uint8_t>{0,0,0,0,0,2,0,1};
+        large.insert(large.end(),payload.begin(),payload.end());
+        check(b.bytes()==large&&b.borrow_input(large.data(),large.size()));
+        Encapsulation enc;std::vector<uint8_t> decoded;
+        check(read_encapsulation(b,WireContext::XTYPES,enc)&&ValueCodec::read_primitive_sequence(b,decoded,1,payload.size())&&decoded==payload&&b.remaining()==0);
+        check(b.reset_output());
+    }
+}
+================ END SOURCE: tests/test_classic_cdr.cpp ================
+
+================ SOURCE: tests/test_compact_member.cpp (blob eae923019d775a1ac8d1b7c359f756c99dbe3df9) ================
+#include "dds/cdr/AggregateCodec.h"
+#include "dds/cdr/Xcdr2Codec.h"
+#include "dds/cdr/Xcdr1Codec.h"
+#include "dds/cdr/CdrSizeCalculator.h"
+#include <cstdlib>
+#include <vector>
+using namespace dds::cdr;
+static void check(bool ok){if(!ok)std::abort();}
+struct Body {std::vector<uint8_t> bytes;size_t calls=0;};
+static bool put(CdrBuffer& b,void* context){
+    auto& body=*static_cast<Body*>(context);++body.calls;
+    return b.write_bytes(body.bytes.data(),body.bytes.size());
+}
+static void word(std::vector<uint8_t>& out,uint32_t value,bool le){
+    for(unsigned i=0;i<4;++i)out.push_back(static_cast<uint8_t>(value>>(8*(le?i:3-i))));
+}
+int main(){
+    for(auto version:{CdrVersion::XCDR1,CdrVersion::XCDR2})
+    for(auto endian:{Endianness::LITTLE,Endianness::BIG})
+    for(bool mu:{false,true})
+    for(uint32_t length:{0u,1u,2u,3u,4u,8u,16u,65537u}){
+        const bool le=endian==Endianness::LITTLE;
+        const uint8_t lc=length==1?0:length==2?1:length==4?2:length==8?3:4;
+        constexpr uint32_t id=0x12345;
+        Body body{std::vector<uint8_t>(length,0x51),0};
+        const uint8_t prefix=7;
+        CdrBuffer legacy(version,endian),compact(version,endian);
+        check(legacy.write_bytes(&prefix,1)&&compact.write_bytes(&prefix,1));
+        check(AggregateCodec::write_mutable_member(legacy,id,mu,length,put,&body)&&body.calls==1);
+        check(AggregateCodec::write_mutable_member_compact(compact,id,mu,length,put,&body)&&body.calls==2);
+        CdrSizeCalculator size(version);
+        check(size.bytes(1));
+        if(version==CdrVersion::XCDR1){
+            check(compact.bytes()==legacy.bytes());
+            check(size.parameter_header(id,length)&&size.bytes(length));
+            check(size.size()==compact.bytes().size());
+        }else{
+            std::vector<uint8_t> expected{prefix,0,0,0};
+            word(expected,(mu?0x80000000u:0u)|(static_cast<uint32_t>(lc)<<28)|id,le);
+            if(lc==4)word(expected,length,le);
+            expected.insert(expected.end(),body.bytes.begin(),body.bytes.end());
+            check(compact.bytes()==expected);
+            check(size.compact_emheader(length)&&size.bytes(length)&&size.size()==expected.size());
+            check(legacy.bytes().size()==expected.size()+(lc==4?0u:4u));
+            check(compact.load(expected.data(),expected.size())&&compact.seek(1));
+            MemberHeader member;
+            check(Xcdr2Codec::read_member_header(compact,member)&&member.id==id&&member.must_understand==mu&&member.length_code==lc&&member.end==expected.size());
+            std::vector<uint8_t> out(length);
+            check(compact.read_bytes(out.data(),out.size())&&out==body.bytes&&compact.remaining()==0);
+        }
+        check(compact.reset_output()&&compact.write_bytes(&prefix,1));
+        const auto prior=compact.bytes();
+        check(!AggregateCodec::write_mutable_member_compact(compact,id,mu,length+1,put,&body)&&compact.bytes()==prior&&compact.position()==1);
+    }
+}
+================ END SOURCE: tests/test_compact_member.cpp ================
+
+================ SOURCE: tests/test_mutable_tracker.cpp (blob f6703352516e7d5a2e5625469e1393085446a7fa) ================
+#include "dds/cdr/AggregateCodec.h"
+#include "dds/cdr/Xcdr1Codec.h"
+#include "dds/cdr/Xcdr2Codec.h"
+#include <cstdlib>
+#include <vector>
+#include <stdexcept>
+using namespace dds::cdr;
+static void check(bool ok){if(!ok)std::abort();}
+static bool put(CdrBuffer& b,void*){uint32_t x=7;return b.write_scalar(&x,4);}
+struct State {uint32_t unknown=0;size_t calls=0;bool throws=false;};
+static MemberResult get(CdrBuffer& b,uint32_t id,void* p){
+    auto& s=*static_cast<State*>(p);++s.calls;
+    if(s.throws&&id==33)throw std::runtime_error("member");
+    if(id==s.unknown)return MemberResult::UNKNOWN;
+    uint32_t x=0;return b.read_scalar(&x,4)&&x==7?MemberResult::HANDLED:MemberResult::ERROR;
+}
+static std::vector<uint8_t> sample(CdrVersion v,Endianness e,size_t n,uint32_t duplicate=0,uint32_t mu=0){
+    CdrBuffer b(v,e);size_t marker=0;
+    if(v==CdrVersion::XCDR2)check(Xcdr2Codec::begin_delimited(b,marker));
+    // Descending ID order tests independent required-list order.
+    for(size_t i=n;i>0;--i)check(AggregateCodec::write_mutable_member(b,static_cast<uint32_t>(i),i==mu,4,put,nullptr));
+    if(duplicate)check(AggregateCodec::write_mutable_member(b,duplicate,false,4,put,nullptr));
+    check(v==CdrVersion::XCDR1?Xcdr1Codec::write_sentinel(b):Xcdr2Codec::end_delimited(b,marker));
+    return b.bytes();
+}
+int main(){
+    for(auto v:{CdrVersion::XCDR1,CdrVersion::XCDR2})
+    for(auto e:{Endianness::LITTLE,Endianness::BIG})
+    for(size_t n:{size_t(0),size_t(1),size_t(8),size_t(32),size_t(33),size_t(65)}){
+        const auto raw=sample(v,e,n);
+        std::vector<uint32_t> required;
+        for(size_t i=1;i<=n;++i)required.push_back(static_cast<uint32_t>(i));
+        // Duplicate entries in the required list remain legal and idempotent.
+        if(n)required.push_back(1);
+        CdrBuffer b(v,e);State state;
+        check(b.borrow_input(raw.data(),raw.size())&&b.configure_decode_limits(n,16));
+        check(AggregateCodec::read_mutable(b,get,&state,required.data(),required.size())&&state.calls==n&&b.remaining()==0&&!b.consume_elements(1));
+        check(b.borrow_input(raw.data(),raw.size()));state={};
+        check(AggregateCodec::read_mutable(b,get,&state)&&state.calls==n&&b.remaining()==0);
+        const uint32_t missing=static_cast<uint32_t>(n+1);
+        check(b.borrow_input(raw.data(),raw.size()));state={};
+        check(!AggregateCodec::read_mutable(b,get,&state,&missing,1)&&b.position()==0&&b.consume_elements(n));
+        if(n){
+            const uint32_t unknown=1;
+            check(b.borrow_input(raw.data(),raw.size()));state={unknown,0,false};
+            check(!AggregateCodec::read_mutable(b,get,&state,&unknown,1)&&b.position()==0&&b.consume_elements(n));
+            check(b.borrow_input(raw.data(),raw.size()));state={unknown,0,false};
+            check(AggregateCodec::read_mutable(b,get,&state)&&b.remaining()==0);
+            const auto must=sample(v,e,n,0,unknown);
+            check(b.borrow_input(must.data(),must.size()));state={unknown,0,false};
+            check(!AggregateCodec::read_mutable(b,get,&state)&&b.position()==0&&b.consume_elements(n));
+            for(uint32_t id:{uint32_t(1),static_cast<uint32_t>(n)}){
+                const auto dup=sample(v,e,n,id);
+                check(b.borrow_input(dup.data(),dup.size())&&b.configure_decode_limits(n+1,16));state={};
+                check(!AggregateCodec::read_mutable(b,get,&state)&&state.calls==n&&b.position()==0&&b.consume_elements(n+1));
+                check(b.reset_output());
+            }
+        }
+        if(n>=33){
+            check(b.borrow_input(raw.data(),raw.size())&&b.configure_decode_limits(n,16));state={0,0,true};
+            bool caught=false;
+            try{AggregateCodec::read_mutable(b,get,&state,required.data(),required.size());}
+            catch(const std::runtime_error&){caught=true;}
+            check(caught&&b.position()==0&&b.consume_elements(n));
+        }
+        check(b.reset_output());
+    }
+}
+================ END SOURCE: tests/test_mutable_tracker.cpp ================
+
+================ SOURCE: tests/test_mutable_union.cpp (blob e3f7ecad2038441619a5b5320469560a7e791430) ================
+#include "dds/cdr/AggregateCodec.h"
+#include "dds/cdr/Xcdr1Codec.h"
+#include "dds/cdr/Xcdr2Codec.h"
+#include <cstdlib>
+#include <stdexcept>
+#include <vector>
+using namespace dds::cdr;
+static void check(bool ok){if(!ok)std::abort();}
+struct State {size_t disc_calls=0,branch_calls=0;bool no_branch=false,fail=false,throws=false;};
+static bool put32(CdrBuffer& b,void*){uint32_t x=7;return b.write_scalar(&x,4);}
+static bool put64(CdrBuffer& b,void*){uint64_t x=0x123456789abcdef0ULL;return b.write_scalar(&x,8);}
+static bool disc(CdrBuffer& b,void* p){++static_cast<State*>(p)->disc_calls;uint32_t x=0;return b.read_scalar(&x,4)&&x==7;}
+static bool branch(CdrBuffer& b,void* p){
+    auto& s=*static_cast<State*>(p);++s.branch_calls;
+    uint64_t x=0;if(!b.read_scalar(&x,8)||x!=0x123456789abcdef0ULL)return false;
+    if(s.throws)throw std::runtime_error("test");
+    return !s.fail;
+}
+static bool select(void* p,uint32_t& id,BodyCodec& fn){id=5;fn=static_cast<State*>(p)->no_branch?nullptr:branch;return true;}
+static bool select_write(void*,uint32_t& id,BodyCodec& fn){id=5;fn=put64;return true;}
+// Independent widths/flags/lengths from XTypes 1.3 rules (22), (24), (27), (28).
+static void golden(CdrVersion v,Endianness e){
+    const bool le=e==Endianness::LITTLE;
+    const bool v2=v==CdrVersion::XCDR2;
+    const std::vector<uint8_t> raw=v2
+        ? (le?std::vector<uint8_t>{28,0,0,0, 0,0,0,0xc0, 4,0,0,0, 7,0,0,0, 5,0,0,0x40, 8,0,0,0, 0xf0,0xde,0xbc,0x9a,0x78,0x56,0x34,0x12}
+             :std::vector<uint8_t>{0,0,0,28, 0xc0,0,0,0, 0,0,0,4, 0,0,0,7, 0x40,0,0,5, 0,0,0,8, 0x12,0x34,0x56,0x78,0x9a,0xbc,0xde,0xf0})
+        : (le?std::vector<uint8_t>{0,0x40,4,0, 7,0,0,0, 5,0,8,0, 0xf0,0xde,0xbc,0x9a,0x78,0x56,0x34,0x12, 2,0x7f,0,0}
+             :std::vector<uint8_t>{0x40,0,0,4, 0,0,0,7, 0,5,0,8, 0x12,0x34,0x56,0x78,0x9a,0xbc,0xde,0xf0, 0x7f,2,0,0});
+    CdrBuffer b(v,e);
+    check(AggregateCodec::write_mutable_union(b,put32,4,select_write,8,nullptr)&&b.bytes()==raw);
+    check(b.borrow_input(raw.data(),raw.size()));
+    State state;
+    check(AggregateCodec::read_mutable_union(b,disc,select,&state)
+          &&b.remaining()==0&&state.disc_calls==1&&state.branch_calls==1);
+}
+struct Spec {uint32_t id;bool mu;};
+static std::vector<uint8_t> make(CdrVersion v,Endianness e,const std::vector<Spec>& specs){
+    CdrBuffer b(v,e);size_t marker=0;
+    if(v==CdrVersion::XCDR2)check(Xcdr2Codec::begin_delimited(b,marker));
+    for(const auto& s:specs)check(AggregateCodec::write_mutable_member(b,s.id,s.mu,s.id==5?8:4,s.id==5?put64:put32,nullptr));
+    if(v==CdrVersion::XCDR2)check(Xcdr2Codec::end_delimited(b,marker));else check(Xcdr1Codec::write_sentinel(b));
+    return b.bytes();
+}
+int main(){
+    for(auto v:{CdrVersion::XCDR1,CdrVersion::XCDR2})
+    for(auto e:{Endianness::LITTLE,Endianness::BIG}){
+        golden(v,e);
+        CdrBuffer b(v,e);
+        for(const auto& specs:std::vector<std::vector<Spec>>{{{0,true},{5,true}},{{5,true},{0,true}},{{9,false},{5,false},{0,true}}}){
+            auto raw=make(v,e,specs);
+            const size_t finish=raw.size();raw.push_back(42);
+            check(b.borrow_input(raw.data(),raw.size()));
+            check(b.configure_decode_limits(specs.size(),128));
+            State s;
+            check(AggregateCodec::read_mutable_union(b,disc,select,&s)&&s.disc_calls==1&&s.branch_calls==1&&b.position()==finish&&!b.consume_elements(1));
+            uint8_t tail=0;check(b.read_bytes(&tail,1)&&tail==42);
+            check(b.borrow_input(raw.data(),finish)&&b.configure_decode_limits(specs.size()-1,128));
+            s={};check(!AggregateCodec::read_mutable_union(b,disc,select,&s)&&b.position()==0&&s.disc_calls==0);
+            check(b.consume_elements(specs.size()-1));
+            for(size_t n=0;n<finish;++n){
+                check(b.borrow_input(raw.data(),n)&&b.configure_decode_limits(specs.size(),128));
+                s={};check(!AggregateCodec::read_mutable_union(b,disc,select,&s)&&b.position()==0);
+            }
+            check(b.borrow_input(raw.data(),finish));s={};s.fail=true;
+            check(!AggregateCodec::read_mutable_union(b,disc,select,&s)&&b.position()==0);
+            s={};s.throws=true;bool caught=false;
+            try{AggregateCodec::read_mutable_union(b,disc,select,&s);}catch(const std::runtime_error&){caught=true;}
+            check(caught&&b.position()==0&&b.consume_elements(specs.size()));
+            check(b.reset_output()); // detach before raw is destroyed
+        }
+        for(const auto& specs:std::vector<std::vector<Spec>>{{{0,true},{5,false},{9,true}},{{5,false}},{{0,true}},{{0,true},{5,false},{5,false}},{{0,true},{0,false},{5,false}}}){
+            const auto raw=make(v,e,specs);check(b.borrow_input(raw.data(),raw.size())&&b.configure_decode_limits(128,128));
+            State s;check(!AggregateCodec::read_mutable_union(b,disc,select,&s)&&b.position()==0);
+            check(b.reset_output());
+        }
+        // No active branch is legal; an unknown MU member still fails.
+        for(bool mu:{false,true}){
+            const auto raw=make(v,e,{{0,true},{9,mu}});
+            check(b.borrow_input(raw.data(),raw.size())&&b.configure_decode_limits(2,128));
+            State s;s.no_branch=true;
+            check(AggregateCodec::read_mutable_union(b,disc,select,&s)==!mu&&s.branch_calls==0);
+            check(b.reset_output());
+        }
+        // Force overflow lookup and duplicate checks in both directions.
+        std::vector<Spec> many;
+        for(uint32_t id=10;id<26;++id)many.push_back({id,false});
+        many.push_back({5,true});many.push_back({0,true});
+        for(uint32_t duplicate:{0xffffffffu,10u,25u}){
+            auto specs=many;if(duplicate!=0xffffffffu)specs.push_back({duplicate,false});
+            const auto raw=make(v,e,specs);check(b.borrow_input(raw.data(),raw.size())&&b.configure_decode_limits(specs.size(),128));
+            State s;check(AggregateCodec::read_mutable_union(b,disc,select,&s)==(duplicate==0xffffffffu));
+            if(duplicate!=0xffffffffu)check(b.position()==0&&s.disc_calls==0);
+            else check(b.remaining()==0&&s.disc_calls==1&&s.branch_calls==1);
+            check(b.reset_output());
+        }
+    }
+    // REV-10: variable branch is encoded once, without a size prepass.
+    for(auto version:{CdrVersion::XCDR1,CdrVersion::XCDR2})
+    for(auto endian:{Endianness::LITTLE,Endianness::BIG})
+    for(bool mu:{false,true})
+    for(size_t length:{size_t(1),size_t(8),size_t(65537)}){
+        struct Variable {std::vector<uint8_t> payload;size_t calls=0;bool absent=false,fail=false,throws=false,invalid=false;};
+        Variable value{std::vector<uint8_t>(length,0x53)};
+        auto select_body=[](void* p,uint32_t& id,BodyCodec& fn){
+            auto& s=*static_cast<Variable*>(p);
+            id=s.invalid?0u:5u;
+            fn=s.absent?nullptr:+[](CdrBuffer& out,void* q){
+                auto& state=*static_cast<Variable*>(q);++state.calls;
+                if(!out.write_bytes(state.payload.data(),state.payload.size()))return false;
+                if(state.throws)throw std::runtime_error("rollback");
+                return !state.fail;
+            };
+            return true;
+        };
+        auto select_read=[](void* p,uint32_t& id,BodyCodec& fn){
+            id=5;
+            fn=static_cast<Variable*>(p)->absent?nullptr:+[](CdrBuffer& in,void* q){
+                auto& state=*static_cast<Variable*>(q);++state.calls;
+                std::vector<uint8_t> data(state.payload.size());
+                return in.read_bytes(data.data(),data.size())&&data==state.payload;
+            };
+            return true;
+        };
+        CdrBuffer buffer(version,endian);
+        check(AggregateCodec::write_mutable_union_sized(buffer,put32,4,select_body,&value,mu)&&value.calls==1);
+        const bool le=endian==Endianness::LITTLE,v2=version==CdrVersion::XCDR2;
+        std::vector<uint8_t> expected;
+        auto word=[&](uint32_t n){for(unsigned i=0;i<4;++i)expected.push_back(static_cast<uint8_t>(n>>(8u*(le?i:3u-i))));};
+        if(v2){
+            word(static_cast<uint32_t>(16+length));
+            word(0xa0000000u);word(7);
+            word((mu?0x80000000u:0u)|0x40000005u);word(static_cast<uint32_t>(length));
+        }else{
+            word(le?0x00044000u:0x40000004u);word(7);
+            word(le?0x00087f01u:0x7f010008u);word((mu?0x40000000u:0u)|5u);word(static_cast<uint32_t>(length));
+        }
+        expected.insert(expected.end(),value.payload.begin(),value.payload.end());
+        if(!v2){while(expected.size()%4)expected.push_back(0);word(le?0x00007f02u:0x7f020000u);}
+        check(buffer.bytes()==expected);
+        value.calls=0;
+        check(buffer.borrow_input(expected.data(),expected.size()));
+        auto read_disc=[](CdrBuffer& in,void*){uint32_t x=0;return in.read_scalar(&x,4)&&x==7;};
+        check(AggregateCodec::read_mutable_union(buffer,read_disc,select_read,&value)&&value.calls==1&&buffer.remaining()==0);
+        check(buffer.reset_output());
+        const uint8_t prefix=9;check(buffer.write_bytes(&prefix,1));const auto before=buffer.bytes();
+        value.fail=true;
+        check(!AggregateCodec::write_mutable_union_sized(buffer,put32,4,select_body,&value,mu)&&buffer.bytes()==before&&buffer.position()==1);
+        value.fail=false;value.throws=true;
+        bool caught=false;
+        try{AggregateCodec::write_mutable_union_sized(buffer,put32,4,select_body,&value,mu);}catch(const std::runtime_error&){caught=true;}
+        check(caught&&buffer.bytes()==before&&buffer.position()==1&&buffer.idle());
+        value.throws=false;value.invalid=true;
+        check(!AggregateCodec::write_mutable_union_sized(buffer,put32,4,select_body,&value,mu)&&buffer.bytes()==before);
+        value.invalid=false;value.absent=true;value.calls=0;
+        check(buffer.reset_output()&&AggregateCodec::write_mutable_union_sized(buffer,put32,4,select_body,&value,mu)&&value.calls==0);
+        const auto absent=buffer.bytes();check(buffer.borrow_input(absent.data(),absent.size()));
+        check(AggregateCodec::read_mutable_union(buffer,read_disc,select_read,&value)&&value.calls==0&&buffer.remaining()==0);
+        check(buffer.reset_output());
+    }
+
+}
+================ END SOURCE: tests/test_mutable_union.cpp ================
+
+================ SOURCE: tests/test_reused_length.cpp (blob ec6ade3f12d499b3e5bef409eab033572a764189) ================
+#include "dds/cdr/AggregateCodec.h"
+#include "dds/cdr/Xcdr2Codec.h"
+#include "dds/cdr/ValueCodec.h"
+#include "dds/cdr/CdrSizeCalculator.h"
+#include <cstdlib>
+#include <stdexcept>
+#include <vector>
+using namespace dds::cdr;
+static void check(bool ok){if(!ok)std::abort();}
+struct Body{size_t count,width,calls=0;std::vector<uint8_t> data;};
+static bool put(CdrBuffer& b,void* ctx){
+    auto& s=*static_cast<Body*>(ctx);++s.calls;
+    return ValueCodec::write_primitive_sequence(b,s.data.data(),s.count,s.width,s.count);
+}
+static void word(std::vector<uint8_t>& out,uint32_t value,bool le){
+    for(unsigned i=0;i<4;++i)out.push_back(static_cast<uint8_t>(value>>(8u*(le?i:3u-i))));
+}
+int main(){
+    for(auto e:{Endianness::LITTLE,Endianness::BIG})
+    for(bool mu:{false,true})
+    for(uint8_t lc:{uint8_t(5),uint8_t(6),uint8_t(7)})
+    for(size_t n:{size_t(0),size_t(1),size_t(3),size_t(131073)}){
+        const size_t w=lc==5?1u:lc==6?4u:8u;
+        Body s{n,w,0,std::vector<uint8_t>(n*w,0x51)};
+        CdrBuffer b(CdrVersion::XCDR2,e);
+        const uint8_t prefix=9;
+        check(b.write_bytes(&prefix,1));
+        check(AggregateCodec::write_mutable_member_reused_length(b,7,mu,lc,put,&s)&&s.calls==1);
+        std::vector<uint8_t> expected{prefix,0,0,0};
+        word(expected,(mu?0x80000000u:0u)|(static_cast<uint32_t>(lc)<<28)|7u,e==Endianness::LITTLE);
+        word(expected,static_cast<uint32_t>(n),e==Endianness::LITTLE);
+        expected.insert(expected.end(),s.data.begin(),s.data.end());
+        check(b.bytes()==expected);
+        CdrSizeCalculator size(CdrVersion::XCDR2);
+        check(size.bytes(1)&&size.emheader(lc)&&size.sequence(n,w)&&size.size()==expected.size());
+        check(b.borrow_input(expected.data(),expected.size())&&b.seek(1));
+        MemberHeader h;
+        check(Xcdr2Codec::read_member_header(b,h)&&h.id==7&&h.must_understand==mu&&h.length_code==lc&&h.end==expected.size());
+        std::vector<uint8_t> result;
+        check(ValueCodec::read_primitive_sequence(b,result,w,n)&&result==s.data&&b.remaining()==0);
+        check(b.reset_output()&&b.write_bytes(&prefix,1));
+        const auto before=b.bytes();
+        auto bad=[](CdrBuffer& buf,void*){const uint32_t count=UINT32_MAX;return buf.write_scalar(&count,4);};
+        auto short_body=[](CdrBuffer& buf,void*){const uint8_t x=1;return buf.write_scalar(&x,1);};
+        auto throws=[](CdrBuffer& buf,void* p)->bool{check(put(buf,p));throw std::runtime_error("rollback");};
+        check(!AggregateCodec::write_mutable_member_reused_length(b,7,mu,lc,bad,nullptr)&&b.bytes()==before&&b.position()==1);
+        check(!AggregateCodec::write_mutable_member_reused_length(b,7,mu,lc,short_body,nullptr)&&b.bytes()==before);
+        bool caught=false;
+        try{AggregateCodec::write_mutable_member_reused_length(b,7,mu,lc,throws,&s);}catch(const std::runtime_error&){caught=true;}
+        check(caught&&b.bytes()==before&&b.position()==1&&b.idle());
+        {CdrBuffer::WriteTransaction outer(b);check(AggregateCodec::write_mutable_member_reused_length(b,7,mu,lc,put,&s));}
+        check(b.bytes()==before&&b.position()==1);
+        CdrBuffer v1(CdrVersion::XCDR1,e);
+        const auto calls=s.calls;
+        check(!AggregateCodec::write_mutable_member_reused_length(v1,7,mu,lc,put,&s)&&s.calls==calls);
+        check(!AggregateCodec::write_mutable_member_reused_length(b,7,mu,4,put,&s)&&s.calls==calls);
+    }
+    // REV-12: LC5 can reuse the encoded byte length of strings and
+    // DHEADER-delimited aggregates, not just one-byte sequences.
+    for(auto endian:{Endianness::LITTLE,Endianness::BIG})
+    for(bool mu:{false,true})
+    for(size_t n:{size_t(0),size_t(1),size_t(65537)})
+    for(unsigned kind:{0u,1u,2u,3u}){
+        struct Payload {std::string narrow;std::u16string wide;std::vector<uint8_t> data;unsigned kind;};
+        Payload value{std::string(n,'A'),std::u16string(n,u'B'),std::vector<uint8_t>(n,0x43),kind};
+        auto encode=[](CdrBuffer& buf,void* ctx){
+            auto& s=*static_cast<Payload*>(ctx);
+            if(s.kind==0)return ValueCodec::write_string(buf,s.narrow,s.narrow.size());
+            if(s.kind==1)return ValueCodec::write_wstring(buf,s.wide,s.wide.size());
+            auto raw=[](CdrBuffer& out,void* p){auto& v=static_cast<Payload*>(p)->data;return out.write_bytes(v.data(),v.size());};
+            if(s.kind==2)return AggregateCodec::write(buf,Extensibility::APPENDABLE,raw,ctx);
+            auto members=[](CdrBuffer& out,void* p){
+                auto body=[](CdrBuffer& dest,void* q){auto& data=static_cast<Payload*>(q)->data;return dest.write_bytes(data.data(),data.size());};
+                return AggregateCodec::write_mutable_member_sized(out,9,false,body,p);
+            };
+            return AggregateCodec::write(buf,Extensibility::MUTABLE,members,ctx);
+        };
+        CdrBuffer buffer(CdrVersion::XCDR2,endian);
+        check(AggregateCodec::write_mutable_member_reused_length(buffer,7,mu,5,encode,&value));
+        std::vector<uint8_t> expected;
+        const bool le=endian==Endianness::LITTLE;
+        word(expected,(mu?0x80000000u:0u)|0x50000007u,le);
+        if(kind==0){
+            word(expected,static_cast<uint32_t>(n+1),le);
+            expected.insert(expected.end(),n,0x41);expected.push_back(0);
+        }else if(kind==1){
+            word(expected,static_cast<uint32_t>(n*2),le);
+            for(size_t i=0;i<n;++i){expected.push_back(le?0x42:0);expected.push_back(le?0:0x42);}
+        }else{
+            word(expected,static_cast<uint32_t>(n+(kind==3?8:0)),le);
+            if(kind==3){word(expected,0x40000009u,le);word(expected,static_cast<uint32_t>(n),le);}
+            expected.insert(expected.end(),value.data.begin(),value.data.end());
+        }
+        check(buffer.bytes()==expected);
+        CdrSizeCalculator size(CdrVersion::XCDR2);
+        check(size.emheader(5));
+        if(kind==0)check(size.string(n));
+        else if(kind==1)check(size.wstring(n));
+        else {check(size.dheader());if(kind==3)check(size.sized_member_header(9));check(size.bytes(n));}
+        check(size.size()==expected.size());
+        check(buffer.borrow_input(expected.data(),expected.size()));
+        MemberHeader header;
+        check(Xcdr2Codec::read_member_header(buffer,header)&&header.id==7&&header.length_code==5&&header.must_understand==mu&&header.end==expected.size());
+        if(kind==0){std::string out;check(ValueCodec::read_string(buffer,out,n)&&out==value.narrow);}
+        else if(kind==1){std::u16string out;check(ValueCodec::read_wstring(buffer,out,n)&&out==value.wide);}
+        else {
+            auto decode=[](CdrBuffer& in,void* p){
+                auto& s=*static_cast<Payload*>(p);
+                if(s.kind==3){MemberHeader member;if(!Xcdr2Codec::read_member_header(in,member)||member.id!=9||member.end!=in.position()+s.data.size())return false;}
+                std::vector<uint8_t> out(s.data.size());
+                return in.read_bytes(out.data(),out.size())&&out==s.data;
+            };
+            check(AggregateCodec::read(buffer,kind==2?Extensibility::APPENDABLE:Extensibility::MUTABLE,decode,&value));
+        }
+        check(buffer.remaining()==0&&buffer.reset_output());
+    }
+
+}
+================ END SOURCE: tests/test_reused_length.cpp ================
+
+================ SOURCE: tests/test_review_evolution.cpp (blob 7a4f554ddfdf5fcc3f1a43d3ed4b9d202b57311c) ================
+#include "dds/cdr/AggregateCodec.h"
+#include "dds/cdr/Xcdr1Codec.h"
+#include "dds/cdr/Xcdr2Codec.h"
+#include <cstdlib>
+#include <array>
+#include <algorithm>
+using namespace dds::cdr;
+namespace {
+void check(bool ok){if(!ok)std::abort();}
+struct State { unsigned tags=0; unsigned branches=0; };
+bool put_pair(CdrBuffer& b,void*){const uint32_t a=11,c=22;return b.write_scalar(&a,4)&&b.write_scalar(&c,4);}
+bool put_tag(CdrBuffer& b,void*){const uint32_t x=7;return b.write_scalar(&x,4);}
+bool get_first(CdrBuffer& b,void*){uint32_t x=0;return b.read_scalar(&x,4)&&x==11;}
+bool get_tag(CdrBuffer& b,void* p){++static_cast<State*>(p)->tags;uint32_t x=0;return b.read_scalar(&x,4)&&x==7;}
+bool get_branch(CdrBuffer& b,void* p){++static_cast<State*>(p)->branches;return get_first(b,nullptr);}
+bool select(void*,uint32_t& id,BodyCodec& fn){id=5;fn=get_branch;return true;}
+bool put_first(CdrBuffer& b,void*){const uint32_t x=11;return b.write_scalar(&x,4);}
+bool select_write(void*,uint32_t& id,BodyCodec& fn){id=5;fn=put_first;return true;}
+MemberResult exact(CdrBuffer& b,uint32_t id,void*){return id==1&&get_first(b,nullptr)?MemberResult::HANDLED:MemberResult::ERROR;}
+MemberResult evolve(CdrBuffer& b,uint32_t id,void*){return id==1&&get_first(b,nullptr)?MemberResult::HANDLED_APPENDABLE:MemberResult::ERROR;}
+void end_union(CdrBuffer& b,size_t marker){
+    check(b.version()==CdrVersion::XCDR1?Xcdr1Codec::write_sentinel(b):Xcdr2Codec::end_delimited(b,marker));
+}
+}
+int main(){
+    for(auto e:{Endianness::LITTLE,Endianness::BIG}){
+        const bool le=e==Endianness::LITTLE;
+        CdrBuffer b(CdrVersion::XCDR1,e);
+        check(AggregateCodec::write_mutable_member(b,1,false,8,put_pair,nullptr)&&Xcdr1Codec::write_sentinel(b));
+        const auto mutable_sample=b.bytes();
+        check(b.load(mutable_sample.data(),mutable_sample.size()));
+        check(!AggregateCodec::read_mutable(b,exact,nullptr)&&b.position()==0);
+        check(AggregateCodec::read_mutable(b,evolve,nullptr)&&b.remaining()==0);
+        // F02: exact XCDR2 member consumption accepts the schema-level
+        // APPENDABLE result, but must not allow a leftover XCDR2 tail.
+        {
+            CdrBuffer a(CdrVersion::XCDR2,e);size_t marker=0;
+            check(Xcdr2Codec::begin_delimited(a,marker)&&AggregateCodec::write_mutable_member(a,1,false,4,put_first,nullptr)&&Xcdr2Codec::end_delimited(a,marker));
+            auto bytes=a.bytes();check(a.load(bytes.data(),bytes.size()));
+            check(AggregateCodec::read_mutable(a,evolve,nullptr)&&a.remaining()==0);
+            check(a.reset_output()&&Xcdr2Codec::begin_delimited(a,marker)&&AggregateCodec::write_mutable_member(a,1,false,8,put_pair,nullptr)&&Xcdr2Codec::end_delimited(a,marker));
+            bytes=a.bytes();check(a.load(bytes.data(),bytes.size()));
+            check(!AggregateCodec::read_mutable(a,evolve,nullptr)&&a.position()==0);
+        }
+        for(uint32_t id:{uint32_t(3),uint32_t(0x12345)}){
+            check(b.reset_output());
+            check(AggregateCodec::write_optional_xcdr1(b,id,true,8,put_pair,nullptr,true));
+            const auto sample=b.bytes();
+            if(id==3)check(sample[le?1u:0u]==0x40u);
+            else{check(sample[le?0u:1u]==0x01u);check(sample[le?7u:4u]==0x40u);}
+            check(b.load(sample.data(),sample.size()));
+            ParameterHeader ph;
+            check(Xcdr1Codec::read_parameter_header(b,ph)&&ph.id==id&&ph.must_understand&&ph.end==sample.size());
+            check(b.seek(0));
+            bool present=false;
+            check(!AggregateCodec::read_optional_xcdr1(b,id,present,get_first,nullptr)&&!present&&b.position()==0);
+            check(AggregateCodec::read_optional_xcdr1(b,id,present,get_first,nullptr,Xcdr1MemberTail::APPENDABLE)
+                  &&present&&b.remaining()==0);
+            // F11: absent optional still carries its schema MU.
+            check(b.reset_output()&&AggregateCodec::write_optional_xcdr1(b,id,false,0,nullptr,nullptr,true));
+            const std::vector<uint8_t> absent=id==3?
+                (le?std::vector<uint8_t>{3,0x40,0,0}:std::vector<uint8_t>{0x40,3,0,0}):
+                (le?std::vector<uint8_t>{1,0x7f,8,0,0x45,0x23,1,0x40,0,0,0,0}:
+                    std::vector<uint8_t>{0x7f,1,0,8,0x40,1,0x23,0x45,0,0,0,0});
+            check(b.bytes()==absent&&b.load(absent.data(),absent.size()));
+            check(Xcdr1Codec::read_parameter_header(b,ph)&&ph.id==id&&ph.must_understand&&ph.end==b.position());
+            check(b.seek(0));present=true;
+            check(AggregateCodec::read_optional_xcdr1(b,id,present,nullptr,nullptr)&&!present&&b.remaining()==0);
+        }
+        for(auto v:{CdrVersion::XCDR1,CdrVersion::XCDR2}){
+            // C02: schema MU must survive the high-level writer.
+            for(bool mu:{false,true}){
+                CdrBuffer w(v,e);
+                check(AggregateCodec::write_mutable_union(w,put_tag,4,select_write,4,nullptr,mu));
+                const auto bytes=w.bytes();check(w.load(bytes.data(),bytes.size()));
+                if(v==CdrVersion::XCDR1){
+                    ParameterHeader disc,branch;
+                    check(Xcdr1Codec::read_parameter_header(w,disc)&&disc.id==0&&disc.must_understand&&w.seek(disc.end));
+                    check(Xcdr1Codec::read_parameter_header(w,branch)&&branch.id==5&&branch.must_understand==mu);
+                }else{
+                    size_t end=0;MemberHeader disc,branch;
+                    check(Xcdr2Codec::read_delimited(w,end)&&end==bytes.size());
+                    check(Xcdr2Codec::read_member_header(w,disc)&&disc.id==0&&disc.must_understand&&w.seek(disc.end));
+                    check(Xcdr2Codec::read_member_header(w,branch)&&branch.id==5&&branch.must_understand==mu);
+                }
+                // A reader that does not understand branch 5 must reject only MU=true.
+                check(w.load(bytes.data(),bytes.size()));
+                auto no_branch=[](void*,uint32_t&,BodyCodec& fn){fn=nullptr;return true;};
+                State unknown;
+                check(AggregateCodec::read_mutable_union(w,get_tag,no_branch,&unknown)==!mu);
+                if(mu)check(w.position()==0);
+                check(w.reset_output()&&AggregateCodec::write_mutable_union(w,put_tag,4,select_write,4,nullptr));
+                if(!mu)check(w.bytes()==bytes);
+            }
+            CdrBuffer u(v,e);size_t marker=0;
+            if(v==CdrVersion::XCDR2)check(Xcdr2Codec::begin_delimited(u,marker));
+            check(AggregateCodec::write_mutable_member(u,0,true,4,put_tag,nullptr));
+            end_union(u,marker);
+            const auto emitted=u.bytes();
+            // G2-02: output is a real bool within the borrowed backing range,
+            // not type-punned wire storage. Restrict the active frame to bytes.
+            struct Sample {std::array<uint8_t,64> wire{};bool present=true;};
+            Sample sample;
+            check(emitted.size()<=sample.wire.size());
+            std::copy(emitted.begin(),emitted.end(),sample.wire.begin());
+            check(u.borrow_input(reinterpret_cast<const uint8_t*>(&sample),sizeof sample)&&u.set_payload_end(emitted.size()));
+            State alias_state;
+            check(!AggregateCodec::read_mutable_union(u,get_tag,select,&alias_state,{Xcdr1MemberTail::EXACT,true},sample.present)
+                  &&sample.present&&alias_state.tags==0&&alias_state.branches==0&&u.position()==0);
+            check(u.reset_output());
+            check(u.load(emitted.data(),emitted.size()));
+            State state;
+            bool branch_present=true;
+            check(!AggregateCodec::read_mutable_union(u,get_tag,select,&state,{},branch_present)
+                  &&branch_present&&u.position()==0);
+            check(AggregateCodec::read_mutable_union(u,get_tag,select,&state,{Xcdr1MemberTail::EXACT,true},branch_present)
+                  &&!branch_present&&state.branches==0&&u.remaining()==0);
+            check(u.reset_output());
+            if(v==CdrVersion::XCDR2)check(Xcdr2Codec::begin_delimited(u,marker));
+            check(AggregateCodec::write_mutable_member(u,0,true,4,put_tag,nullptr));
+            check(AggregateCodec::write_mutable_member(u,5,true,8,put_pair,nullptr));
+            end_union(u,marker);
+            const auto extended=u.bytes();
+            check(u.load(extended.data(),extended.size()));
+            state={};branch_present=false;
+            const bool expected=v==CdrVersion::XCDR1;
+            check(AggregateCodec::read_mutable_union(u,get_tag,select,&state,{Xcdr1MemberTail::APPENDABLE,false},branch_present)==expected);
+            check(branch_present==expected&&u.position()==(expected?extended.size():0u));
+            check(u.reset_output());
+            if(v==CdrVersion::XCDR2)check(Xcdr2Codec::begin_delimited(u,marker));
+            check(AggregateCodec::write_mutable_member(u,0,true,4,put_tag,nullptr));
+            check(AggregateCodec::write_mutable_member(u,5,true,4,put_tag,nullptr));
+            check(AggregateCodec::write_mutable_member(u,6,true,4,put_tag,nullptr));
+            end_union(u,marker);
+            const auto conflicting=u.bytes();
+            check(u.load(conflicting.data(),conflicting.size()));
+            state={};branch_present=false;
+            check(!AggregateCodec::read_mutable_union(u,get_tag,select,&state,{},branch_present)
+                  &&state.tags==0&&state.branches==0&&!branch_present&&u.position()==0);
+        }
+    }
+}
+================ END SOURCE: tests/test_review_evolution.cpp ================
+
+================ SOURCE: tests/test_sized_member.cpp (blob cf7a43b5a620079310adebfcdbe3435395b7a41b) ================
+#include "dds/cdr/AggregateCodec.h"
+#include "dds/cdr/Xcdr1Codec.h"
+#include "dds/cdr/Xcdr2Codec.h"
+#include "dds/cdr/ValueCodec.h"
+#include "dds/cdr/CdrSizeCalculator.h"
+#include <cstdlib>
+#include <stdexcept>
+#include <vector>
+using namespace dds::cdr;
+static void check(bool ok){if(!ok)std::abort();}
+struct State{std::vector<uint8_t> data;size_t calls=0;};
+static bool put(CdrBuffer& b,void* p){
+    auto& s=*static_cast<State*>(p);++s.calls;
+    return b.write_bytes(s.data.data(),s.data.size());
+}
+static void word(std::vector<uint8_t>& out,uint32_t v,bool le){
+    for(unsigned i=0;i<4;++i)out.push_back(static_cast<uint8_t>(v>>(8*(le?i:3-i))));
+}
+int main(){
+    for(auto version:{CdrVersion::XCDR1,CdrVersion::XCDR2})
+    for(auto endian:{Endianness::LITTLE,Endianness::BIG})
+    for(bool mu:{false,true})
+    for(uint32_t id:{1u,0x12345u})
+    for(size_t n:{size_t(0),size_t(1),size_t(8),size_t(65535),size_t(65536),size_t(131073)}){
+        const bool le=endian==Endianness::LITTLE,v1=version==CdrVersion::XCDR1;
+        State state{std::vector<uint8_t>(n,0x51),0};
+        const uint8_t prefix=7;
+        CdrSizeCalculator size(version);
+        check(size.bytes(1)&&size.sized_member_header(id));
+        check(size.bytes(n));
+        CdrBuffer b(version,endian,size.size());
+        check(b.reserve_output(size.size())&&b.write_bytes(&prefix,1));
+        check(AggregateCodec::write_mutable_member_sized(b,id,mu,put,&state)&&state.calls==1);
+        std::vector<uint8_t> expected{prefix,0,0,0};
+        if(v1){
+            word(expected,le?0x00087f01u:0x7f010008u,le);
+            word(expected,id|(mu?0x40000000u:0u),le);
+        }else word(expected,id|0x40000000u|(mu?0x80000000u:0u),le);
+        word(expected,static_cast<uint32_t>(n),le);
+        expected.insert(expected.end(),state.data.begin(),state.data.end());
+        check(b.bytes()==expected&&b.position()==expected.size()&&size.size()==expected.size());
+        check(b.borrow_input(expected.data(),expected.size())&&b.seek(1));
+        if(v1){ParameterHeader h;check(Xcdr1Codec::read_parameter_header(b,h)&&h.id==id&&h.must_understand==mu&&h.end==expected.size());}
+        else{MemberHeader h;check(Xcdr2Codec::read_member_header(b,h)&&h.id==id&&h.must_understand==mu&&h.length_code==4&&h.end==expected.size());}
+        std::vector<uint8_t> out(n);
+        check(b.read_bytes(out.data(),out.size())&&out==state.data&&b.remaining()==0);
+        check(b.reset_output()&&b.write_bytes(&prefix,1));
+        const auto before=b.bytes();
+        auto fail=[](CdrBuffer& buf,void* p){check(put(buf,p));return false;};
+        check(!AggregateCodec::write_mutable_member_sized(b,id,mu,fail,&state)&&b.bytes()==before&&b.position()==1);
+        auto throws=[](CdrBuffer& buf,void* p)->bool{check(put(buf,p));throw std::runtime_error("rollback");};
+        bool caught=false;
+        try{AggregateCodec::write_mutable_member_sized(b,id,mu,throws,&state);}catch(const std::runtime_error&){caught=true;}
+        check(caught&&b.bytes()==before&&b.position()==1&&b.idle());
+        {CdrBuffer::WriteTransaction outer(b);check(AggregateCodec::write_mutable_member_sized(b,id,mu,put,&state));}
+        check(b.bytes()==before&&b.position()==1&&b.idle());
+        CdrBuffer tight(version,endian,expected.size()-1);
+        check(tight.write_bytes(&prefix,1));
+        check(!AggregateCodec::write_mutable_member_sized(tight,id,mu,put,&state)&&tight.bytes()==before&&tight.position()==1);
+    }
+    // Nested encoding and XCDR1 member-origin alignment.
+    for(auto version:{CdrVersion::XCDR1,CdrVersion::XCDR2})
+    for(auto endian:{Endianness::LITTLE,Endianness::BIG}){
+        CdrSizeCalculator size(version);
+        check(size.bytes(1)&&size.sized_member_header(5));
+        if(version==CdrVersion::XCDR1){CdrSizeCalculator::ScopedOrigin scope(size);check(size.scalar(8));}
+        else check(size.scalar(8));
+        CdrBuffer b(version,endian,size.size());
+        const uint8_t prefix=7;
+        auto scalar=[](CdrBuffer& buf,void*){const uint64_t x=123;return buf.write_scalar(&x,8);};
+        auto nested=[&](CdrBuffer& buf){return AggregateCodec::write_mutable_member_sized(buf,5,true,scalar,nullptr);};
+        check(b.write_bytes(&prefix,1)&&nested(b));
+        auto wire=b.bytes();check(wire.size()==size.size());
+        check(b.borrow_input(wire.data(),wire.size())&&b.seek(1));
+        if(version==CdrVersion::XCDR1){
+            ParameterHeader h;check(Xcdr1Codec::read_parameter_header(b,h)&&h.end==wire.size());
+            CdrBuffer::ScopedOrigin origin(b);
+            uint64_t x=0;check(b.read_scalar(&x,8)&&x==123&&b.remaining()==0);
+        }else{
+            MemberHeader h;check(Xcdr2Codec::read_member_header(b,h)&&h.end==wire.size());
+            uint64_t x=0;check(b.read_scalar(&x,8)&&x==123&&b.remaining()==0);
+        }
+    }
+    // REV-05: API sentinel must never be serialized as a member ID.
+    // Preserve the upper 28-bit range otherwise (DDSXTY14-8).
+    for(auto version:{CdrVersion::XCDR1,CdrVersion::XCDR2})
+    for(auto endian:{Endianness::LITTLE,Endianness::BIG}){
+        for(uint32_t id:{0x0fffbfffu,0x0fffc000u,0x0ffffffeu,0x0fffffffu,0x10000000u,0xffffffffu}){
+            const bool valid=id<0x0fffffffu;
+            CdrBuffer buffer(version,endian);
+            State state{std::vector<uint8_t>(4,0x51),0};
+            const uint8_t prefix=7;
+            check(buffer.write_bytes(&prefix,1));
+            const auto before=buffer.bytes();
+            CdrSizeCalculator size(version);
+            check(size.bytes(1)&&size.sized_member_header(id)==valid);
+            if(!valid)check(size.size()==1);
+            check(AggregateCodec::write_mutable_member_sized(buffer,id,false,put,&state)==valid);
+            check(state.calls==(valid?1u:0u));
+            if(!valid)check(buffer.bytes()==before&&buffer.position()==1);
+            check(buffer.reset_output());
+            check(AggregateCodec::write_mutable_member(buffer,id,false,4,put,&state)==valid);
+            check(buffer.reset_output());
+            check(AggregateCodec::write_mutable_member_compact(buffer,id,false,4,put,&state)==valid);
+            check(buffer.reset_output());
+            if(version==CdrVersion::XCDR1){
+                check(Xcdr1Codec::write_parameter_header(buffer,id,false,4)==valid);
+                CdrSizeCalculator header(version);
+                check(header.parameter_header(id,4)==valid);
+            }else{
+                check(Xcdr2Codec::write_member_header(buffer,id,false,2)==valid);
+                check(buffer.reset_output());
+                auto empty=[](CdrBuffer& out,void*){const uint32_t zero=0;return out.write_scalar(&zero,4);};
+                check(AggregateCodec::write_mutable_member_reused_length(buffer,id,false,5,empty,nullptr)==valid);
+            }
+            if(!valid)check(buffer.bytes().empty()&&buffer.position()==0);
+        }
+    }
+
+}
+================ END SOURCE: tests/test_sized_member.cpp ================
+
+================ SOURCE: tests/test_xcdr1_extensions.cpp (blob 7fa6b8fd97d2a2806685398881539f4ac1c2d9d2) ================
+#include "dds/cdr/Xcdr1Codec.h"
+#include "dds/cdr/AggregateCodec.h"
+#include <cstdlib>
+#include <string>
+#include "dds/cdr/ValueCodec.h"
+#include <vector>
+using namespace dds::cdr;
+static void check(bool ok){if(!ok)std::abort();}
+static void word(std::vector<uint8_t>& out,uint32_t x,unsigned width,bool le){
+    for(unsigned i=0;i<width;++i)out.push_back(static_cast<uint8_t>(x>>(8*(le?i:width-1-i))));
+}
+static void header(std::vector<uint8_t>& out,uint32_t pid,uint32_t len,bool le){
+    while(out.size()%4)out.push_back(0);
+    word(out,pid,2,le);word(out,len,2,le);
+}
+static bool get(CdrBuffer& b,void*){uint32_t x=0;return b.read_scalar(&x,4)&&x==7;}
+static MemberResult read_member(CdrBuffer& b,uint32_t id,void* ctx){
+    return id==1&&get(b,ctx)?MemberResult::HANDLED:MemberResult::ERROR;
+}
+static MemberResult string_member(CdrBuffer& b,uint32_t id,void* ctx){
+    if(id!=1)return MemberResult::UNKNOWN;
+    return ValueCodec::read_string(b,*static_cast<std::string*>(ctx),32)?MemberResult::HANDLED:MemberResult::ERROR;
+}
+static void compatibility(Endianness e){
+    const bool le=e==Endianness::LITTLE;
+    const uint32_t required[]={1};
+    CdrBuffer b(CdrVersion::XCDR1,e);
+    for(bool extended:{false,true}){
+        std::vector<uint8_t> raw;
+        if(extended){header(raw,0xff01,8,le);word(raw,1,4,le);word(raw,4,4,le);}
+        else header(raw,0xc001,4,le);
+        word(raw,7,4,le);header(raw,0x3f02,0,le);
+        check(b.borrow_input(raw.data(),raw.size()));
+        check(!AggregateCodec::read_mutable(b,read_member,nullptr,required,1)&&b.position()==0);
+        check(AggregateCodec::read_mutable(b,read_member,nullptr,required,1,Xcdr1MutableProfile::OPENDDS_LEGACY_USER_TYPE)&&b.remaining()==0);
+        for(size_t n=0;n<raw.size();++n){
+            check(b.borrow_input(raw.data(),n));
+            check(!AggregateCodec::read_mutable(b,read_member,nullptr,required,1,Xcdr1MutableProfile::OPENDDS_LEGACY_USER_TYPE)&&b.position()==0);
+        }
+    }
+    for(unsigned bad=0;bad<3;++bad){
+        std::vector<uint8_t> raw;header(raw,1,bad==2?12u:8u,le);
+        word(raw,1,4,le);raw.push_back(0);raw.insert(raw.end(),3,0);
+        if(bad==1)raw.back()=9;
+        if(bad==2)raw.insert(raw.end(),4,0);
+        header(raw,0x7f02,0,le);
+        std::string value;
+        check(b.borrow_input(raw.data(),raw.size()));
+        check(!AggregateCodec::read_mutable(b,string_member,&value,required,1)&&b.position()==0);
+        const bool ok=AggregateCodec::read_mutable(b,string_member,&value,required,1,Xcdr1MutableProfile::PADDED_LENGTH);
+        check(ok==(bad==0));check(ok?b.remaining()==0:b.position()==0);
+    }
+    // Unknown required member must not become ignorable.
+    std::vector<uint8_t> raw;header(raw,0xc002,4,le);word(raw,7,4,le);header(raw,0x3f02,0,le);
+    std::string value;
+    check(b.borrow_input(raw.data(),raw.size()));
+    check(!AggregateCodec::read_mutable(b,string_member,&value,nullptr,0,Xcdr1MutableProfile::OPENDDS_LEGACY_USER_TYPE)&&b.position()==0);
+    raw.clear();header(raw,0xff01,8,le);word(raw,2,4,le);word(raw,4,4,le);word(raw,7,4,le);header(raw,0x3f02,0,le);
+    check(b.borrow_input(raw.data(),raw.size()));
+    check(!AggregateCodec::read_mutable(b,string_member,&value,nullptr,0,Xcdr1MutableProfile::OPENDDS_LEGACY_USER_TYPE)&&b.position()==0);
+    CdrBuffer v2(CdrVersion::XCDR2,e);
+    check(!AggregateCodec::read_mutable(v2,string_member,&value,nullptr,0,Xcdr1MutableProfile::PADDED_LENGTH));
+}
+int main(){
+    compatibility(Endianness::LITTLE);compatibility(Endianness::BIG);
+    for(auto e:{Endianness::LITTLE,Endianness::BIG}){
+        const bool le=e==Endianness::LITTLE;
+        for(unsigned kind=0;kind<8;++kind)
+        for(bool mu:{false,true}){
+            std::vector<uint8_t> raw;
+            if(kind<6){
+                // Vendor PIDs with marker-like low bits are not OMG markers.
+                const uint32_t pids[]={0x8005,0x8000,0xbf01,0xbf02,0xbf03,0x3fff};
+                header(raw,pids[kind]|(mu?0x4000u:0u),3,le);
+            }else{
+                // Test both outer MU values independently of the inner MU.
+                header(raw,kind==6?0x3f01:0x7f01,8,le);
+                word(raw,0x80012345u|(mu?0x40000000u:0u),4,le);
+                word(raw,3,4,le);
+            }
+            raw.insert(raw.end(),{0x11,0x22,0x33});
+            header(raw,1,4,le);word(raw,7,4,le);
+            header(raw,0x7f02,0,le);
+            CdrBuffer b(CdrVersion::XCDR1,e);
+            check(b.borrow_input(raw.data(),raw.size())&&b.configure_decode_limits(2,16));
+            check(AggregateCodec::read_mutable(b,read_member,nullptr)==!mu);
+            if(mu)check(b.position()==0&&b.consume_elements(2));
+            else check(b.remaining()==0&&!b.consume_elements(1));
+            // Direct reader with zero skip budget must restore cursor, header,
+            // and budget; neither the unknown extension nor next member leaks.
+            check(b.borrow_input(raw.data(),raw.size())&&b.configure_decode_limits(0,16));
+            ParameterHeader h;h.id=99;h.end=123;
+            check(!Xcdr1Codec::read_parameter_header(b,h)&&h.id==99&&h.end==123&&b.position()==0);
+            check(b.configure_decode_limits(1,16));
+            if(!mu){
+                check(Xcdr1Codec::read_parameter_header(b,h)&&h.id==1&&!h.must_understand&&!h.sentinel);
+                check(get(b,nullptr)&&b.position()==h.end&&!b.consume_elements(1));
+                check(Xcdr1Codec::read_parameter_header(b,h)&&h.sentinel&&b.remaining()==0);
+            }
+            for(size_t n=0;n<raw.size();++n){
+                check(b.borrow_input(raw.data(),n)&&b.configure_decode_limits(2,16));
+                check(!AggregateCodec::read_mutable(b,read_member,nullptr)&&b.position()==0&&b.consume_elements(2));
+            }
+            check(b.reset_output());
+        }
+        // 0x3f04 is a reserved *short PID* but a valid extended member ID.
+        std::vector<uint8_t> known;
+        header(known,0x7f01,8,le);word(known,0x00003f04,4,le);word(known,4,4,le);word(known,7,4,le);
+        CdrBuffer b(CdrVersion::XCDR1,e);
+        check(b.borrow_input(known.data(),known.size()));
+        ParameterHeader h;
+        check(Xcdr1Codec::read_parameter_header(b,h)&&h.id==0x3f04&&!h.must_understand&&h.end==known.size());
+        check(b.reset_output());
+        // Unsupported future flag bits, malformed slength, oversized llength.
+        for(unsigned kind=0;kind<3;++kind){
+            std::vector<uint8_t> raw;
+            header(raw,0x7f01,kind==1?4u:8u,le);
+            word(raw,kind==0?0x10000001u:0x80000001u,4,le);
+            word(raw,kind==2?0xffffffffu:0u,4,le);
+            header(raw,0x7f02,0,le);
+            check(b.borrow_input(raw.data(),raw.size()));
+            h.id=99;check(!Xcdr1Codec::read_parameter_header(b,h)&&h.id==99&&b.position()==0);
+            check(b.reset_output());
+        }
+    }
+}
+================ END SOURCE: tests/test_xcdr1_extensions.cpp ================
