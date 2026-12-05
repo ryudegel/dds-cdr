@@ -28,21 +28,23 @@ inline bool valid_utf8_string(const char* data,std::size_t size) noexcept {
         const uint8_t a=p[i++];
         if(a==0)return false;
         if(a<0x80)continue;
-        std::size_t tail=0;
-        uint8_t low=0x80,high=0xbf;
-        if(a>=0xc2&&a<=0xdf)tail=1;
-        else if(a>=0xe0&&a<=0xef){
-            tail=2;
-            if(a==0xe0)low=0xa0; // reject overlong
-            if(a==0xed)high=0x9f; // reject surrogate code points
-        }else if(a>=0xf0&&a<=0xf4){
-            tail=3;
-            if(a==0xf0)low=0x90;
-            if(a==0xf4)high=0x8f; // <= U+10FFFF
+        if(a<0xc2)return false;
+        if(a<=0xdf){
+            if(size-i<1||(p[i]&0xc0)!=0x80)return false;
+            ++i;
+        }else if(a<=0xef){
+            if(size-i<2)return false;
+            const uint8_t b=p[i],c=p[i+1];
+            if((b&0xc0)!=0x80||(c&0xc0)!=0x80||
+               (a==0xe0&&b<0xa0)||(a==0xed&&b>=0xa0))return false;
+            i+=2;
+        }else if(a<=0xf4){
+            if(size-i<3)return false;
+            const uint8_t b=p[i],c=p[i+1],d=p[i+2];
+            if((b&0xc0)!=0x80||(c&0xc0)!=0x80||(d&0xc0)!=0x80||
+               (a==0xf0&&b<0x90)||(a==0xf4&&b>=0x90))return false;
+            i+=3;
         }else return false;
-        if(tail>size-i||p[i]<low||p[i]>high)return false;
-        for(std::size_t j=1;j<tail;++j)if((p[i+j]&0xc0)!=0x80)return false;
-        i+=tail;
     }
     return true;
 }

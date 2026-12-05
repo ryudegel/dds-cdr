@@ -154,6 +154,10 @@ if(DDS_CDR_BUILD_TESTS)
   target_link_libraries(test_composite_budget PRIVATE dds_cdr)
   add_test(NAME cdr_composite_budget COMMAND test_composite_budget)
   set_tests_properties(cdr_composite_budget PROPERTIES LABELS "budget;integration;large")
+  add_executable(test_utf8_scalar tests/test_utf8_scalar.cpp)
+  target_link_libraries(test_utf8_scalar PRIVATE dds_cdr)
+  add_test(NAME cdr_utf8_scalar COMMAND test_utf8_scalar)
+  set_tests_properties(cdr_utf8_scalar PROPERTIES LABELS "unicode;review")
   # Apply one strict policy to every standalone test and benchmark executable,
   # without exporting warning flags into downstream product targets.
   get_property(cdr_local_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
