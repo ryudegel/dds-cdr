@@ -1,0 +1,5 @@
+struct MappingSample {
+    unsigned long tag;
+    unsigned long long stamp;
+    string text;
+};

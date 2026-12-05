@@ -1,0 +1,77 @@
+name: Vendor C++ mapping interop
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/vendor-mappings.yml', 'tests/interop/vendors/mappings/**']
+permissions:
+  contents: read
+jobs:
+  opendds-mapping:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        modern: ['OFF', 'ON']
+    steps:
+      - name: Pull public image before private checkout
+        run: docker pull ghcr.io/opendds/opendds@sha256:4c90445b5829d53e5877bf4fb40c9ba193718aadba3b614532f3849e784e72e2
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build generated type and run offline
+        run: |
+          docker run --rm --network none -v "$PWD:/work:ro" -w /work --entrypoint bash ghcr.io/opendds/opendds@sha256:4c90445b5829d53e5877bf4fb40c9ba193718aadba3b614532f3849e784e72e2 -lc '
+            set -e
+            source /opt/OpenDDS/setenv.sh
+            cmake -S tests/interop/vendors/mappings/opendds -B /tmp/mapping -DMODERN=${{ matrix.modern }} -DCMAKE_BUILD_TYPE=Release
+            cmake --build /tmp/mapping --parallel 2
+            /tmp/mapping/mapping_probe
+          '
+  fastdds-generated:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Install pinned public tools before private checkout
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libfastrtps-dev=2.11.2+ds-6.1build3 fastddsgen=2.3.0+dfsg-1 default-jre-headless
+          dpkg-query -W libfastrtps-dev fastddsgen
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Generate and run offline
+        run: |
+          mkdir "$RUNNER_TEMP/generated"
+          sudo unshare --net --setuid "$(id -u)" --setgid "$(id -g)" fastddsgen -d "$RUNNER_TEMP/generated" tests/interop/vendors/mappings/fastdds/Mapping.idl
+          g++ -std=c++17 -O2 -Iinclude -Itests/interop/vendors -I"$RUNNER_TEMP/generated" tests/interop/vendors/mappings/fastdds/probe.cpp "$RUNNER_TEMP/generated"/*.cxx src/*.cpp -lfastrtps -lfastcdr -o fast-mapping
+          sudo unshare --net --setuid "$(id -u)" --setgid "$(id -g)" ./fast-mapping
+  cyclone-generated:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Build pinned public C and ISO C++ libraries before private checkout
+        run: |
+          set -eu
+          export GIT_TERMINAL_PROMPT=0 GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
+          for part in cyclonedds cyclonedds-cxx; do
+            case "$part" in
+              cyclonedds) sha=e54e991f75a3e67f8e628da3171122e36ea5b872;;
+              *) sha=20ccaa519ca09a7b1776b8630389aa19ce8da61a;;
+            esac
+            git init "$RUNNER_TEMP/$part"
+            git -C "$RUNNER_TEMP/$part" -c credential.helper= fetch --no-tags --depth=1 "https://github.com/eclipse-cyclonedds/$part.git" "$sha"
+            git -C "$RUNNER_TEMP/$part" checkout --detach FETCH_HEAD
+            test "$(git -C "$RUNNER_TEMP/$part" rev-parse HEAD)" = "$sha"
+            cmake -S "$RUNNER_TEMP/$part" -B "$RUNNER_TEMP/$part-build" -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -DBUILD_EXAMPLES=OFF -DENABLE_SECURITY=OFF -DENABLE_ICEORYX=OFF -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/vendor-install" -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/vendor-install"
+            cmake --build "$RUNNER_TEMP/$part-build" --parallel 2
+            cmake --install "$RUNNER_TEMP/$part-build"
+          done
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build generated types and run offline
+        run: |
+          export LD_LIBRARY_PATH="$RUNNER_TEMP/vendor-install/lib"
+          cmake -S tests/interop/vendors/mappings/cyclone -B mapping-build -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/vendor-install"
+          cmake --build mapping-build --parallel 2
+          sudo unshare --net --setuid "$(id -u)" --setgid "$(id -g)" env LD_LIBRARY_PATH="$LD_LIBRARY_PATH" ./mapping-build/c_probe
+          sudo unshare --net --setuid "$(id -u)" --setgid "$(id -g)" env LD_LIBRARY_PATH="$LD_LIBRARY_PATH" ./mapping-build/cpp_probe

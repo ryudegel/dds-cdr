@@ -1,0 +1,6 @@
+@topic @final
+struct MappingCpp {
+    unsigned long tag;
+    unsigned long long stamp;
+    string text;
+};
