@@ -1,5 +1,0 @@
-@appendable union CAppendChoice switch(long) {
-  case 0: unsigned long number;
-  case 1: string text;
-};
-@topic @final struct CAppendUnion { CAppendChoice choice; };

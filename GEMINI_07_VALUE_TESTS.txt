@@ -1,0 +1,723 @@
+# Gemini 추가 검토 07 — Value/Collection/Size 시험
+원본 SHA: f3ab31ef81dc86513ce0d9da9c8d8fd88d51b704
+시험 소스만 정적 검토. string/Unicode, enum/bitmask/float128, array/sequence/map, 크기 계산, 64KiB 이상, 오류 입력, golden 독립성의 검증 누락 및 잘못된 기대값 중심. 최대 5개 중요 발견, G07-xx / P0~P3 / 원본 파일·줄 / 최소 추가 시험 / 근거. 실제 빌드용 패키지가 아니며 실행하지 않은 시험을 통과로 표시하지 마세요. 전체 ZIP 요청이나 소스 수정 금지.
+
+================ SOURCE: tests/test_collection.cpp (blob 76095569fdf847a51ac2a1b41f98be9e39feadc6) ================
+#include "dds/cdr/CollectionCodec.h"
+#include "dds/cdr/ValueCodec.h"
+#include <cstdlib>
+using namespace dds::cdr;
+static void check(bool v){if(!v)std::abort();}
+static bool write_element(CdrBuffer& b,size_t,void*){return ValueCodec::write_string(b,"a",1);}
+static bool read_element(CdrBuffer& b,size_t,void*){std::string s;return ValueCodec::read_string(b,s,1)&&s=="a";}
+static bool write_pair(CdrBuffer& b,size_t i,void*){uint32_t key=static_cast<uint32_t>(i+1);return b.write_scalar(&key,4)&&write_element(b,i,nullptr);}
+static bool read_pair(CdrBuffer& b,size_t i,void*){uint32_t key=0;return b.read_scalar(&key,4)&&key==i+1&&read_element(b,i,nullptr);}
+int main(){
+    for(auto v:{CdrVersion::XCDR1,CdrVersion::XCDR2})
+    for(auto e:{Endianness::LITTLE,Endianness::BIG})
+    for(auto k:{CollectionKind::ARRAY,CollectionKind::SEQUENCE,CollectionKind::MAP}){
+        CdrBuffer b(v,e);
+        const bool map=k==CollectionKind::MAP, del=v==CdrVersion::XCDR2, le=e==Endianness::LITTLE;
+        std::vector<uint8_t> g;
+        auto u32=[&](uint8_t x){if(le)g.insert(g.end(),{x,0,0,0});else g.insert(g.end(),{0,0,0,x});};
+        if(del)u32(static_cast<uint8_t>(map?10:k==CollectionKind::ARRAY?6:10));
+        if(k!=CollectionKind::ARRAY&&!(del&&map))u32(1);
+        if(map)u32(1);
+        u32(2);g.insert(g.end(),{97,0});
+        check(CollectionCodec::write(b,k,false,1,4,map?write_pair:write_element,nullptr));
+        check(b.bytes()==g);check(b.load(g.data(),g.size()));
+        size_t n=0;check(CollectionCodec::read(b,k,false,1,4,map?read_pair:read_element,nullptr,n)&&n==1&&b.remaining()==0);
+        check(b.load(g.data(),g.size()-1));check(!CollectionCodec::read(b,k,false,1,4,map?read_pair:read_element,nullptr,n));
+    }
+    for(auto version:{CdrVersion::XCDR1,CdrVersion::XCDR2})
+    for(auto endian:{Endianness::LITTLE,Endianness::BIG})
+    for(auto kind:{CollectionKind::ARRAY,CollectionKind::SEQUENCE,CollectionKind::MAP})
+    for(bool primitive:{false,true}){
+        CdrBuffer b(version,endian);
+        size_t calls=0,count=99;
+        auto empty=[](CdrBuffer&,size_t,void* ctx){++*static_cast<size_t*>(ctx);return true;};
+        const auto invalid=static_cast<CollectionKind>(99);
+        check(!CollectionCodec::write(b,invalid,primitive,1,3,empty,&calls)&&calls==0&&b.bytes().empty());
+        check(!CollectionCodec::read(b,invalid,primitive,1,3,empty,&calls,count)&&calls==0&&count==99&&b.position()==0);
+        const bool progress=version==CdrVersion::XCDR2&&!primitive&&kind==CollectionKind::MAP;
+        check(CollectionCodec::write(b,kind,primitive,3,3,empty,&calls,Xcdr2MapProfile::COUNTED)==!progress);
+        if(progress){check(calls==1&&b.bytes().empty());continue;}
+        check(calls==3);
+        const auto wire=b.bytes();
+        check(b.borrow_input(wire.data(),wire.size())&&b.configure_decode_limits(2,16));calls=0;
+        check(!CollectionCodec::read(b,kind,primitive,3,3,empty,&calls,count,Xcdr2MapProfile::COUNTED)&&calls==0&&count==99&&b.position()==0);
+        check(b.configure_decode_limits(3,16));
+        check(CollectionCodec::read(b,kind,primitive,3,3,empty,&calls,count,Xcdr2MapProfile::COUNTED)&&calls==3&&count==3&&b.remaining()==0);
+        check(b.reset_output());
+        // A callback must not rewind the cursor even in a counted loop.
+        const uint8_t prefix=7;
+        check(b.write_bytes(&prefix,1));
+        auto put=[](CdrBuffer& buf,size_t,void*){const uint8_t x=1;return buf.write_bytes(&x,1);};
+        check(CollectionCodec::write(b,kind,primitive,1,1,put,nullptr,Xcdr2MapProfile::COUNTED));
+        const auto sample=b.bytes();
+        check(b.borrow_input(sample.data(),sample.size())&&b.seek(1)&&b.configure_decode_limits(1,16));
+        auto rewind=[](CdrBuffer& buf,size_t,void*){return buf.position()>0&&buf.seek(buf.position()-1);};
+        count=99;
+        check(!CollectionCodec::read(b,kind,primitive,1,1,rewind,nullptr,count,Xcdr2MapProfile::COUNTED)&&count==99&&b.position()==1);
+        check(b.consume_elements(1)&&!b.consume_elements(1));
+        check(b.reset_output());
+    }
+    // REV-08: a schema with nonempty elements can reject a large count
+    // before callbacks, while explicit zero-size schemas remain supported.
+    for(auto version:{CdrVersion::XCDR1,CdrVersion::XCDR2})
+    for(auto endian:{Endianness::LITTLE,Endianness::BIG}){
+        CdrBuffer b(version,endian);
+        const uint32_t million=1000000;
+        check(b.write_scalar(&million,4));
+        const auto wire=b.bytes();
+        size_t calls=0,count=99;
+        auto empty=[](CdrBuffer&,size_t,void* ctx){++*static_cast<size_t*>(ctx);return true;};
+        check(b.borrow_input(wire.data(),wire.size()));
+        check(!CollectionCodec::read(b,CollectionKind::SEQUENCE,true,0,million,empty,&calls,count,Xcdr2MapProfile::COUNTED,1)&&calls==0&&count==99&&b.position()==0);
+        check(b.consume_elements(million)&&!b.consume_elements(1));
+        check(b.reset_output());
+        const uint32_t two=2;const uint8_t payload[]={1,2};
+        check(b.write_scalar(&two,4)&&b.write_bytes(payload,2));
+        const auto sample=b.bytes();
+        check(b.borrow_input(sample.data(),sample.size()));
+        auto one=[](CdrBuffer& buf,size_t,void* ctx){uint8_t x=0;++*static_cast<size_t*>(ctx);return buf.read_bytes(&x,1);};
+        check(CollectionCodec::read(b,CollectionKind::SEQUENCE,true,0,2,one,&calls,count,Xcdr2MapProfile::COUNTED,1)&&count==2&&calls==2&&b.remaining()==0);
+        check(b.borrow_input(sample.data(),sample.size()));calls=0;count=99;
+        check(!CollectionCodec::read(b,CollectionKind::SEQUENCE,true,0,2,empty,&calls,count,Xcdr2MapProfile::COUNTED,1)&&calls==1&&count==99&&b.position()==0);
+        check(b.borrow_input(wire.data(),wire.size())&&b.configure_decode_limits(3,16));calls=0;
+        check(!CollectionCodec::read(b,CollectionKind::SEQUENCE,true,0,million,empty,&calls,count,Xcdr2MapProfile::COUNTED,0)&&calls==0&&b.position()==0);
+        check(b.reset_output()&&b.write_scalar(&two,4));
+        const auto zero_wire=b.bytes();check(b.borrow_input(zero_wire.data(),zero_wire.size()));
+        check(CollectionCodec::read(b,CollectionKind::SEQUENCE,true,0,2,empty,&calls,count,Xcdr2MapProfile::COUNTED,0)&&calls==2&&count==2);
+        check(b.reset_output());
+    }
+
+}
+================ END SOURCE: tests/test_collection.cpp ================
+
+================ SOURCE: tests/test_float128_array.cpp (blob 351ea9cfa241e184018bade7abf69774c11303aa) ================
+#include "dds/cdr/ValueCodec.h"
+#include "dds/cdr/CdrSizeCalculator.h"
+#include <algorithm>
+#include <cstdlib>
+#include <limits>
+#include <vector>
+using namespace dds::cdr;
+using Float128=ValueCodec::Float128;
+static void check(bool ok){if(!ok)std::abort();}
+int main(){
+    for(auto v:{CdrVersion::XCDR1,CdrVersion::XCDR2})
+    for(auto e:{Endianness::LITTLE,Endianness::BIG})
+    for(size_t n:{size_t(0),size_t(1),size_t(3),size_t(8193)}){
+        std::vector<Float128> source(n);
+        for(size_t i=0;i<n;++i)
+            for(size_t j=0;j<16;++j)source[i][j]=static_cast<uint8_t>((i*31+j*7+1)%251);
+        const uint8_t prefix=0x99;
+        std::vector<uint8_t> expected(1,prefix);
+        if(n)expected.resize(v==CdrVersion::XCDR1?8u:4u,0);
+        for(const auto& value:source){
+            if(e==Endianness::BIG)expected.insert(expected.end(),value.begin(),value.end());
+            else expected.insert(expected.end(),value.rbegin(),value.rend());
+        }
+        CdrBuffer b(v,e,expected.size());
+        CdrSizeCalculator size(v);
+        check(size.scalar(1)&&size.array(n,16)&&size.size()==expected.size());
+        check(b.write_bytes(&prefix,1));
+        const auto original=b.bytes();
+        {CdrBuffer::WriteTransaction tx(b);
+            check(tx.valid()&&ValueCodec::write_float128_array(b,source.data(),n)&&b.bytes()==expected);}
+        check(b.bytes()==original&&b.position()==1);
+        check(ValueCodec::write_float128_array(b,source.data(),n)&&b.bytes()==expected);
+        if(n){
+            CdrBuffer scalar(v,e,expected.size());
+            check(scalar.write_bytes(&prefix,1));
+            for(const auto& item:source)check(ValueCodec::write_float128(scalar,item));
+            check(scalar.bytes()==expected);
+        }
+        for(bool borrowed:{false,true}){
+            check(borrowed?b.borrow_input(expected.data(),expected.size()):b.load(expected.data(),expected.size()));
+            check(b.seek(1));
+            std::vector<Float128> out(n);
+            check(ValueCodec::read_float128_array(b,out.data(),n)&&out==source&&b.remaining()==0);
+            if(n){
+                check(borrowed?b.borrow_input(expected.data(),expected.size()-1):b.load(expected.data(),expected.size()-1));
+                check(b.seek(1));
+                std::fill(out.begin(),out.end(),Float128{});
+                const auto saved=out;
+                check(!ValueCodec::read_float128_array(b,out.data(),n)&&out==saved&&b.position()==1);
+            }
+            check(b.reset_output());
+        }
+        // Whole-range checks: aliasing even when the source starts outside
+        // the borrowed subrange. Actual Float128 objects have valid lifetimes.
+        if(n>=3){
+            const auto saved=source;
+            check(b.borrow_input(source[1].data(),16));
+            check(!ValueCodec::read_float128_array(b,source.data(),n)&&b.position()==0&&source==saved);
+            check(!ValueCodec::write_float128_array(b,source.data(),n)&&source==saved);
+            check(b.reset_output());
+        }
+        Float128 one{};
+        check(!ValueCodec::write_float128_array(b,nullptr,1));
+        check(!ValueCodec::write_float128_array(b,&one,std::numeric_limits<size_t>::max()));
+        check(!ValueCodec::read_float128_array(b,nullptr,1));
+        check(!ValueCodec::read_float128_array(b,&one,std::numeric_limits<size_t>::max()));
+        check(b.position()==0);
+        check(ValueCodec::write_float128_array(b,nullptr,0)&&ValueCodec::read_float128_array(b,nullptr,0));
+    }
+}
+================ END SOURCE: tests/test_float128_array.cpp ================
+
+================ SOURCE: tests/test_large_payload.cpp (blob d18237019ac0d1293642a06f1f163fa9c5d16756) ================
+#include "dds/cdr/ValueCodec.h"
+#include <cstdlib>
+#include <vector>
+using namespace dds::cdr;
+static void check(bool ok){if(!ok)std::abort();}
+int main(){
+    // REV-12: 64 MiB is payload, not the default total wire byte cap.
+    // Use an explicit cap including count/alignment. Nonuniform bytes catch
+    // conversion errors; no product data or vendor dependency.
+    constexpr size_t bytes=64u*1024u*1024u,width=4,count=bytes/width;
+    std::vector<uint8_t> source(bytes);
+    for(size_t i=0;i<bytes;++i)source[i]=static_cast<uint8_t>((i*17u+3u)%251u);
+    for(auto version:{CdrVersion::XCDR1,CdrVersion::XCDR2})
+    for(auto endian:{Endianness::LITTLE,Endianness::BIG}){
+        CdrBuffer b(version,endian,bytes+4);
+        check(b.reserve_output(bytes+4));
+        check(ValueCodec::write_primitive_sequence(b,source.data(),count,width,count)&&b.position()==bytes+4);
+        const auto& wire=b.bytes();
+        // Borrow from a separate writer: no copy of the 64 MiB wire sample.
+        CdrBuffer reader(version,endian,bytes+4);
+        std::vector<uint8_t> out;out.reserve(bytes);
+        check(reader.configure_decode_budgets(0,bytes,16)&&reader.borrow_input(wire.data(),wire.size()));
+        check(ValueCodec::read_primitive_sequence(reader,out,width,count)&&reader.remaining()==0&&out==source);
+        const auto* ptr=out.data();const auto capacity=out.capacity();
+        out.clear();
+        check(reader.borrow_input(wire.data(),wire.size())&&ValueCodec::read_primitive_sequence(reader,out,width,count)&&out==source&&out.data()==ptr&&out.capacity()==capacity);
+        check(reader.borrow_input(wire.data(),wire.size()-1));
+        check(!ValueCodec::read_primitive_sequence(reader,out,width,count)&&reader.position()==0&&out==source&&out.data()==ptr);
+        check(reader.borrow_input(wire.data(),wire.size())&&reader.configure_decode_budgets(0,bytes-1,16));
+        check(!ValueCodec::read_primitive_sequence(reader,out,width,count)&&reader.position()==0&&out==source&&out.data()==ptr);
+        check(reader.reset_output());
+        CdrBuffer tight(version,endian,bytes);
+        check(!ValueCodec::write_primitive_sequence(tight,source.data(),count,width,count)&&tight.bytes().empty()&&tight.position()==0);
+    }
+}
+================ END SOURCE: tests/test_large_payload.cpp ================
+
+================ SOURCE: tests/test_map_profile.cpp (blob 0f6f1cf35f7bb3e17dec01e66f99ea6e8eae821d) ================
+#include "dds/cdr/CollectionCodec.h"
+#include "dds/cdr/ValueCodec.h"
+#include "dds/cdr/CdrSizeCalculator.h"
+#include <cstdlib>
+#include <vector>
+using namespace dds::cdr;
+static void check(bool ok){if(!ok)std::abort();}
+struct Entry {uint32_t key;std::string value;};
+struct ReadState {size_t calls=0;};
+static bool put(CdrBuffer& b,size_t i,void* ctx){
+    const auto& item=static_cast<const Entry*>(ctx)[i];
+    return b.write_scalar(&item.key,4)&&ValueCodec::write_string(b,item.value,8);
+}
+static bool get(CdrBuffer& b,size_t i,void* ctx){
+    auto& state=*static_cast<ReadState*>(ctx);++state.calls;
+    uint32_t key=0;std::string s;
+    return b.read_scalar(&key,4)&&key==7+i&&ValueCodec::read_string(b,s,8)&&s=="A";
+}
+static void word(std::vector<uint8_t>& b,uint32_t v,bool le){
+    for(unsigned i=0;i<4;++i)b.push_back(static_cast<uint8_t>(v>>(8*(le?i:3-i))));
+}
+// Codex 9141761 report: captured Fast-CDR 2.3.2 vectors for zero/one
+// element. Two-element case additionally covers inter-entry alignment.
+static std::vector<uint8_t> golden(size_t n,bool le,bool counted){
+    std::vector<uint8_t> body;
+    if(counted)word(body,static_cast<uint32_t>(n),le);
+    for(size_t i=0;i<n;++i){
+        while(body.size()%4)body.push_back(0);
+        word(body,static_cast<uint32_t>(7+i),le);word(body,2,le);
+        body.insert(body.end(),{'A',0});
+    }
+    std::vector<uint8_t> out;word(out,static_cast<uint32_t>(body.size()),le);
+    out.insert(out.end(),body.begin(),body.end());return out;
+}
+int main(){
+    const Entry source[]={{7,"A"},{8,"A"}};
+    for(auto e:{Endianness::LITTLE,Endianness::BIG})
+    for(auto profile:{Xcdr2MapProfile::XTYPES_1_3_PRINTED,Xcdr2MapProfile::COUNTED})
+    for(size_t n:{size_t(0),size_t(1),size_t(2)}){
+        const bool le=e==Endianness::LITTLE,counted=profile==Xcdr2MapProfile::COUNTED;
+        auto expected=golden(n,le,counted);
+        CdrBuffer b(CdrVersion::XCDR2,e);
+        CdrSizeCalculator size(CdrVersion::XCDR2);
+        check(size.dheader());
+        if(counted)check(size.scalar(4));
+        for(size_t i=0;i<n;++i)check(size.scalar(4)&&size.string(1));
+        check(size.size()==expected.size());
+        check(CollectionCodec::write(b,CollectionKind::MAP,false,n,2,put,const_cast<Entry*>(source),profile)&&b.bytes()==expected);
+        if(!counted){
+            check(b.reset_output()&&CollectionCodec::write(b,CollectionKind::MAP,false,n,2,put,const_cast<Entry*>(source))&&b.bytes()==expected);
+        }
+        check(b.borrow_input(expected.data(),expected.size())&&b.configure_decode_limits(n,16));
+        size_t count=99;ReadState state;
+        check(CollectionCodec::read(b,CollectionKind::MAP,false,0,2,get,&state,count,profile)&&count==n&&state.calls==n&&b.remaining()==0);
+        check(!b.consume_elements(1));
+        for(size_t len=0;len<expected.size();++len){
+            check(b.borrow_input(expected.data(),len));count=99;state={};
+            check(!CollectionCodec::read(b,CollectionKind::MAP,false,0,2,get,&state,count,profile)&&count==99&&b.position()==0);
+        }
+        if(n){
+            check(b.borrow_input(expected.data(),expected.size()));count=99;state={};
+            check(!CollectionCodec::read(b,CollectionKind::MAP,false,0,n-1,get,&state,count,profile)&&count==99&&b.position()==0);
+            check(b.consume_elements(n)&&!b.consume_elements(1));
+        }
+        if(counted){
+            // Count mismatch is rejected, not auto-detected as an old profile.
+            auto bad=expected;
+            bad.at(le?4u:7u)=static_cast<uint8_t>(n+1);
+            check(b.borrow_input(bad.data(),bad.size())&&b.configure_decode_limits(10,16));
+            count=99;state={};
+            check(!CollectionCodec::read(b,CollectionKind::MAP,false,0,10,get,&state,count,profile)&&count==99&&b.position()==0);
+            if(n){
+                bad=expected;bad.at(le?4u:7u)=static_cast<uint8_t>(n-1);
+                check(b.borrow_input(bad.data(),bad.size()));count=99;state={};
+                check(!CollectionCodec::read(b,CollectionKind::MAP,false,0,10,get,&state,count,profile)&&count==99&&b.position()==0);
+            }
+        }
+        // These particular fixtures fail with the opposite profile.
+        // This does NOT imply all possible maps can be auto-detected.
+        const auto other=counted?Xcdr2MapProfile::XTYPES_1_3_PRINTED:Xcdr2MapProfile::COUNTED;
+        check(b.borrow_input(expected.data(),expected.size())&&b.configure_decode_limits(10,16));
+        count=99;state={};
+        check(!CollectionCodec::read(b,CollectionKind::MAP,false,0,10,get,&state,count,other)&&count==99&&b.position()==0);
+        check(b.reset_output());
+        auto fail=[](CdrBuffer& x,size_t,void*){uint32_t key=7;check(x.write_scalar(&key,4));return false;};
+        check(!CollectionCodec::write(b,CollectionKind::MAP,false,1,2,fail,nullptr,profile)&&b.bytes().empty()&&b.position()==0);
+    }
+    // Profile does not alter XCDR1 or primitive map/sequence/array encodings.
+    for(auto v:{CdrVersion::XCDR1,CdrVersion::XCDR2})
+    for(auto e:{Endianness::LITTLE,Endianness::BIG})
+    for(auto k:{CollectionKind::ARRAY,CollectionKind::SEQUENCE,CollectionKind::MAP})
+    for(bool primitive:{false,true}){
+        if(v==CdrVersion::XCDR2&&!primitive&&k==CollectionKind::MAP)continue;
+        CdrBuffer a(v,e),b(v,e);
+        check(CollectionCodec::write(a,k,primitive,1,2,put,const_cast<Entry*>(source)));
+        check(CollectionCodec::write(b,k,primitive,1,2,put,const_cast<Entry*>(source),Xcdr2MapProfile::COUNTED)&&a.bytes()==b.bytes());
+    }
+}
+================ END SOURCE: tests/test_map_profile.cpp ================
+
+================ SOURCE: tests/test_size.cpp (blob 95a335ec282b2f2953581530aadc1c6743abbfff) ================
+#include "dds/cdr/CdrSizeCalculator.h"
+#include "dds/cdr/ValueCodec.h"
+#include "dds/cdr/Encapsulation.h"
+#include <cstdlib>
+#include "dds/cdr/AggregateCodec.h"
+#include "dds/cdr/Xcdr2Codec.h"
+#include "dds/cdr/Xcdr1Codec.h"
+using namespace dds::cdr;
+static void check(bool b){if(!b)std::abort();}
+int main(){
+    for(auto v:{CdrVersion::XCDR1,CdrVersion::XCDR2})
+    for(auto e:{Endianness::LITTLE,Endianness::BIG}){
+        CdrBuffer b(v,e);CdrSizeCalculator s(v);
+        uint8_t x=1;uint64_t a[]={1,2};
+        check(write_encapsulation(b,Encoding::PLAIN,WireContext::RTPS)&&s.encapsulation());
+        check(b.write_scalar(&x,1)&&s.scalar(1));
+        check(ValueCodec::write_string(b,"abcd",4)&&s.string(4));
+        check(ValueCodec::write_primitive_sequence(b,a,2,8,2)&&s.sequence(2,8));
+        check(b.bytes().size()==s.size());
+        check(s.size()==(v==CdrVersion::XCDR1?44u:40u));
+    }
+    CdrSizeCalculator s(CdrVersion::XCDR2,8);
+    check(!s.sequence(2,8)&&s.size()==0);
+    for(auto e:{Endianness::LITTLE,Endianness::BIG}){
+        CdrBuffer b(CdrVersion::XCDR2,e);
+        CdrSizeCalculator c(CdrVersion::XCDR2);
+        size_t outer=0,inner=0;
+        check(Xcdr2Codec::begin_delimited(b,outer)&&c.dheader());
+        check(Xcdr2Codec::write_member_header(b,1,false,4,12)&&c.emheader(4));
+        check(Xcdr2Codec::begin_delimited(b,inner)&&c.dheader());
+        check(ValueCodec::write_string(b,"abc",3)&&c.string(3));
+        check(Xcdr2Codec::end_delimited(b,inner)&&Xcdr2Codec::end_delimited(b,outer));
+        check(b.bytes().size()==c.size()&&c.size()==24);
+        auto fail=[](CdrBuffer& buf,void*){uint32_t x=1;buf.write_scalar(&x,4);return false;};
+        const auto before=b.bytes();
+        check(!AggregateCodec::write(b,Extensibility::APPENDABLE,fail,nullptr));
+        check(b.bytes()==before&&b.position()==before.size());
+    }
+    for(auto e:{Endianness::LITTLE,Endianness::BIG}){
+        CdrBuffer b(CdrVersion::XCDR1,e);
+        CdrSizeCalculator c(CdrVersion::XCDR1);
+        auto put=[](CdrBuffer& buf,void*){uint64_t x=1;return buf.write_scalar(&x,8);};
+        check(AggregateCodec::write_mutable_member(b,1,false,8,put,nullptr));
+        check(c.parameter_header(1,8));
+        {CdrSizeCalculator::ScopedOrigin origin(c);check(c.scalar(8));}
+        check(b.bytes().size()==c.size()&&c.size()==12);
+    }
+    for(auto v:{CdrVersion::XCDR1,CdrVersion::XCDR2})
+    for(auto e:{Endianness::LITTLE,Endianness::BIG}){
+        CdrBuffer b(v,e);CdrSizeCalculator c(v);
+        uint8_t x=1;
+        check(b.write_scalar(&x,1)&&c.scalar(1));
+        check(ValueCodec::write_wstring(b,u"AB",2)&&c.wstring(2));
+        check(b.bytes().size()==c.size()&&c.size()==12);
+        check(ValueCodec::write_wstring(b,u"",0)&&c.wstring(0));
+        check(b.bytes().size()==c.size()&&c.size()==16);
+    }
+    for(auto v:{CdrVersion::XCDR1,CdrVersion::XCDR2})
+    for(auto e:{Endianness::LITTLE,Endianness::BIG}){
+        for(size_t length=1;length<=4;++length){
+            CdrSizeCalculator c(v);
+            CdrBuffer b(v,e);
+            const uint8_t octets[]={1,2,3,4};
+            check(write_encapsulation(b,Encoding::PLAIN,WireContext::RTPS)&&c.encapsulation());
+            check(b.write_bytes(octets,length)&&c.bytes(length));
+            check(finish_rtps_encapsulation(b)&&c.finish_rtps_encapsulation()&&b.bytes().size()==c.size());
+        }
+        CdrSizeCalculator c(v);CdrBuffer b(v,e);
+        for(unsigned bits:{1u,8u,9u,16u,17u,32u})check(ValueCodec::write_enum(b,1,bits)&&c.enum_value(bits));
+        for(unsigned bits:{1u,8u,9u,16u,17u,32u,33u,64u})check(ValueCodec::write_bitmask(b,1,bits)&&c.bitmask_value(bits));
+        if(v==CdrVersion::XCDR1)check(Xcdr1Codec::write_sentinel(b)&&c.sentinel()&&!c.optional_xcdr2());
+        else check(AggregateCodec::write_optional(b,false,nullptr,nullptr)&&c.optional_xcdr2()&&!c.sentinel());
+        check(b.bytes().size()==c.size());
+    }
+    // G2-03: raw data is not an encapsulation, even when it occupies
+    // four or more bytes. Failed header accounting cannot set the state.
+    for(auto v:{CdrVersion::XCDR1,CdrVersion::XCDR2}){
+        for(size_t n:{size_t(0),size_t(4),size_t(5),size_t(8)}){
+            CdrSizeCalculator raw(v);
+            check(raw.bytes(n)&&!raw.finish_rtps_encapsulation()&&raw.size()==n);
+        }
+        CdrSizeCalculator invalid(v,3);
+        check(!invalid.encapsulation()&&!invalid.finish_rtps_encapsulation()&&invalid.size()==0);
+        CdrSizeCalculator valid(v,8);
+        check(valid.encapsulation()&&!valid.encapsulation()&&!valid.string(0)&&valid.size()==4);
+        check(valid.bytes(1)&&valid.finish_rtps_encapsulation()&&valid.size()==8);
+    }
+    CdrSizeCalculator tight(CdrVersion::XCDR1,7);
+    check(tight.encapsulation()&&tight.scalar(1)&&!tight.finish_rtps_encapsulation()&&tight.size()==5);
+    CdrSizeCalculator small(CdrVersion::XCDR2,7);
+    check(!small.wstring(2)&&small.size()==0);
+}
+================ END SOURCE: tests/test_size.cpp ================
+
+================ SOURCE: tests/test_special.cpp (blob d46cbf32b61fb4ee4395318d21b78a1b0e264b1a) ================
+#include "dds/cdr/ValueCodec.h"
+#include "dds/cdr/Encapsulation.h"
+#include "dds/cdr/CdrSizeCalculator.h"
+#include <cstdlib>
+#include <algorithm>
+using namespace dds::cdr;
+static void check(bool b){if(!b)std::abort();}
+int main(){
+ for(auto v:{CdrVersion::XCDR1,CdrVersion::XCDR2})
+ for(auto e:{Endianness::LITTLE,Endianness::BIG}){
+    const bool le=e==Endianness::LITTLE;
+    ValueCodec::Float128 one{};one[0]=0x3f;one[1]=0xff;
+    CdrBuffer f(v,e);uint8_t prefix=1;
+    check(f.write_scalar(&prefix,1)&&ValueCodec::write_float128(f,one));
+    std::vector<uint8_t> golden(v==CdrVersion::XCDR1?8:4,0);golden[0]=1;
+    auto wire=one;if(le)std::reverse(wire.begin(),wire.end());
+    golden.insert(golden.end(),wire.begin(),wire.end());check(f.bytes()==golden);
+    // F08: real Float128 object backing a borrowed sample; aliasing must
+    // reject without consuming or modifying the object.
+    auto aliased=one;
+    check(f.borrow_input(aliased.data(),aliased.size()));
+    check(!ValueCodec::read_float128(f,aliased)&&f.position()==0&&aliased==one);
+    check(!ValueCodec::write_float128(f,aliased)&&f.position()==0&&aliased==one);
+    check(f.reset_output());
+    CdrSizeCalculator c(v);check(c.scalar(1)&&c.scalar(16)&&c.size()==golden.size());
+    for(size_t n=1;n<golden.size();++n){check(f.load(golden.data(),n)&&f.seek(1));ValueCodec::Float128 out{};check(!ValueCodec::read_float128(f,out)&&f.position()==1&&out==ValueCodec::Float128{});}
+    check(f.load(golden.data(),golden.size())&&f.seek(1));ValueCodec::Float128 out{};check(ValueCodec::read_float128(f,out)&&out==one);
+    for(unsigned bits:{8u,16u,32u}){
+      CdrBuffer b(v,e);check(ValueCodec::write_enum(b,-2,bits));
+      std::vector<uint8_t> g(bits/8,255);g[le?0:g.size()-1]=254;check(b.bytes()==g);
+      check(b.load(g.data(),g.size()));int32_t x=0;check(ValueCodec::read_enum(b,x,bits)&&x==-2);
+    }
+    for(unsigned bits:{8u,16u,32u,64u}){
+      CdrBuffer b(v,e);const uint64_t x=uint64_t(1)<<(bits-1);check(ValueCodec::write_bitmask(b,x,bits));
+      std::vector<uint8_t> g(bits/8,0);g[le?g.size()-1:0]=128;check(b.bytes()==g);
+      check(b.load(g.data(),g.size()));uint64_t y=0;check(ValueCodec::read_bitmask(b,y,bits)&&y==x);
+    }
+    // Table 33: nonzero unused wire bits do not belong to the bitmask.
+    for(unsigned bits:{1u,7u,8u,9u,15u,16u,17u,31u,32u,33u,63u,64u}){
+      const unsigned width=bits<=8?1u:bits<=16?2u:bits<=32?4u:8u;
+      const uint64_t mask=bits==64?UINT64_MAX:(uint64_t{1}<<bits)-1;
+      std::vector<uint8_t> mask_wire(width,0xff);
+      mask_wire[le?0u:width-1]=0xfd;
+      CdrBuffer b(v,e);uint64_t value=0;
+      check(b.load(mask_wire.data(),mask_wire.size()));
+      check(ValueCodec::read_bitmask(b,value,bits)&&value==(mask&~uint64_t{2})&&b.remaining()==0);
+      check(b.load(mask_wire.data(),mask_wire.size()-1));value=0x1234;
+      check(!ValueCodec::read_bitmask(b,value,bits)&&value==0x1234&&b.position()==0);
+      check(!ValueCodec::read_bitmask(b,value,0)&&!ValueCodec::read_bitmask(b,value,65)&&value==0x1234&&b.position()==0);
+      CdrBuffer mask_output(v,e);
+      if(bits<64)check(!ValueCodec::write_bitmask(mask_output,uint64_t{1}<<bits,bits)&&mask_output.bytes().empty());
+      check(ValueCodec::write_bitmask(mask_output,mask,bits));
+      std::vector<uint8_t> expected(width,0);
+      for(unsigned i=0;i<width;++i)expected[le?i:width-1-i]=static_cast<uint8_t>(mask>>(8u*i));
+      check(mask_output.bytes()==expected);
+    }
+    CdrBuffer a(v,e);uint16_t x=0x1234;
+    auto put=[](CdrBuffer& b,void* p){return b.write_scalar(p,2);};
+    auto get=[](CdrBuffer& b,void* p){return b.read_scalar(p,2);};
+    check(ValueCodec::write_alias(a,put,&x));
+    const std::vector<uint8_t> ag=le?std::vector<uint8_t>{0x34,0x12}:std::vector<uint8_t>{0x12,0x34};
+    check(a.bytes()==ag&&a.load(ag.data(),ag.size()));x=0;check(ValueCodec::read_alias(a,get,&x)&&x==0x1234);
+    if(v==CdrVersion::XCDR2){
+      struct Identifier {Encoding encoding;uint8_t xcdr,rtps;};
+      // Table 39 orders PL before DELIMITED; RTPS Table 60 reverses them.
+      const Identifier ids[]={{Encoding::PLAIN,0x10,0x06},{Encoding::PARAMETER_LIST,0x12,0x0a},{Encoding::DELIMITED,0x14,0x08}};
+      for(auto context:{WireContext::XTYPES,WireContext::RTPS})for(const auto& id:ids){
+        const bool rtps=context==WireContext::RTPS;
+        const std::vector<uint8_t> g={0,static_cast<uint8_t>((rtps?id.rtps:id.xcdr)+(le?1u:0u)),0,0};
+        CdrBuffer b(v,e);check(write_encapsulation(b,id.encoding,context)&&b.bytes()==g);
+        check(b.load(g.data(),g.size()));
+        Encapsulation h;
+        check(!inspect_encapsulation(g.data(),g.size(),rtps?WireContext::XTYPES:WireContext::RTPS,h));
+        check(read_encapsulation(b,context,h)&&h.encoding==id.encoding&&h.endian==e&&b.remaining()==0);
+      }
+    }
+    for(uint8_t n=1;n<=4;++n){
+      CdrBuffer b(v,e);check(write_encapsulation(b,Encoding::PLAIN,WireContext::RTPS));
+      const uint8_t data[]={1,2,3,4};check(b.write_bytes(data,n)&&finish_rtps_encapsulation(b));
+      std::vector<uint8_t> g={0,static_cast<uint8_t>((v==CdrVersion::XCDR1?0:6)+(le?1:0)),0,static_cast<uint8_t>(4-n),0,0,0,0};
+      std::copy(data,data+n,g.begin()+4);check(b.bytes()==g);
+      check(b.load(g.data(),g.size()));Encapsulation h;check(read_encapsulation(b,WireContext::RTPS,h)&&h.padding==4-n);
+      CdrBuffer::ScopedReadLimit limit(b,b.bytes().size()-h.padding);check(limit.valid()&&b.remaining()==n);
+    }
+ }
+}
+================ END SOURCE: tests/test_special.cpp ================
+
+================ SOURCE: tests/test_unicode.cpp (blob 2202384cee0f2ff32bb9cf82feb73f848288909f) ================
+#include "dds/cdr/ValueCodec.h"
+#include "dds/cdr/CdrSizeCalculator.h"
+#include <cstdlib>
+#include <initializer_list>
+#include <string>
+#include <vector>
+using namespace dds::cdr;
+static void check(bool ok){if(!ok)std::abort();}
+static std::string bytes(std::initializer_list<uint8_t> x){
+    std::string s;for(auto b:x)s.push_back(static_cast<char>(b));return s;
+}
+static void word(std::vector<uint8_t>& out,uint32_t x,unsigned width,bool le){
+    for(unsigned i=0;i<width;++i)out.push_back(static_cast<uint8_t>(x>>(8*(le?i:width-1-i))));
+}
+static std::vector<uint8_t> narrow(const std::string& s,bool le){
+    std::vector<uint8_t> out;word(out,static_cast<uint32_t>(s.size()+1),4,le);
+    for(auto c:s)out.push_back(static_cast<uint8_t>(c));
+    out.push_back(0);return out;
+}
+static std::vector<uint8_t> wide(const std::u16string& s,bool le){
+    std::vector<uint8_t> out;word(out,static_cast<uint32_t>(s.size()*2),4,le);
+    for(auto c:s)word(out,c,2,le);
+    return out;
+}
+int main(){
+    const std::vector<std::string> good8={"","ASCII",bytes({0xc2,0x80}),bytes({0xdf,0xbf}),bytes({0xe0,0xa0,0x80}),
+        bytes({0xed,0x9f,0xbf}),bytes({0xee,0x80,0x80}),bytes({0xf0,0x90,0x80,0x80}),bytes({0xf4,0x8f,0xbf,0xbf}),
+        bytes({0xed,0x95,0x9c,0xea,0xb8,0x80})};
+    const std::vector<std::string> bad8={bytes({0}),bytes({0x41,0,0x42}),bytes({0x80}),bytes({0xc0,0x80}),bytes({0xc1,0xbf}),
+        bytes({0xc2}),bytes({0xc2,0x41}),bytes({0xe0,0x9f,0xbf}),bytes({0xed,0xa0,0x80}),bytes({0xe2,0x82}),
+        bytes({0xe2,0x82,0x41}),bytes({0xf0,0x8f,0xbf,0xbf}),bytes({0xf4,0x90,0x80,0x80}),bytes({0xf5,0x80,0x80,0x80}),bytes({0xff})};
+    const std::vector<std::u16string> good16={u"",u"ASCII",{0xac00,0xd55c},{0xd800,0xdc00},{0xdbff,0xdfff},{u'A',0xfeff,u'B'},{u'A',0,u'B'}};
+    const std::vector<std::u16string> bad16={{0xfeff,u'A'},{0xfffe,u'A'},{u'A',0},{0},{0xd800},{0xdc00},{0xd800,u'A'},{0xd800,0xd800},{u'A',0xdc00}};
+    for(auto v:{CdrVersion::XCDR1,CdrVersion::XCDR2})
+    for(auto e:{Endianness::LITTLE,Endianness::BIG}){
+        const bool le=e==Endianness::LITTLE;
+        CdrBuffer b(v,e);
+        for(const auto& s:good8){
+            const auto raw=narrow(s,le);CdrSizeCalculator size(v);
+            check(size.string(s.size())&&size.size()==raw.size());
+            check(b.reset_output()&&ValueCodec::write_string(b,s,s.size())&&b.bytes()==raw);
+            check(b.borrow_input(raw.data(),raw.size()));
+            std::string out="old";check(ValueCodec::read_string(b,out,s.size())&&out==s&&b.remaining()==0);
+            for(size_t len=0;len<raw.size();++len){
+                check(b.borrow_input(raw.data(),len));out="old";
+                check(!ValueCodec::read_string(b,out,s.size())&&out=="old"&&b.position()==0);
+            }
+            check(b.reset_output());
+        }
+        for(const auto& s:bad8){
+            const uint8_t prefix=7;
+            check(b.reset_output()&&b.write_bytes(&prefix,1));
+            const auto before=b.bytes();
+            check(!ValueCodec::write_string(b,s,s.size())&&b.bytes()==before&&b.position()==1);
+            const auto raw=narrow(s,le);check(b.borrow_input(raw.data(),raw.size()));
+            std::string out="old";check(!ValueCodec::read_string(b,out,s.size())&&out=="old"&&b.position()==0);
+            check(b.reset_output());
+        }
+        for(const auto& s:good16){
+            const auto raw=wide(s,le);CdrSizeCalculator size(v);
+            check(size.wstring(s.size())&&size.size()==raw.size());
+            check(b.reset_output()&&ValueCodec::write_wstring(b,s,s.size())&&b.bytes()==raw);
+            check(b.borrow_input(raw.data(),raw.size()));
+            std::u16string out=u"old";check(ValueCodec::read_wstring(b,out,s.size())&&out==s&&b.remaining()==0);
+            for(size_t len=0;len<raw.size();++len){
+                check(b.borrow_input(raw.data(),len));out=u"old";
+                check(!ValueCodec::read_wstring(b,out,s.size())&&out==u"old"&&b.position()==0);
+            }
+            check(b.reset_output());
+        }
+        for(const auto& s:bad16){
+            const uint8_t prefix=7;
+            check(b.reset_output()&&b.write_bytes(&prefix,1));
+            const auto before=b.bytes();
+            check(!ValueCodec::write_wstring(b,s,s.size())&&b.bytes()==before&&b.position()==1);
+            const auto raw=wide(s,le);check(b.borrow_input(raw.data(),raw.size()));
+            std::u16string out=u"old";check(!ValueCodec::read_wstring(b,out,s.size())&&out==u"old"&&b.position()==0);
+            check(b.reset_output());
+        }
+        // Long strings exceed 64 KiB and exercise final multibyte/pair boundary.
+        const std::string long8=std::string(131072,'a')+bytes({0xf0,0x90,0x80,0x80});
+        const std::u16string long16=std::u16string(65536,u'A')+std::u16string{0xd800,0xdc00};
+        auto raw8=narrow(long8,le);auto raw16=wide(long16,le);
+        check(b.reset_output()&&ValueCodec::write_string(b,long8,long8.size())&&b.bytes()==raw8);
+        check(b.borrow_input(raw8.data(),raw8.size()));
+        std::string out8;check(ValueCodec::read_string(b,out8,long8.size())&&out8==long8);
+        check(b.reset_output()&&ValueCodec::write_wstring(b,long16,long16.size())&&b.bytes()==raw16);
+        check(b.borrow_input(raw16.data(),raw16.size()));
+        std::u16string out16;check(ValueCodec::read_wstring(b,out16,long16.size())&&out16==long16);
+        check(b.reset_output());
+    }
+    // REV-09: raw octets are an explicit legacy-only path, not a weakening
+    // of the standard UTF-8 API. Budget and termination rules remain.
+    for(auto version:{CdrVersion::XCDR1,CdrVersion::XCDR2})
+    for(auto endian:{Endianness::LITTLE,Endianness::BIG}){
+        const bool legacy=version==CdrVersion::XCDR1,le=endian==Endianness::LITTLE;
+        CdrBuffer buffer(version,endian);
+        // E9 B0 A1 is valid UTF-8 (U+9C21); use an invalid continuation.
+        const std::string octets=bytes({0xe9,0xb0,0x41});
+        const auto raw=narrow(octets,le);
+        check(!ValueCodec::write_string(buffer,octets,octets.size())&&buffer.bytes().empty());
+        check(ValueCodec::write_raw_string(buffer,octets,octets.size())==legacy);
+        if(legacy)check(buffer.bytes()==raw);
+        check(buffer.borrow_input(raw.data(),raw.size()));
+        std::string out="old";out.reserve(1024);
+        check(!ValueCodec::read_string(buffer,out,octets.size())&&out=="old"&&buffer.position()==0);
+        check(ValueCodec::read_raw_string(buffer,out,octets.size())==legacy);
+        if(legacy)check(out==octets&&buffer.remaining()==0&&out.capacity()>=1024);
+        else check(out=="old"&&buffer.position()==0);
+        check(buffer.borrow_input(raw.data(),raw.size())&&buffer.configure_decode_budgets(0,octets.size(),16));
+        out="old";check(!ValueCodec::read_raw_string(buffer,out,octets.size())&&out=="old"&&buffer.position()==0);
+        const auto embedded=narrow(bytes({0xe9,0,0x41}),le);
+        check(buffer.borrow_input(embedded.data(),embedded.size())&&buffer.configure_decode_budgets(0,64,16));
+        check(!ValueCodec::read_raw_string(buffer,out,3)&&out=="old"&&buffer.position()==0);
+        check(buffer.reset_output());
+        check(!ValueCodec::write_raw_string(buffer,bytes({0xe9,0,0x41}),3)&&buffer.bytes().empty());
+        // Reused narrow storage, including invalid and truncated input.
+        const std::string large(131073,'A');
+        const auto good=narrow(large,le);
+        out.reserve(large.size()+64);
+        const auto capacity=out.capacity();
+        const auto* ptr=out.data();
+        check(buffer.configure_decode_budgets(0,good.size(),16)&&buffer.borrow_input(good.data(),good.size()));
+        check(ValueCodec::read_string(buffer,out,large.size())&&out==large&&out.capacity()==capacity&&out.data()==ptr);
+        check(buffer.borrow_input(good.data(),good.size()-1));
+        check(!ValueCodec::read_string(buffer,out,large.size())&&out==large&&buffer.position()==0&&out.data()==ptr);
+        check(buffer.reset_output());
+        // Reused wide string: independent wire, surrogate boundary, invalid
+        // input, byte budget, and output identity after rejection.
+        const std::u16string large_wide=std::u16string(65537,u'A')+std::u16string{0xd800,0xdc00};
+        auto valid=wide(large_wide,le);
+        std::u16string wide_out=u"old";wide_out.reserve(large_wide.size()+64);
+        const auto wide_capacity=wide_out.capacity();
+        const auto* wide_ptr=wide_out.data();
+        check(buffer.configure_decode_budgets(0,valid.size(),16)&&buffer.borrow_input(valid.data(),valid.size()));
+        check(ValueCodec::read_wstring(buffer,wide_out,large_wide.size())&&wide_out==large_wide&&wide_out.capacity()==wide_capacity&&wide_out.data()==wide_ptr);
+        auto invalid=valid;
+        invalid.at(invalid.size()-2)=le?0:0xd8;invalid.at(invalid.size()-1)=le?0xd8:0;
+        check(buffer.borrow_input(invalid.data(),invalid.size()));
+        check(!ValueCodec::read_wstring(buffer,wide_out,large_wide.size())&&wide_out==large_wide&&buffer.position()==0&&wide_out.data()==wide_ptr);
+        check(buffer.borrow_input(valid.data(),valid.size()-1));
+        check(!ValueCodec::read_wstring(buffer,wide_out,large_wide.size())&&wide_out==large_wide&&buffer.position()==0);
+        check(buffer.borrow_input(valid.data(),valid.size())&&buffer.configure_decode_budgets(0,large_wide.size()*2-1,16));
+        check(!ValueCodec::read_wstring(buffer,wide_out,large_wide.size())&&wide_out==large_wide&&buffer.position()==0);
+        check(buffer.reset_output());
+    }
+
+}
+================ END SOURCE: tests/test_unicode.cpp ================
+
+================ SOURCE: tests/test_value.cpp (blob 439c174ed0bc348bac729ecab03fe444f47a7f84) ================
+#include "dds/cdr/ValueCodec.h"
+#include <cstdlib>
+#include <cstring>
+using namespace dds::cdr;
+static void check(bool b){if(!b)std::abort();}
+int main(){
+    for(auto v:{CdrVersion::XCDR1,CdrVersion::XCDR2})
+    for(auto e:{Endianness::LITTLE,Endianness::BIG}){
+        CdrBuffer b(v,e);
+        const bool le=e==Endianness::LITTLE;
+        const uint64_t a[]={1,2};
+        check(ValueCodec::write_primitive_sequence(b,a,2,8,2));
+        std::vector<uint8_t> g=le?std::vector<uint8_t>{2,0,0,0}:std::vector<uint8_t>{0,0,0,2};
+        if(v==CdrVersion::XCDR1)g.insert(g.end(),4,0);
+        for(uint8_t x:{uint8_t(1),uint8_t(2)}){
+            if(le){g.push_back(x);g.insert(g.end(),7,0);}
+            else{g.insert(g.end(),7,0);g.push_back(x);}
+        }
+        check(b.bytes()==g);check(b.load(g.data(),g.size()));
+        std::vector<uint8_t> out;
+        check(ValueCodec::read_primitive_sequence(b,out,8,2)&&out.size()==sizeof(a)&&std::memcmp(out.data(),a,sizeof(a))==0);
+        check(b.load(g.data(),g.size()-1));check(!ValueCodec::read_primitive_sequence(b,out,8,2));
+        CdrBuffer arr(v,e);
+        check(ValueCodec::write_primitive_array(arr,a,2,8));
+        check(arr.bytes()==std::vector<uint8_t>(g.end()-16,g.end()));
+        check(arr.load(arr.bytes().data(),arr.bytes().size()));
+        uint64_t dest[2]={};check(ValueCodec::read_primitive_array(arr,dest,2,8)&&dest[0]==1&&dest[1]==2);
+        CdrBuffer str(v,e);
+        check(ValueCodec::write_string(str,"abc",3));
+        const std::vector<uint8_t> sg=le?std::vector<uint8_t>{4,0,0,0,97,98,99,0}:std::vector<uint8_t>{0,0,0,4,97,98,99,0};
+        check(str.bytes()==sg);check(str.load(sg.data(),sg.size()));
+        std::string s;check(ValueCodec::read_string(str,s,3)&&s=="abc");
+        auto bad=sg;bad.at(7)=1;check(str.load(bad.data(),bad.size()));check(!ValueCodec::read_string(str,s,3)&&s=="abc");
+        check(!ValueCodec::write_string(str,"abcd",3));
+        CdrBuffer wide(v,e);
+        const std::u16string ws={u'A',static_cast<char16_t>(0x1234)};
+        const std::vector<uint8_t> wg=le?std::vector<uint8_t>{4,0,0,0,65,0,0x34,0x12}:std::vector<uint8_t>{0,0,0,4,0,65,0x12,0x34};
+        check(ValueCodec::write_wstring(wide,ws,2)&&wide.bytes()==wg);
+        for(size_t n=0;n<wg.size();++n){
+            check(wide.load(wg.data(),n));std::u16string outw=u"old";
+            check(!ValueCodec::read_wstring(wide,outw,2)&&wide.position()==0&&outw==u"old");
+        }
+        check(wide.load(wg.data(),wg.size()));std::u16string outw;
+        check(ValueCodec::read_wstring(wide,outw,2)&&outw==ws);
+        CdrBuffer flag(v,e);check(ValueCodec::write_bool(flag,true));check(flag.bytes()==std::vector<uint8_t>{1});
+        const uint8_t invalid=2;check(flag.load(&invalid,1));bool value=true;check(!ValueCodec::read_bool(flag,value)&&value);
+    }
+    // Fresh swapped sequence: verify conversion against independently
+    // constructed wire data, including the 16 KiB threshold and 256 KiB sizes.
+    const uint16_t one=1;
+    const bool host_le=*reinterpret_cast<const uint8_t*>(&one)==1;
+    for(auto v:{CdrVersion::XCDR1,CdrVersion::XCDR2})
+    for(size_t width:{size_t(2),size_t(4),size_t(8),size_t(16)})
+    for(size_t threshold:{size_t(16384),size_t(262144)})
+    for(size_t count:{threshold/width-1,threshold/width,threshold/width+1}){
+        const auto e=host_le?Endianness::BIG:Endianness::LITTLE;
+        const bool le=e==Endianness::LITTLE;
+        std::vector<uint8_t> source(count*width);
+        for(size_t i=0;i<source.size();++i)source[i]=static_cast<uint8_t>((i*17+3)%251);
+        std::vector<uint8_t> wire;
+        const auto n=static_cast<uint32_t>(count);
+        for(unsigned i=0;i<4;++i)wire.push_back(static_cast<uint8_t>(n>>(8u*(le?i:3u-i))));
+        if(v==CdrVersion::XCDR1&&width>=8)wire.insert(wire.end(),4,0);
+        for(size_t i=0;i<count;++i)
+            for(size_t j=width;j>0;--j)wire.push_back(source[i*width+j-1]);
+        CdrBuffer b(v,e,wire.size());
+        check(b.borrow_input(wire.data(),wire.size()));
+        std::vector<uint8_t> out{7};
+        check(ValueCodec::read_primitive_sequence(b,out,width,count)&&out==source&&b.remaining()==0);
+        check(b.borrow_input(wire.data(),wire.size()-1));
+        std::vector<uint8_t> small{9};
+        const auto* prior=small.data();
+        check(!ValueCodec::read_primitive_sequence(b,small,width,count)&&small==std::vector<uint8_t>{9}&&small.data()==prior&&b.position()==0);
+        check(b.reset_output());
+    }
+
+}
+================ END SOURCE: tests/test_value.cpp ================
