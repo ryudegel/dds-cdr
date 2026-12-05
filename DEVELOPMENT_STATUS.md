@@ -336,3 +336,6 @@ bf20ba8 CI 47460406451 failed at first generated unknown MU test after APPENDABL
 
 ## Additional UDP candidates and evolution build correction
 f0791ee evolution run 47461884032 failed compile because read_delimited_body is private. Use public read_delimited. Add OpenDDS Classic/Modern and Cyclone C/ISO C++ separate legacy XCDR1 MUTABLE and non-final union UDP jobs (Cyclone APPENDABLE only; known generator blocker for MUTABLE). Reuse proven same-type transport probes, explicit legacy receive policy only, no core changes. New tests not yet verified. No external writes.
+
+## Fast DDS 3 extended UDP verified
+f0791ee run 47461884069 job 145489161266 success: XCDR2 APPENDABLE union 8 each direction, MUTABLE union 8 each, XCDR1 MUTABLE 7 each. 46 new directional deliveries (23 each), cumulative actual network 436 (218 each). Independent UDP-only processes, no shared memory/data sharing, callbacks counted 8/8, 8/8, 7/7; no reordering, maximum string 131073 bytes. Evidence in evidence/fastdds3-extended-udp-20261205.csv. Standard CI 47461884020 all four success. Generated serialization count unchanged 936 (770 exact, 166 semantic-only). OpenDDS/Cyclone extended UDP run 47462091699 and evolution 47462091758 pending at observation. Test adapter only, no production DynamicType/DSS changes, RTI deferred, no external publication.
