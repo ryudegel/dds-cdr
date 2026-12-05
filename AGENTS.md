@@ -21,3 +21,6 @@ After core review gate: DynamicType/DSS integration, schema metadata/TypeObject/
 
 ## Resume prompt
 Read AGENTS.md, DEVELOPMENT_STATUS.md, REVIEW_GATE.md, PROJECT_SECURITY.md and docs/reviews/REVIEW_PROFILES.md; check private main HEAD. Continue from latest recorded gate, no Actions or external uploads, wait for owner-supplied independent review findings before accepting the core. Report actual changes/tests and limitations, update status with each commit.
+
+## Review intake update (2026-12-05)
+Claude old-candidate a63ef23 report received; read docs/reviews/claude/a63ef23-2026-12-05-triage.md before making fixes. It does not approve f3ab31e. Keep f3ab31e pinned for Gemini; aggregate findings then implement/retest accepted fixes (notably reusable atomic decode and schema work limits), targeted Claude delta only. Do not repeat full reviews to consume free quota. No new Actions.
