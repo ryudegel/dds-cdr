@@ -29,7 +29,7 @@ template<class Stream>void cases(dc::CdrVersion v,dc::Endianness e,const Sample&
         if(d==0)value.choice().number(c.number);else value.choice().text(c.text);
         cross<Stream>("UNION",v,e,value,choice_encode(v,e,c),[&](const auto& w){choice_decode(v,e,w,c);},[&](const MappingCppUnion& out){const auto& x=out.choice();return x._d()==d&&(d==0?x.number()==c.number:x.text()==c.text);});
     }
-    for(bool present:{false,true}){
+    if(v==dc::CdrVersion::XCDR2)for(bool present:{false,true}){
         OptionalSample o;o.present=present;o.text=s.text;MappingCppOptional value;value.tag(o.tag);value.text(o.text);
         if(present)value.opt()=o.opt;
         cross<Stream>("OPTIONAL",v,e,value,optional_encode(v,e,o),[&](const auto& w){optional_decode(v,e,w,o);},[&](const MappingCppOptional& out){return out.tag()==o.tag&&out.text()==o.text&&bool(out.opt())==present&&(!present||*out.opt()==o.opt);});

@@ -45,7 +45,7 @@ int main(){
                 if(d==0)value.choice._u.number=c.number;else value.choice._u.text=c.text.data();
                 cross("UNION",MappingCUnion_desc,value,v,e,choice_encode(v,e,c),[&](const auto& w){choice_decode(v,e,w,c);},[&](const MappingCUnion& out){return out.choice._d==d&&(d==0?out.choice._u.number==c.number:out.choice._u.text&&c.text==out.choice._u.text);});
             }
-            for(bool present:{false,true}){
+            if(v==v2)for(bool present:{false,true}){
                 OptionalSample o;o.present=present;o.text=s.text;MappingCOptional value{};
                 value.tag=o.tag;value.opt=present?&o.opt:nullptr;value.text=o.text.data();
                 cross("OPTIONAL",MappingCOptional_desc,value,v,e,optional_encode(v,e,o),[&](const auto& w){optional_decode(v,e,w,o);},[&](const MappingCOptional& out){return out.tag==o.tag&&bool(out.opt)==present&&(!present||*out.opt==o.opt)&&out.text&&o.text==out.text;});

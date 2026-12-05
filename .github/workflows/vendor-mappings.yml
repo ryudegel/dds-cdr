@@ -12,7 +12,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        modern: ['OFF', 'ON']
+        include:
+          - modern: 'OFF'
+            optional: 'OFF'
+          - modern: 'ON'
+            optional: 'OFF'
+          - modern: 'ON'
+            optional: 'ON'
     steps:
       - name: Pull public image before private checkout
         run: docker pull ghcr.io/opendds/opendds@sha256:4c90445b5829d53e5877bf4fb40c9ba193718aadba3b614532f3849e784e72e2
@@ -24,7 +30,7 @@ jobs:
           docker run --rm --network none -v "$PWD:/work:ro" -w /work --entrypoint bash ghcr.io/opendds/opendds@sha256:4c90445b5829d53e5877bf4fb40c9ba193718aadba3b614532f3849e784e72e2 -lc '
             set -e
             source /opt/OpenDDS/setenv.sh
-            cmake -S tests/interop/vendors/mappings/opendds -B /tmp/mapping -DMODERN=${{ matrix.modern }} -DCMAKE_BUILD_TYPE=Release
+            cmake -S tests/interop/vendors/mappings/opendds -B /tmp/mapping -DMODERN=${{ matrix.modern }} -DOPTIONAL_PROBE=${{ matrix.optional }} -DCMAKE_BUILD_TYPE=Release
             cmake --build /tmp/mapping --parallel 2
             /tmp/mapping/mapping_probe
           '
@@ -73,5 +79,7 @@ jobs:
           export LD_LIBRARY_PATH="$RUNNER_TEMP/vendor-install/lib"
           cmake -S tests/interop/vendors/mappings/cyclone -B mapping-build -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/vendor-install"
           cmake --build mapping-build --parallel 2
-          sudo unshare --net --setuid "$(id -u)" --setgid "$(id -g)" env LD_LIBRARY_PATH="$LD_LIBRARY_PATH" ./mapping-build/c_probe
-          sudo unshare --net --setuid "$(id -u)" --setgid "$(id -g)" env LD_LIBRARY_PATH="$LD_LIBRARY_PATH" ./mapping-build/cpp_probe
+          rc=0
+          sudo unshare --net --setuid "$(id -u)" --setgid "$(id -g)" env LD_LIBRARY_PATH="$LD_LIBRARY_PATH" ./mapping-build/c_probe || rc=1
+          sudo unshare --net --setuid "$(id -u)" --setgid "$(id -g)" env LD_LIBRARY_PATH="$LD_LIBRARY_PATH" ./mapping-build/cpp_probe || rc=1
+          exit "$rc"

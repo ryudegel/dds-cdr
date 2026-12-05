@@ -5,7 +5,7 @@
 #include <cstring>
 using namespace interop;
 namespace od=OpenDDS::DCPS;
-#ifdef MODERN_MAPPING
+#ifdef OPTIONAL_PROBE
 #include "OptionalTypeSupportImpl.h"
 #endif
 
@@ -56,7 +56,7 @@ void union_case(dc::CdrVersion v,dc::Endianness e,const Choice& s){
         return c._d()==s.disc&&(s.disc==0?c.number()==s.number:s.text==c.text());
     });
 }
-#ifdef MODERN_MAPPING
+#ifdef OPTIONAL_PROBE
 void optional_case(dc::Endianness e,const OptionalSample& s){
     const auto v=dc::CdrVersion::XCDR2;MappingOptional value;value.tag(s.tag);value.text(s.text);
     if(s.present)value.opt()=s.opt;
@@ -73,7 +73,7 @@ int main(){
         }
         structure<MappingAppend>("APPENDABLE",v2,e,dc::Extensibility::APPENDABLE,s);
         structure<MappingMutable>("MUTABLE",v2,e,dc::Extensibility::MUTABLE,s);
-#ifdef MODERN_MAPPING
+#ifdef OPTIONAL_PROBE
         for(bool present:{false,true}){OptionalSample o;o.present=present;o.text=s.text;optional_case(e,o);}
 #endif
     }
