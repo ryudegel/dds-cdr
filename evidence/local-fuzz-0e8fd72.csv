@@ -1,0 +1,4 @@
+seed,runs,initial_cov,final_cov,final_features,final_live_corpus,reported_seconds,status
+20261205,200000,457,851,1483,294,1,PASS
+20261206,1000000,457,884,1664,355,6,PASS
+20261207,1000000,457,877,1629,336,5,PASS
