@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['.github/workflows/vendor-extensions.yml', 'tests/interop/vendors/extensions/**']
+    paths: ['.github/workflows/vendor-extensions.yml', 'tests/interop/vendors/extensions/**', 'src/**', 'include/**', 'tests/interop/vendors/extended_sample.h']
 permissions:
   contents: read
 jobs:

@@ -79,6 +79,9 @@ bool Xcdr1Codec::read_parameter_header(CdrBuffer& b,ParameterHeader& out,Xcdr1Pa
         // The two unspecified high bits remain unsupported in this profile.
         if(length!=8||!b.read_scalar(&member,4)||!b.read_scalar(&length,4)||(member&0x30000000u))return false;
         p.id=member&0x0fffffffu;p.must_understand=(member&0x40000000u)!=0;
+        // This legacy writer never encodes schema MU reliably. Refuse unknown
+        // members rather than guessing that an unmarked long ID is optional.
+        if(legacy)p.must_understand=true;
         if(member&0x80000000u){
             if(p.must_understand||!skip())return false;
             continue;

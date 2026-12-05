@@ -55,6 +55,9 @@ static void compatibility(Endianness e){
     std::string value;
     check(b.borrow_input(raw.data(),raw.size()));
     check(!AggregateCodec::read_mutable(b,string_member,&value,nullptr,0,Xcdr1MutableProfile::OPENDDS_LEGACY_USER_TYPE)&&b.position()==0);
+    raw.clear();header(raw,0xff01,8,le);word(raw,2,4,le);word(raw,4,4,le);word(raw,7,4,le);header(raw,0x3f02,0,le);
+    check(b.borrow_input(raw.data(),raw.size()));
+    check(!AggregateCodec::read_mutable(b,string_member,&value,nullptr,0,Xcdr1MutableProfile::OPENDDS_LEGACY_USER_TYPE)&&b.position()==0);
     CdrBuffer v2(CdrVersion::XCDR2,e);
     check(!AggregateCodec::read_mutable(v2,string_member,&value,nullptr,0,Xcdr1MutableProfile::PADDED_LENGTH));
 }
