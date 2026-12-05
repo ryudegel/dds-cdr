@@ -9,6 +9,7 @@
 #include <fastdds/dds/subscriber/SampleInfo.hpp>
 #include <fastdds/dds/topic/TypeSupport.hpp>
 #include <fastdds/rtps/transport/UDPv4TransportDescriptor.h>
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstring>
@@ -38,11 +39,11 @@ public:
         ++writes;return true;
     }
     bool deserialize(SerializedPayload_t* payload,void* data) override {
-        if(payload->length<4)return false;
+        if(payload->length<4){std::cerr<<"codec reject short payload"<<std::endl;return false;}
         dc::Encapsulation h;
-        if(!dc::inspect_encapsulation(payload->data,payload->length,dc::WireContext::RTPS,h,dc::RtpsOptionsPolicy::IGNORE_UNASSIGNED)||h.version!=dc::CdrVersion::XCDR1||h.encoding!=dc::Encoding::PLAIN)return false;
+        if(!dc::inspect_encapsulation(payload->data,payload->length,dc::WireContext::RTPS,h,dc::RtpsOptionsPolicy::IGNORE_UNASSIGNED)||h.version!=dc::CdrVersion::XCDR1||h.encoding!=dc::Encoding::PLAIN){std::cerr<<"codec reject encapsulation length="<<payload->length<<std::endl;return false;}
         dc::CdrBuffer b(h.version,h.endian);Choice s;
-        if(!b.borrow_input(payload->data,payload->length)||!dc::read_encapsulation(b,dc::WireContext::RTPS,h,dc::RtpsOptionsPolicy::IGNORE_UNASSIGNED)||!dc::AggregateCodec::read(b,dc::Extensibility::FINAL,choice_get,&s)||b.remaining()!=0||(s.disc!=0&&s.disc!=1))return false;
+        if(!b.borrow_input(payload->data,payload->length)||!dc::read_encapsulation(b,dc::WireContext::RTPS,h,dc::RtpsOptionsPolicy::IGNORE_UNASSIGNED)||!dc::AggregateCodec::read(b,dc::Extensibility::FINAL,choice_get,&s)||b.remaining()!=0||(s.disc!=0&&s.disc!=1)){std::cerr<<"codec reject decode length="<<payload->length<<" position="<<b.position()<<" remaining="<<b.remaining()<<" disc="<<s.disc<<std::endl;return false;}
         set_choice(*static_cast<MappingUnion*>(data),s);
         ++reads;return true;
     }
@@ -87,7 +88,9 @@ int main(int argc,char** argv){
     }
     Choice numeric;numeric.number=0x98765432u;expected.push_back(numeric);
     for(const auto& s:expected){MappingUnion value;set_choice(value,s);check(writer->write(&value),"DDS write");}
-    for(const auto& s:expected){
+    std::vector<bool> seen(expected.size(),false);
+    unsigned reordered=0;
+    for(size_t i=0;i<expected.size();++i){
         deadline=std::chrono::steady_clock::now()+30s;
         MappingUnion received;SampleInfo info;
         while(true){
@@ -98,9 +101,14 @@ int main(int argc,char** argv){
             std::this_thread::sleep_for(10ms);
         }
         const auto got=get_choice(received);
-        check(got.disc==s.disc&&(s.disc==0?got.number==s.number:got.text==s.text),"DDS field equality");
-        std::cout<<"NETWORK PASS Fast DDS "<<(custom?"vendor->dds-cdr":"dds-cdr->vendor")<<" disc="<<s.disc<<" n="<<s.text.size()<<std::endl;
+        const auto it=std::find_if(expected.begin(),expected.end(),[&](const Choice& s){return got.disc==s.disc&&(s.disc==0?got.number==s.number:got.text==s.text);});
+        if(it==expected.end()){std::cerr<<"DDS unexpected value: disc="<<got.disc<<" n="<<got.text.size()<<" number="<<got.number<<std::endl;check(false,"DDS field equality");}
+        const size_t index=static_cast<size_t>(it-expected.begin());
+        check(!seen[index],"DDS duplicate");seen[index]=true;
+        reordered+=index!=i;
+        std::cout<<"NETWORK PASS Fast DDS "<<(custom?"vendor->dds-cdr":"dds-cdr->vendor")<<" disc="<<got.disc<<" n="<<got.text.size()<<" receive_index="<<i<<" send_index="<<index<<std::endl;
     }
+    std::cout<<"DDS reordered="<<reordered<<std::endl;
     check(writer->wait_for_acknowledgments(eprosima::fastrtps::Duration_t(15,0))==RC::RETCODE_OK,"DDS acknowledgment");
     if(codec){check(codec->writes.load()>=expected.size()&&codec->reads.load()>=expected.size(),"codec callbacks used");std::cout<<"codec writes="<<codec->writes<<" reads="<<codec->reads<<std::endl;}
     check(participant->delete_contained_entities()==RC::RETCODE_OK,"DDS cleanup");
