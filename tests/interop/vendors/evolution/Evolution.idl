@@ -1,0 +1,5 @@
+@appendable struct AppendOld { unsigned long tag; };
+@appendable struct AppendNew { unsigned long tag; string<262144> text; };
+@mutable struct MutableOld { @id(0) unsigned long tag; };
+@mutable struct MutableNew { @id(5) string<262144> text; @id(0) unsigned long tag; };
+@mutable struct MutableRequired { @id(0) unsigned long tag; @id(5) @must_understand string<262144> text; };
