@@ -43,7 +43,19 @@ public:
         dc::Encapsulation h;
         if(!dc::inspect_encapsulation(payload->data,payload->length,dc::WireContext::RTPS,h,dc::RtpsOptionsPolicy::IGNORE_UNASSIGNED)||h.version!=dc::CdrVersion::XCDR1||h.encoding!=dc::Encoding::PLAIN){std::cerr<<"codec reject encapsulation length="<<payload->length<<std::endl;return false;}
         dc::CdrBuffer b(h.version,h.endian);Choice s;
-        if(!b.borrow_input(payload->data,payload->length)||!dc::read_encapsulation(b,dc::WireContext::RTPS,h,dc::RtpsOptionsPolicy::IGNORE_UNASSIGNED)||!dc::AggregateCodec::read(b,dc::Extensibility::FINAL,choice_get,&s)||b.remaining()!=0||(s.disc!=0&&s.disc!=1)){std::cerr<<"codec reject decode length="<<payload->length<<" position="<<b.position()<<" remaining="<<b.remaining()<<" disc="<<s.disc<<std::endl;return false;}
+        if(!b.borrow_input(payload->data,payload->length)||!dc::read_encapsulation(b,dc::WireContext::RTPS,h,dc::RtpsOptionsPolicy::IGNORE_UNASSIGNED)||!dc::AggregateCodec::read(b,dc::Extensibility::FINAL,choice_get,&s)||(s.disc!=0&&s.disc!=1)){std::cerr<<"codec reject decode length="<<payload->length<<" position="<<b.position()<<" remaining="<<b.remaining()<<" disc="<<s.disc<<std::endl;return false;}
+        // Fast DDS 2.11 RTPS may include zero tail alignment without setting
+        // encapsulation padding options. Scope this policy to this adapter;
+        // standalone codec readers still require exact consumption.
+        if(b.remaining()){
+            const size_t tail=b.remaining();
+            if(h.padding!=0||tail>3||payload->length%4!=0||tail!=(4-b.position()%4)%4)return false;
+            uint8_t padding[3]={};
+            if(!b.read_bytes(padding,tail)||b.remaining()!=0||std::any_of(padding,padding+tail,[](uint8_t x){return x!=0;})){
+                std::cerr<<"codec reject nonzero RTPS alignment"<<std::endl;return false;
+            }
+            std::cout<<"RTPS legacy zero tail="<<tail<<std::endl;
+        }
         set_choice(*static_cast<MappingUnion*>(data),s);
         ++reads;return true;
     }
