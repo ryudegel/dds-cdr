@@ -164,6 +164,41 @@ inline bool valid_utf16_mixed(const uint8_t* p,std::size_t count,std::size_t i,b
     return true;
 }
 #endif
+#if !defined(DDS_CDR_DETAIL_SSE2)
+// Four code units per word. The zero-lane test can conservatively mark a
+// neighboring lane on borrow, but cannot miss a surrogate. A suspect word
+// is validated as individual code units, with pair handling across words.
+template<class Unit>
+inline bool valid_utf16_portable(const uint8_t* p,std::size_t count,bool swapped,Unit unit) noexcept {
+    if(!valid_utf16_markers(count,unit))return false;
+    const uint64_t mask=swapped?0x00f800f800f800f8ULL:0xf800f800f800f800ULL;
+    const uint64_t tag=swapped?0x00d800d800d800d8ULL:0xd800d800d800d800ULL;
+    std::size_t i=0;
+    while(i<count){
+        while(count-i>=4){
+            uint64_t w;
+            std::memcpy(&w,p+2*i,8);
+            w=(w^tag)&mask;
+            if((w-0x0001000100010001ULL)&~w&0x8000800080008000ULL)break;
+            i+=4;
+        }
+        if(i==count)break;
+        auto c=unit(i++);
+        if(c>=0xd800&&c<=0xdbff){
+            // A run of valid pairs needs no word probe between pairs.
+            for(;;){
+                if(i==count||unit(i)<0xdc00||unit(i)>0xdfff)return false;
+                ++i;
+                if(i==count)break;
+                c=unit(i);
+                if(c<0xd800||c>0xdbff)break;
+                ++i;
+            }
+        }else if(c>=0xdc00&&c<=0xdfff)return false;
+    }
+    return true;
+}
+#endif
 inline bool valid_utf16_string(const std::u16string& s,bool strict=true) noexcept {
     const auto unit=[&](std::size_t i){return s[i];};
     if(!strict)return valid_utf16_markers(s.size(),unit);
@@ -179,7 +214,7 @@ inline bool valid_utf16_string(const std::u16string& s,bool strict=true) noexcep
     }
     return valid_utf16_mixed(reinterpret_cast<const uint8_t*>(s.data()),s.size(),i,true,unit);
 #else
-    return valid_utf16_units(s.size(),unit);
+    return valid_utf16_portable(reinterpret_cast<const uint8_t*>(s.data()),s.size(),false,unit);
 #endif
 }
 // Read unaligned wire units as bytes, never through a typed pointer.
@@ -201,7 +236,9 @@ inline bool valid_utf16_wire(const uint8_t* p,std::size_t count,bool little,bool
     }
     return valid_utf16_mixed(p,count,i,little,unit);
 #else
-    return valid_utf16_units(count,unit);
+    const uint16_t one=1;
+    const bool host_little=*reinterpret_cast<const uint8_t*>(&one)==1;
+    return valid_utf16_portable(p,count,little!=host_little,unit);
 #endif
 }
 }
