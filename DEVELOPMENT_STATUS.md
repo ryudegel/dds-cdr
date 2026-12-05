@@ -293,3 +293,6 @@ Run 47456854609 all three jobs success: Fast DDS 2.11.2 job 145472366126 8 forwa
 
 ## Fast DDS 3 initial execution correction
 4fb9c28 CI 47457169609 failed before serialization: generator ran successfully but expected output paths/extensions were not found. Generate from copied IDL in writable /tmp/generated, list emitted files, accept .cxx/.cpp and .hpp/.h generated naming. No core changes. Retry pending.
+
+## OpenDDS actual transport candidate
+Add separate OpenDDS Classic and C++11 generated typed endpoint jobs against Recorder/Replayer raw CDR bridge. XCDR2 FINAL/APPENDABLE/MUTABLE/FINAL UNION; 29 expected values each direction per mapping, max 131073 chars; reliable KEEP_ALL, RTPS unicast loopback, no external interfaces, no opaque bytes topic. Optional remains blocked by generated-code failure. Test-only adapter, no production code change. CI pending; no pass claimed.

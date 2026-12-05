@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['.github/workflows/vendor-network.yml', 'tests/interop/vendors/mappings/fastdds/network_probe.cpp', 'tests/interop/vendors/mappings/cyclone/network_probe.cpp', 'tests/interop/vendors/mappings/cyclone/CMakeLists.txt']
+    paths: ['.github/workflows/vendor-network.yml', 'tests/interop/vendors/mappings/fastdds/network_probe.cpp', 'tests/interop/vendors/mappings/cyclone/network_probe.cpp', 'tests/interop/vendors/mappings/cyclone/CMakeLists.txt', 'tests/interop/vendors/mappings/opendds/**']
 permissions:
   contents: read
 jobs:
@@ -91,3 +91,35 @@ jobs:
               "
             ' bash "$(id -u)" "$(id -g)" "${{ matrix.mapping }}_network" "$kind" "$LD_LIBRARY_PATH" "$CYCLONEDDS_URI"
           done
+  opendds-udp:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        modern: ['OFF', 'ON']
+    steps:
+      - name: Pull public pinned image before private checkout
+        run: docker pull ghcr.io/opendds/opendds@sha256:4c90445b5829d53e5877bf4fb40c9ba193718aadba3b614532f3849e784e72e2
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build and run isolated Recorder/Replayer and typed endpoints
+        run: |
+          docker run --rm --network none -v "$PWD:/work:ro" -w /work --entrypoint bash ghcr.io/opendds/opendds@sha256:4c90445b5829d53e5877bf4fb40c9ba193718aadba3b614532f3849e784e72e2 -lc '
+            set -e
+            source /opt/OpenDDS/setenv.sh
+            cmake -S tests/interop/vendors/mappings/opendds -B /tmp/mapping -DMODERN=${{ matrix.modern }} -DNETWORK_PROBES=ON -DCMAKE_BUILD_TYPE=Release
+            cmake --build /tmp/mapping --target network_probe --parallel 2
+            for kind in FINAL APPENDABLE MUTABLE UNION; do
+              timeout 100s bash -c "
+                /tmp/mapping/network_probe codec $kind -DCPSConfigFile tests/interop/vendors/mappings/opendds/rtps.ini & a=\$!
+                /tmp/mapping/network_probe vendor $kind -DCPSConfigFile tests/interop/vendors/mappings/opendds/rtps.ini & b=\$!
+                trap \"kill \$a \$b 2>/dev/null || true\" EXIT
+                rc=0
+                wait \$a || rc=1
+                wait \$b || rc=1
+                exit \$rc
+              "
+            done
+          '
