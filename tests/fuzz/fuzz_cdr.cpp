@@ -13,12 +13,12 @@ bool select(void*,uint32_t& id,BodyCodec& codec){id=1;codec=body;return true;}
 bool element(CdrBuffer& b,size_t,void*){return body(b,nullptr);}
 bool pair(CdrBuffer& b,size_t,void*){std::string x;return body(b,nullptr)&&ValueCodec::read_string(b,x,128);}
 struct Result {bool ok;size_t position,remaining;};
-Result run(const uint8_t* data,size_t size,unsigned op,uint8_t flags,bool borrowed){
+Result run(const uint8_t* data,size_t size,unsigned op,uint8_t flags,bool borrowed,StringValidation policy){
     const auto v=(flags&1)?CdrVersion::XCDR2:CdrVersion::XCDR1;
     const auto e=(flags&2)?Endianness::BIG:Endianness::LITTLE;
     const Xcdr1CompatOptions compat{(flags&4)?Xcdr1ParameterProfile::OPENDDS_LEGACY_USER_TYPE:Xcdr1ParameterProfile::STRICT,bool(flags&8)};
     const auto profile=(flags&16)?Xcdr2MapProfile::COUNTED:Xcdr2MapProfile::XTYPES_1_3_PRINTED;
-    CdrBuffer b(v,e,4096);check(b.configure_decode_budgets(128,4096,16));
+    CdrBuffer b(v,e,4096);check(b.set_string_validation(policy));check(b.configure_decode_budgets(128,4096,16));
     check(borrowed?b.borrow_input(data,size):b.load(data,size));
     bool ok=false;
     switch(op){
@@ -46,8 +46,10 @@ Result run(const uint8_t* data,size_t size,unsigned op,uint8_t flags,bool borrow
 }
 extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data,size_t size){
     if(size<2||size>4098)return 0;
-    const auto a=run(data+2,size-2,data[0]%16,data[1],false);
-    const auto b=run(data+2,size-2,data[0]%16,data[1],true);
-    check(a.ok==b.ok&&a.position==b.position&&a.remaining==b.remaining);
+    for(auto policy:{StringValidation::Basic,StringValidation::Strict}){
+        const auto a=run(data+2,size-2,data[0]%16,data[1],false,policy);
+        const auto b=run(data+2,size-2,data[0]%16,data[1],true,policy);
+        check(a.ok==b.ok&&a.position==b.position&&a.remaining==b.remaining);
+    }
     return 0;
 }
