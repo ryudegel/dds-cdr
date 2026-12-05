@@ -1,5 +1,6 @@
 #include "../extended_sample.h"
 #include "EvolutionPubSubTypes.hpp"
+#include "dds/cdr/Xcdr2Codec.h"
 #include <cstring>
 using namespace interop;
 using eprosima::fastdds::rtps::SerializedPayload_t;
@@ -80,7 +81,32 @@ int main(){
         evolution<MutableOld,MutableNew,MutableOldPubSubType,MutableNewPubSubType>(dc::Extensibility::MUTABLE,"MUTABLE",n);
         MutableRequired req;req.tag(7);req.text(sample(n).text);
         auto raw=vendor_write<MutableRequiredPubSubType>(req);Evolution old;old.tag=99;
-        check(!core_read(dc::Extensibility::MUTABLE,raw,old)&&old.tag==99,"unknown MU must reject");
-        std::cout<<"EVOLUTION PASS UNKNOWN_MU_REJECT n="<<n<<std::endl;
+        // Inspect the generated wire independently before attributing a failure.
+        dc::CdrBuffer body(v,raw[1]&1?dc::Endianness::LITTLE:dc::Endianness::BIG);
+        check(body.borrow_input(raw.data()+4,raw.size()-4),"MU body");
+        size_t end=0;check(dc::Xcdr2Codec::read_delimited_body(body,end)&&end==raw.size()-4,"MU delimiter");
+        bool found=false,marked=false;
+        while(body.position()<end){
+            dc::MemberHeader h;check(dc::Xcdr2Codec::read_member_header(body,h)&&h.end<=end,"MU header");
+            if(h.id==5){found=true;marked=h.must_understand;}
+            check(body.seek(h.end),"MU seek");
+        }
+        check(found,"generated member 5");
+        Evolution known;known.newer=true;
+        check(core_read(dc::Extensibility::MUTABLE,raw,known)&&known.tag==7&&known.text==sample(n).text,"known generated MU value");
+        const bool accepted=core_read(dc::Extensibility::MUTABLE,raw,old);
+        check(marked?(!accepted&&old.tag==99):(accepted&&old.tag==7),"wire MU semantics");
+        std::cout<<"EVOLUTION "<<(marked?"PASS GENERATED_MU_REJECT":"LIMITATION GENERATED_MU_NOT_SET")<<" n="<<n<<std::endl;
+        for(auto e:{dc::Endianness::LITTLE,dc::Endianness::BIG}){
+            Evolution source;source.tag=7;source.text=sample(n).text;source.newer=true;source.mu=true;
+            auto strict=core_write(dc::Extensibility::MUTABLE,e,source);
+            Evolution prior;prior.tag=99;
+            check(!core_read(dc::Extensibility::MUTABLE,strict,prior)&&prior.tag==99,"core unknown MU reject");
+            prior.newer=true;
+            check(core_read(dc::Extensibility::MUTABLE,strict,prior)&&prior.tag==7&&prior.text==source.text,"core known MU accept");
+            MutableOld vendor_old;
+            const bool vendor_accept=vendor_read<MutableOldPubSubType>(strict,vendor_old);
+            std::cout<<"EVOLUTION PASS CORE_MU_REJECT n="<<n<<" order="<<(e==dc::Endianness::LITTLE?"LE":"BE")<<" vendor_unknown_accept="<<vendor_accept<<std::endl;
+        }
     }
 }

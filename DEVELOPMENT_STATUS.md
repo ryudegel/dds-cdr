@@ -330,3 +330,6 @@ CI 47460066988: OpenDDS Classic and Modern each 14/14 XCDR1 MUTABLE cross-decode
 
 ## Evolution first compile correction
 6bbd69a run 47460205010: generated bounded string is Fast-CDR fixed_string and has no empty(); use size()==0. No evolution test execution yet. Standard CI 47460066774 confirmed 4/4 success. Retry pending.
+
+## Evolution MU diagnostic and extended UDP candidate
+bf20ba8 CI 47460406451 failed at first generated unknown MU test after APPENDABLE and MUTABLE n=0 both core byte orders passed. Inspect EMHEADER flags independently, verify actual known value and wire behavior, distinguish generator omission from core rejection, add core-marked MU positive/negative and vendor read diagnostic. No relaxation of core policy. Add Fast DDS 3 isolated loopback-only UDP APPENDABLE/MUTABLE union nested in FINAL wrapper (8 each direction per union), XCDR1 MUTABLE (7 each direction). Same generated type metadata, test-only transport adapter. CI pending. Standard CI 47460359458 and 47460406582 all four success. Extension rerun 47460359461 has same two known Cyclone generator/writer blockers; all seven other jobs success. RTI deferred, no external publication.
