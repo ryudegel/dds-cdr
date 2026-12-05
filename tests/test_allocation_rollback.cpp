@@ -1,5 +1,7 @@
 #include "dds/cdr/ValueCodec.h"
 #include "dds/cdr/AggregateCodec.h"
+#include "dds/cdr/Xcdr1Codec.h"
+#include "dds/cdr/Xcdr2Codec.h"
 #include <cstdlib>
 #include <new>
 #include <iostream>
@@ -41,9 +43,56 @@ template<class F> void expect_no_alloc(F f,bool expected){
     const auto n=end();check(!caught&&n==0&&result==expected);++zero_alloc;
 }
 void word(std::vector<uint8_t>& out,uint32_t x,unsigned w,Endianness e){for(unsigned i=0;i<w;++i)out.push_back(static_cast<uint8_t>(x>>(8*(e==Endianness::LITTLE?i:w-1-i))));}
+// Exercise hash overflow via public aggregate readers; callbacks write only
+// into the staging state. Failure may alter staging, never the destination.
+struct Published {size_t calls=0;bool present=false;};
+bool put_short(CdrBuffer& b,void*){return ValueCodec::write_string(b,"A",1);}
+bool get_short(CdrBuffer& b,void* p){
+    std::string s;
+    if(!ValueCodec::read_string(b,s,1)||s!="A")return false;
+    ++static_cast<Published*>(p)->calls;return true;
+}
+MemberResult get_member(CdrBuffer& b,uint32_t,void* p){return get_short(b,p)?MemberResult::HANDLED:MemberResult::ERROR;}
+bool select_branch(void*,uint32_t& id,BodyCodec& fn){id=1;fn=get_short;return true;}
+size_t hash_failures=0,hash_cases=0;
+void hash_overflow(CdrVersion v,Endianness e){
+    for(bool is_union:{false,true})for(size_t extra:{size_t(1),size_t(33)})
+    for(bool borrowed:{false,true}){
+        const size_t n=(is_union?8:32)+extra;
+        CdrBuffer writer(v,e);size_t marker=0;
+        if(v==CdrVersion::XCDR2)check(Xcdr2Codec::begin_delimited(writer,marker));
+        // Both union selector and discriminator deliberately fall in overflow.
+        std::vector<uint32_t> required;
+        for(size_t j=0;j<n;++j){
+            const auto id=static_cast<uint32_t>(n-1-j+(is_union?0:1));
+            required.push_back(id);
+            check(AggregateCodec::write_mutable_member(writer,id,false,6,put_short,nullptr));
+        }
+        check(v==CdrVersion::XCDR2?Xcdr2Codec::end_delimited(writer,marker):Xcdr1Codec::write_sentinel(writer));
+        const auto raw=writer.bytes();
+        CdrBuffer b(v,e);
+        auto init=[&](){check(borrowed?b.borrow_input(raw.data(),raw.size()):b.load(raw.data(),raw.size()));check(b.set_string_validation(StringValidation::Strict)&&b.configure_decode_budgets(n,is_union?4:2*n,16));};
+        Published dst{999,true};
+        auto get=[&](){return b.decode_atomic(dst,[&](CdrBuffer& x,Published& stage){
+            if(is_union)return AggregateCodec::read_mutable_union(x,get_short,select_branch,&stage,{},stage.present);
+            return AggregateCodec::read_mutable(x,get_member,&stage,required.data(),required.size());
+        });};
+        auto complete=[&](){check(dst.calls==(is_union?2:n)&&dst.present==is_union&&b.idle()&&b.remaining()==0&&!b.consume_elements(1));};
+        init();begin();check(get());const auto allocations=end();check(allocations>0);complete();
+        for(size_t k=1;k<=allocations;++k){
+            init();dst={999,true};const auto* ptr=b.input_data();
+            expect_alloc_failure(get,k);++hash_failures;
+            check(dst.calls==999&&dst.present&&b.idle()&&b.position()==0&&b.remaining()==raw.size()&&b.input_data()==ptr);
+            check(get());complete(); // retry without resetting either budget
+        }
+        ++hash_cases;
+    }
+}
+
 }
 int main(){
     for(auto v:{CdrVersion::XCDR1,CdrVersion::XCDR2})for(auto e:{Endianness::LITTLE,Endianness::BIG}){
+        hash_overflow(v,e);
         constexpr size_t n=65539;
         CdrBuffer b(v,e);
         const std::string narrow(n,'A');
@@ -163,5 +212,5 @@ int main(){
         expect_alloc_failure([&](){CdrBuffer::ReadTransaction tx(b);for(int i=0;i<5;++i)check(b.push_read_limit(values.size()));return tx.commit(true);},1);
         check(b.idle()&&b.position()==0&&b.remaining()==values.size());
     }
-    std::cout<<"PASS injected allocation failures="<<injected<<" zero-allocation checks="<<zero_alloc<<'\n';
+    std::cout<<"PASS injected allocation failures="<<injected<<" zero-allocation checks="<<zero_alloc<<" hash-overflow cases="<<hash_cases<<" hash allocation failures="<<hash_failures<<'\n';
 }
