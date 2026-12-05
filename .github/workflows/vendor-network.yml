@@ -77,8 +77,9 @@ jobs:
           export LD_LIBRARY_PATH="$RUNNER_TEMP/vendor-install/lib"
           export CYCLONEDDS_URI='<CycloneDDS><Domain Id="any"><General><Interfaces><NetworkInterface name="lo"/></Interfaces><AllowMulticast>false</AllowMulticast></General><Discovery><ParticipantIndex>auto</ParticipantIndex><Peers><Peer address="127.0.0.1"/></Peers></Discovery></Domain></CycloneDDS>'
           for kind in FINAL APPENDABLE MUTABLE OPTIONAL UNION; do
-            sudo --preserve-env=LD_LIBRARY_PATH,CYCLONEDDS_URI unshare --net bash -eu -c '
+            sudo unshare --net bash -eu -c '
               ip link set lo up
+              export LD_LIBRARY_PATH="$5" CYCLONEDDS_URI="$6"
               exec setpriv --reuid "$1" --regid "$2" --clear-groups timeout 90s bash -eu -c "
                 ./mapping-build/$3 codec $4 & a=\$!
                 ./mapping-build/$3 vendor $4 & b=\$!
@@ -88,5 +89,5 @@ jobs:
                 wait \$b || rc=1
                 exit \$rc
               "
-            ' bash "$(id -u)" "$(id -g)" "${{ matrix.mapping }}_network" "$kind"
+            ' bash "$(id -u)" "$(id -g)" "${{ matrix.mapping }}_network" "$kind" "$LD_LIBRARY_PATH" "$CYCLONEDDS_URI"
           done

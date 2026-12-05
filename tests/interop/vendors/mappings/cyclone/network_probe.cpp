@@ -91,7 +91,7 @@ static void raw_write(dds_entity_t writer,std::vector<uint8_t> wire){
     check(dds_get_entity_sertype(writer,&type)==0&&type,"writer sertype");
     ddsrt_iovec_t iov{};iov.iov_base=wire.data();iov.iov_len=static_cast<decltype(iov.iov_len)>(wire.size());
     auto* sd=ddsi_serdata_from_ser_iov(type,SDK_DATA,1,&iov,wire.size());
-    check(sd&&sd!=DDSI_SERDATA_FROM_SER_DISCARD,"serialized data creation");
+    check(sd!=nullptr,"serialized data creation");
     check(dds_writecdr(writer,sd)==0,"dds_writecdr");
 }
 static std::vector<uint8_t> raw_take(dds_entity_t reader){

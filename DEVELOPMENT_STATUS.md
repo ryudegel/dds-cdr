@@ -281,3 +281,6 @@ Add separate Fast DDS 2.11.2 UDP network workflow: two processes, one generated 
 
 ## Verified Fast DDS real network and Cyclone transport candidate
 33243b8 run 47456228564 job 145470248509 passed: Fast DDS actual isolated UDP FINAL union 8/8 each direction, exact application field equality, no reordering, codec writes=8 reads=8, two validated zero tail cases (3 and 2 bytes). This is a test-only adapter; core unchanged. New Cyclone separate process pairs per C and ISO C++ mapping, XCDR2 FINAL/APPENDABLE/MUTABLE/OPTIONAL/FINAL union; raw CDR injection via ddsi_serdata_from_ser_iov + dds_writecdr and extraction via dds_takecdr, opposite peer typed DDS API. ISO peer uses typed C++ DataWriter/Reader. Reliable KEEP_ALL, isolated loopback, no outside interfaces. Vendor raw serdata API may normalize/validate, so not independent dds-cdr RTPS or production integration. Cyclone CI pending. No external publishing.
+
+## Cyclone network first build correction
+659b121 run 47456604129 Fast DDS UDP passed; Cyclone C and ISO C++ both failed compile before network (pinned Cyclone does not export newer DDSI_SERDATA_FROM_SER_DISCARD sentinel, C optional verification accidentally called scalar tag as a function). Use pinned API null check and C field access; preserve environment explicitly inside network namespace. CI pending. No core changes.
