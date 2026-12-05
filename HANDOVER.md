@@ -9,3 +9,6 @@ UPDATE: six source/test files of the Wire SIMD candidate are now reconstructed f
 
 ## 최신 원격 상태 (이전 미커밋 문구를 대체)
 소스 체크포인트 d12a164d0ad166a20fb48860c6873de13b27e5fe 원격 반영 완료. 변경된 6개 파일 Git blob SHA가 로컬 후보와 모두 일치. 새 창에서는 main 소스를 사용하고 NEXT 1의 전체 CTest부터 진행. evidence/wire-simd/oracle.cpp 및 기록 참조. 과거 원본 CSV/리뷰 전문/ZIP 원격 보관 미완료. 이번에는 새 시험 없음.
+
+## Historical archive checkpoint
+See evidence/archive-20261205/INVENTORY.md. Original bulk evidence remains pending; archive rules strengthened. Wire CTest log confirms no tests executed.

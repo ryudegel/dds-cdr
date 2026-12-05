@@ -419,3 +419,6 @@ AGENTS.md 및 HANDOVER.md 참조. 최신 로컬 Wire SIMD 후보의 전체 검�
 Basic/Strict and SSE2 host/wire source delta applied; candidate, not release. Full regression and raw evidence archival pending. See HANDOVER.md.
 
 소스 6개 blob SHA 로컬/원격 일치 확인. evidence/wire-simd/에 재현 코드와 기록 저장. 과거 원본 자료 업로드 미완료. NEXT는 HANDOVER.md 참조.
+
+## Historical archive checkpoint
+See evidence/archive-20261205/INVENTORY.md. Original bulk evidence remains pending; archive rules strengthened. Wire CTest log confirms no tests executed.
