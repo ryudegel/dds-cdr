@@ -1,0 +1,27 @@
++ git hash-object include/dds/cdr/detail/UnicodeValidation.h oracle.cpp
+4bb5f01debead1074aa3afa1aecdfa215d0f8b4f
+1363610df8d1655db0392ed73722b462b377dc81
++ clang++ --version
++ head -1
+clang version 17.0.0 (https://github.com/swiftlang/llvm-project.git 10999b6d034fe318f3d56c83bddb6572593a8bb0)
++ uname -sm
+Linux x86_64
++ for mode in sse2 portable
++ flags=
++ '[' sse2 = portable ']'
++ clang++ -std=c++17 -O2 -Wall -Wextra -Werror -Iinclude oracle.cpp -o /tmp/dds-oracle-sse2
++ /tmp/dds-oracle-sse2
+1000000 comparisons passed
++ clang++ -std=c++17 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -fno-omit-frame-pointer -Iinclude oracle.cpp -o /tmp/dds-oracle-san-sse2
++ /tmp/dds-oracle-san-sse2
+1000000 comparisons passed
++ for mode in sse2 portable
++ flags=
++ '[' portable = portable ']'
++ flags=-U__SSE2__
++ clang++ -std=c++17 -O2 -Wall -Wextra -Werror -U__SSE2__ -Iinclude oracle.cpp -o /tmp/dds-oracle-portable
++ /tmp/dds-oracle-portable
+1000000 comparisons passed
++ clang++ -std=c++17 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -fno-omit-frame-pointer -U__SSE2__ -Iinclude oracle.cpp -o /tmp/dds-oracle-san-portable
++ /tmp/dds-oracle-san-portable
+1000000 comparisons passed
