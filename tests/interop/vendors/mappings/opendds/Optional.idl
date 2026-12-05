@@ -1,0 +1,3 @@
+
+@topic @final
+struct MappingOptional { unsigned long tag; @optional unsigned long opt; string text; };
