@@ -296,3 +296,6 @@ Run 47456854609 all three jobs success: Fast DDS 2.11.2 job 145472366126 8 forwa
 
 ## OpenDDS actual transport candidate
 Add separate OpenDDS Classic and C++11 generated typed endpoint jobs against Recorder/Replayer raw CDR bridge. XCDR2 FINAL/APPENDABLE/MUTABLE/FINAL UNION; 29 expected values each direction per mapping, max 131073 chars; reliable KEEP_ALL, RTPS unicast loopback, no external interfaces, no opaque bytes topic. Optional remains blocked by generated-code failure. Test-only adapter, no production code change. CI pending; no pass claimed.
+
+## Fast DDS 3 generator second correction
+f743694 run 47457875390: generated files now found; compilation fails because generator emits PubSubType only for structure topics, not bare union. Wrap FINAL union in FINAL structure, matching existing vendor fixture (no extra wire fields). No serialization result yet. CI pending.

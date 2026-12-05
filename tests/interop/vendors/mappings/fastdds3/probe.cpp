@@ -52,11 +52,11 @@ int main(){
                 [&](const F3Optional& o){return o.tag()==x.tag&&o.text()==x.text&&o.opt().has_value()==present&&(!present||o.opt().value()==x.opt);});
         }
         for(int d:{0,1}){
-            Choice x;x.disc=d;x.text=s.text;F3Union value;if(d==0)value.number(x.number);else value.text(x.text);
-            cross<F3UnionPubSubType>("UNION",n,value,dc::Encoding::PLAIN,
+            Choice x;x.disc=d;x.text=s.text;F3UnionTopic value;if(d==0)value.choice().number(x.number);else value.choice().text(x.text);
+            cross<F3UnionTopicPubSubType>("UNION",n,value,dc::Encoding::PLAIN,
                 [&](auto e){return choice_encode(v,e,x);},
                 [&](auto e,const auto& w){choice_decode(v,e,w,x);},
-                [&](const F3Union& o){return o._d()==d&&(d==0?o.number()==x.number:o.text()==x.text);});
+                [&](const F3UnionTopic& o){return o.choice()._d()==d&&(d==0?o.choice().number()==x.number:o.choice().text()==x.text);});
         }
     }
 }
