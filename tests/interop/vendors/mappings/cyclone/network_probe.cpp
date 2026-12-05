@@ -61,7 +61,7 @@ template<Kind K,class T>void fill(T& t,Value& x){
     else if constexpr(K==Kind::UNION){if(x.c.disc==0)t.choice().number(x.c.number);else t.choice().text(x.c.text);}
     else{t.tag(x.s.tag);t.stamp(x.s.stamp);t.text(x.s.text);}
 #else
-    if constexpr(K==Kind::OPTIONAL){t.tag(x.o.tag);t.text=x.o.text.data();t.opt=x.o.present?&x.o.opt:nullptr;}
+    if constexpr(K==Kind::OPTIONAL){t.tag=x.o.tag;t.text=x.o.text.data();t.opt=x.o.present?&x.o.opt:nullptr;}
     else if constexpr(K==Kind::UNION){t.choice._d=x.c.disc;if(x.c.disc==0)t.choice._u.number=x.c.number;else t.choice._u.text=x.c.text.data();}
     else{t.tag=x.s.tag;t.stamp=x.s.stamp;t.text=x.s.text.data();}
 #endif
