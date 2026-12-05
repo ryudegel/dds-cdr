@@ -44,7 +44,7 @@ void cross(const char* label,const dds_topic_descriptor_t& td,T& value,dc::CdrVe
 }
 template<class T>void structure(const char* label,const dds_topic_descriptor_t& td,dc::CdrVersion v,dc::Endianness e,dc::Extensibility ext,Sample s){
     T value{};value.tag=s.tag;value.stamp=s.stamp;value.text=s.text.data();
-    cross(label,td,value,v,e,extended_encode(v,e,ext,s),[&](const auto& w){extended_decode(v,e,ext,w,s);},[&](const T& out){return out.tag==s.tag&&out.stamp==s.stamp&&out.text&&s.text==out.text;});
+    cross(label,td,value,v,e,extended_encode(v,e,ext,s),[&](const auto& w){extended_decode(v,e,ext,w,s,v==dc::CdrVersion::XCDR1&&ext==dc::Extensibility::MUTABLE?dc::Xcdr1MutableProfile::PADDED_LENGTH:dc::Xcdr1MutableProfile::STRICT);},[&](const T& out){return out.tag==s.tag&&out.stamp==s.stamp&&out.text&&s.text==out.text;});
 }
 
 #ifdef EXT_UNION

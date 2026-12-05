@@ -39,7 +39,7 @@ template<class T>void structure(const char* label,dc::CdrVersion v,dc::Endiannes
     value.tag=s.tag;value.stamp=s.stamp;value.text=s.text.c_str();
     auto verify=[&](const T& out){return out.tag==s.tag&&out.stamp==s.stamp&&s.text==out.text.in();};
 #endif
-    cross(label,v,e,value,extended_encode(v,e,ext,s),[&](const auto& wire){extended_decode(v,e,ext,wire,s);},verify);
+    cross(label,v,e,value,extended_encode(v,e,ext,s),[&](const auto& wire){extended_decode(v,e,ext,wire,s,v==dc::CdrVersion::XCDR1&&ext==dc::Extensibility::MUTABLE?dc::Xcdr1MutableProfile::OPENDDS_LEGACY_USER_TYPE:dc::Xcdr1MutableProfile::STRICT);},verify);
 }
 
 #ifdef EXT_UNION

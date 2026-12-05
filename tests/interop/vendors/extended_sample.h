@@ -26,11 +26,11 @@ inline std::vector<uint8_t> extended_encode(dc::CdrVersion v,dc::Endianness e,dc
     check(dc::AggregateCodec::write(b,ext,put_members,&s),"mutable encode");
     return b.bytes();
 }
-inline void extended_decode(dc::CdrVersion v,dc::Endianness e,dc::Extensibility ext,const std::vector<uint8_t>& wire,const Sample& s){
+inline void extended_decode(dc::CdrVersion v,dc::Endianness e,dc::Extensibility ext,const std::vector<uint8_t>& wire,const Sample& s,dc::Xcdr1MutableProfile profile=dc::Xcdr1MutableProfile::STRICT){
     if(ext!=dc::Extensibility::MUTABLE){decode(v,e,ext,wire,s,false);return;}
     dc::CdrBuffer b(v,e);Sample out{};out.tag=0;out.stamp=0;
     const uint32_t required[]={0,1,2};
-    check(b.borrow_input(wire.data(),wire.size())&&dc::AggregateCodec::read_mutable(b,get_member,&out,required,3)&&equal(out,s)&&b.remaining()==0,"mutable decode exact");
+    check(b.borrow_input(wire.data(),wire.size())&&dc::AggregateCodec::read_mutable(b,get_member,&out,required,3,profile)&&equal(out,s)&&b.remaining()==0,"mutable decode exact");
 }
 struct Choice {int32_t disc=0;uint32_t number=0xabcdef01u;std::string text;};
 inline bool choice_put(dc::CdrBuffer& b,void* p){

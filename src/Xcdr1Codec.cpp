@@ -38,6 +38,10 @@ bool Xcdr1Codec::write_sentinel(CdrBuffer& b){
     return b.write_scalar(&h,4);
 }
 bool Xcdr1Codec::read_parameter_header(CdrBuffer& b,ParameterHeader& out){
+    return read_parameter_header(b,out,Xcdr1ParameterProfile::STRICT);
+}
+bool Xcdr1Codec::read_parameter_header(CdrBuffer& b,ParameterHeader& out,Xcdr1ParameterProfile profile){
+    if(profile!=Xcdr1ParameterProfile::STRICT&&profile!=Xcdr1ParameterProfile::OPENDDS_LEGACY_USER_TYPE)return false;
     if(b.aliases(&out,sizeof(out)))return false;
     CdrBuffer::ReadTransaction tx(b);
     if(!b.depth_valid()||b.version()!=CdrVersion::XCDR1) return false;
@@ -54,7 +58,12 @@ bool Xcdr1Codec::read_parameter_header(CdrBuffer& b,ParameterHeader& out){
     // never denote the OMG reserved markers, even when the low bits match.
     // Every ignored header is charged to the same bounded decode budget.
     auto skip=[&](){return b.consume_elements(1)&&length<=b.remaining()&&b.seek(b.position()+length);};
-    if(impl||short_id>=0x3f04u){
+    // OpenDDS 3.34 writes both short flags unconditionally, including
+    // the outer extended marker. Keep MU for unknown-member rejection;
+    // never reinterpret implementation-specific reserved markers.
+    const bool legacy=profile==Xcdr1ParameterProfile::OPENDDS_LEGACY_USER_TYPE
+        &&impl&&mu&&short_id<=0x3f01u;
+    if((impl&&!legacy)||short_id>=0x3f04u){
         if(mu||!skip())return false;
         continue;
     }

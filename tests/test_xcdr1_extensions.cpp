@@ -1,6 +1,8 @@
 #include "dds/cdr/Xcdr1Codec.h"
 #include "dds/cdr/AggregateCodec.h"
 #include <cstdlib>
+#include <string>
+#include "dds/cdr/ValueCodec.h"
 #include <vector>
 using namespace dds::cdr;
 static void check(bool ok){if(!ok)std::abort();}
@@ -15,7 +17,49 @@ static bool get(CdrBuffer& b,void*){uint32_t x=0;return b.read_scalar(&x,4)&&x==
 static MemberResult read_member(CdrBuffer& b,uint32_t id,void* ctx){
     return id==1&&get(b,ctx)?MemberResult::HANDLED:MemberResult::ERROR;
 }
+static MemberResult string_member(CdrBuffer& b,uint32_t id,void* ctx){
+    if(id!=1)return MemberResult::UNKNOWN;
+    return ValueCodec::read_string(b,*static_cast<std::string*>(ctx),32)?MemberResult::HANDLED:MemberResult::ERROR;
+}
+static void compatibility(Endianness e){
+    const bool le=e==Endianness::LITTLE;
+    const uint32_t required[]={1};
+    CdrBuffer b(CdrVersion::XCDR1,e);
+    for(bool extended:{false,true}){
+        std::vector<uint8_t> raw;
+        if(extended){header(raw,0xff01,8,le);word(raw,1,4,le);word(raw,4,4,le);}
+        else header(raw,0xc001,4,le);
+        word(raw,7,4,le);header(raw,0x3f02,0,le);
+        check(b.borrow_input(raw.data(),raw.size()));
+        check(!AggregateCodec::read_mutable(b,read_member,nullptr,required,1)&&b.position()==0);
+        check(AggregateCodec::read_mutable(b,read_member,nullptr,required,1,Xcdr1MutableProfile::OPENDDS_LEGACY_USER_TYPE)&&b.remaining()==0);
+        for(size_t n=0;n<raw.size();++n){
+            check(b.borrow_input(raw.data(),n));
+            check(!AggregateCodec::read_mutable(b,read_member,nullptr,required,1,Xcdr1MutableProfile::OPENDDS_LEGACY_USER_TYPE)&&b.position()==0);
+        }
+    }
+    for(unsigned bad=0;bad<3;++bad){
+        std::vector<uint8_t> raw;header(raw,1,bad==2?12u:8u,le);
+        word(raw,1,4,le);raw.push_back(0);raw.insert(raw.end(),3,0);
+        if(bad==1)raw.back()=9;
+        if(bad==2)raw.insert(raw.end(),4,0);
+        header(raw,0x7f02,0,le);
+        std::string value;
+        check(b.borrow_input(raw.data(),raw.size()));
+        check(!AggregateCodec::read_mutable(b,string_member,&value,required,1)&&b.position()==0);
+        const bool ok=AggregateCodec::read_mutable(b,string_member,&value,required,1,Xcdr1MutableProfile::PADDED_LENGTH);
+        check(ok==(bad==0));check(ok?b.remaining()==0:b.position()==0);
+    }
+    // Unknown required member must not become ignorable.
+    std::vector<uint8_t> raw;header(raw,0xc002,4,le);word(raw,7,4,le);header(raw,0x3f02,0,le);
+    std::string value;
+    check(b.borrow_input(raw.data(),raw.size()));
+    check(!AggregateCodec::read_mutable(b,string_member,&value,nullptr,0,Xcdr1MutableProfile::OPENDDS_LEGACY_USER_TYPE)&&b.position()==0);
+    CdrBuffer v2(CdrVersion::XCDR2,e);
+    check(!AggregateCodec::read_mutable(v2,string_member,&value,nullptr,0,Xcdr1MutableProfile::PADDED_LENGTH));
+}
 int main(){
+    compatibility(Endianness::LITTLE);compatibility(Endianness::BIG);
     for(auto e:{Endianness::LITTLE,Endianness::BIG}){
         const bool le=e==Endianness::LITTLE;
         for(unsigned kind=0;kind<8;++kind)

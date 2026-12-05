@@ -69,8 +69,13 @@ bool AggregateCodec::read_optional(CdrBuffer& b,bool& present,BodyCodec fn,void*
     present=p;return true;
 }
 bool AggregateCodec::read_mutable(CdrBuffer& b,MemberReader fn,void* ctx,const uint32_t* required,size_t required_count){
+    return read_mutable(b,fn,ctx,required,required_count,Xcdr1MutableProfile::STRICT);
+}
+bool AggregateCodec::read_mutable(CdrBuffer& b,MemberReader fn,void* ctx,const uint32_t* required,size_t required_count,Xcdr1MutableProfile profile){
     if(!fn||(!required&&required_count))return false;
-    struct State {MemberReader fn;void* ctx;const uint32_t* required;size_t count;};
+    if(profile!=Xcdr1MutableProfile::STRICT&&profile!=Xcdr1MutableProfile::OPENDDS_LEGACY_USER_TYPE&&profile!=Xcdr1MutableProfile::PADDED_LENGTH)return false;
+    if(b.version()!=CdrVersion::XCDR1&&profile!=Xcdr1MutableProfile::STRICT)return false;
+    struct State {MemberReader fn;void* ctx;const uint32_t* required;size_t count;Xcdr1MutableProfile profile;};
     auto body=[](CdrBuffer& buf,void* opaque)->bool{
         auto& state=*static_cast<State*>(opaque);
         const bool v2=buf.version()==CdrVersion::XCDR2;
@@ -79,7 +84,7 @@ bool AggregateCodec::read_mutable(CdrBuffer& b,MemberReader fn,void* ctx,const u
         while(!v2||buf.remaining()){
             uint32_t id=0;bool mu=false;size_t end=0;
             if(v2){MemberHeader h;if(!Xcdr2Codec::read_member_header(buf,h))return false;id=h.id;mu=h.must_understand;end=h.end;}
-            else{ParameterHeader h;if(!Xcdr1Codec::read_parameter_header(buf,h))return false;if(h.sentinel)return complete();id=h.id;mu=h.must_understand;end=h.end;}
+            else{ParameterHeader h;if(!Xcdr1Codec::read_parameter_header(buf,h,state.profile==Xcdr1MutableProfile::OPENDDS_LEGACY_USER_TYPE?Xcdr1ParameterProfile::OPENDDS_LEGACY_USER_TYPE:Xcdr1ParameterProfile::STRICT))return false;if(h.sentinel)return complete();id=h.id;mu=h.must_understand;end=h.end;}
             if(!buf.consume_elements(1))return false;
             auto* handled=members.insert(id);
             if(!handled)return false;
@@ -94,14 +99,22 @@ bool AggregateCodec::read_mutable(CdrBuffer& b,MemberReader fn,void* ctx,const u
             else {
                 const bool tail=result==MemberResult::HANDLED_APPENDABLE&&!v2;
                 if(result!=MemberResult::HANDLED&&result!=MemberResult::HANDLED_APPENDABLE)return false;
-                if(buf.position()!=end&&!tail)return false;
+                if(buf.position()!=end&&!tail){
+                    if(v2||state.profile!=Xcdr1MutableProfile::PADDED_LENGTH||buf.position()>end)return false;
+                    const size_t used=buf.position()-start;
+                    const size_t padding=(4-used%4)%4;
+                    if(!padding||end-buf.position()!=padding)return false;
+                    uint8_t bytes[3]={};
+                    if(!buf.read_bytes(bytes,padding))return false;
+                    for(size_t i=0;i<padding;++i)if(bytes[i]!=0)return false;
+                }
                 *handled=true;
             }
             if(!buf.seek(end))return false;
         }
         return complete();
     };
-    State state{fn,ctx,required,required_count};
+    State state{fn,ctx,required,required_count,profile};
     return read(b,Extensibility::MUTABLE,body,&state);
 }
 bool AggregateCodec::selected_union(CdrBuffer& b,BranchSelector select,void* ctx){

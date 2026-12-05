@@ -1,5 +1,6 @@
 #pragma once
 #include "CdrBuffer.h"
+#include "Xcdr1Codec.h"
 namespace dds::cdr {
 enum class Extensibility { FINAL, APPENDABLE, MUTABLE };
 using BodyCodec=bool (*)(CdrBuffer&,void*);
@@ -7,6 +8,10 @@ using BodyCodec=bool (*)(CdrBuffer&,void*);
 // XCDR2 accepts it only when the member was consumed exactly.
 enum class MemberResult { HANDLED, UNKNOWN, ERROR, HANDLED_APPENDABLE };
 enum class Xcdr1MemberTail { EXACT, APPENDABLE };
+// Opt-in only; never negotiate from untrusted sample bytes. Legacy padding
+// applies solely to known, fully decoded XCDR1 mutable structure members.
+enum class Xcdr1MutableProfile { STRICT, OPENDDS_LEGACY_USER_TYPE, PADDED_LENGTH };
+
 struct MutableUnionReadOptions {
     Xcdr1MemberTail selected_tail=Xcdr1MemberTail::EXACT;
     // Only when the writer schema confirms the discriminator had no active branch.
@@ -55,6 +60,7 @@ public:
     static bool read_mutable_union(CdrBuffer&,BodyCodec discriminator,UnionSelector,void*,
                                    MutableUnionReadOptions,bool& branch_present);
     static bool read_mutable(CdrBuffer&,MemberReader,void*,const uint32_t* required=nullptr,size_t required_count=0);
+    static bool read_mutable(CdrBuffer&,MemberReader,void*,const uint32_t*,size_t,Xcdr1MutableProfile);
     static bool selected_union(CdrBuffer&,BranchSelector,void*);
     static bool read_optional_xcdr1(CdrBuffer&,uint32_t id,bool& present,BodyCodec,void*);
     static bool read_optional_xcdr1(CdrBuffer&,uint32_t id,bool& present,BodyCodec,void*,Xcdr1MemberTail);

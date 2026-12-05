@@ -1,6 +1,8 @@
 #pragma once
 #include "CdrBuffer.h"
 namespace dds::cdr {
+// Explicitly selected for a trusted, identified legacy user-type writer.
+enum class Xcdr1ParameterProfile { STRICT, OPENDDS_LEGACY_USER_TYPE };
 struct ParameterHeader { uint32_t id=0; bool must_understand=false; bool sentinel=false; size_t end=0; };
 class Xcdr1Codec {
 public:
@@ -11,6 +13,7 @@ public:
     // skipped header to the decode budget. Unknown required extensions fail.
     // Built-in discovery PID=1 and unspecified extended flag bits are not enabled.
     static bool read_parameter_header(CdrBuffer&,ParameterHeader&);
+    static bool read_parameter_header(CdrBuffer&,ParameterHeader&,Xcdr1ParameterProfile);
     static bool write_plain_header(CdrBuffer&,Endianness);
     static bool read_plain_header(CdrBuffer&,Endianness&);
     static bool read_plain_header(CdrBuffer&,Endianness&,RtpsOptionsPolicy);
