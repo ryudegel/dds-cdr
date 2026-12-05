@@ -150,6 +150,10 @@ if(DDS_CDR_BUILD_TESTS)
   target_link_libraries(test_finalize_origin PRIVATE dds_cdr)
   add_test(NAME cdr_finalize_origin COMMAND test_finalize_origin)
   set_tests_properties(cdr_finalize_origin PROPERTIES LABELS "review;integration")
+  add_executable(test_composite_budget tests/test_composite_budget.cpp)
+  target_link_libraries(test_composite_budget PRIVATE dds_cdr)
+  add_test(NAME cdr_composite_budget COMMAND test_composite_budget)
+  set_tests_properties(cdr_composite_budget PROPERTIES LABELS "budget;integration;large")
   # Apply one strict policy to every standalone test and benchmark executable,
   # without exporting warning flags into downstream product targets.
   get_property(cdr_local_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
