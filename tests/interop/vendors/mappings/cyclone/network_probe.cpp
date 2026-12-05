@@ -132,7 +132,7 @@ template<Kind K,class T>void run(bool custom,const std::string& label
     dds::topic::Topic<T> tx_topic(participant,tx),rx_topic(participant,rx);
     dds::pub::Publisher pub(participant);dds::sub::Subscriber sub(participant);
     using namespace dds::core::policy;
-    const DataRepresentation repr(DataRepresentationIdSeq{v==dc::CdrVersion::XCDR1?static_cast<DataRepresentationId>(DDS_DATA_REPRESENTATION_XCDR1):DataRepresentationId::XCDR2});
+    const DataRepresentation repr(DataRepresentationIdSeq{v==dc::CdrVersion::XCDR1?DataRepresentationId::XCDR1:DataRepresentationId::XCDR2});
     auto wq=pub.default_datawriter_qos();wq<<Reliability::Reliable()<<History::KeepAll()<<repr;
     auto rq=sub.default_datareader_qos();rq<<Reliability::Reliable()<<History::KeepAll()<<repr;
     dds::pub::DataWriter<T> typed_writer(pub,tx_topic,wq);dds::sub::DataReader<T> typed_reader(sub,rx_topic,rq);
