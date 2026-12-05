@@ -1,5 +1,0 @@
-fixture,fresh_write,reused_write,fresh_read,reused_read
-0,3,3,1,1
-1,2,2,1,1
-2,2,2,1,1
-Legacy malformed_utf8_accepted=1 lone_surrogate_accepted=1 bom_accepted=1
