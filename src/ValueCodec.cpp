@@ -29,6 +29,7 @@ bool ValueCodec::write_string_impl(CdrBuffer& b,const std::string& s,size_t boun
     return tx.commit([&]()->bool{
     if(s.size()>bound||s.size()>=std::numeric_limits<uint32_t>::max()||(utf8?!detail::valid_utf8_string(s.data(),s.size()):std::memchr(s.data(),0,s.size())!=nullptr))return false;
     const uint32_t n=static_cast<uint32_t>(s.size()+1);
+    if(b.data_.capacity()-b.pos_<7&&!b.reserve_counted_growth(s.c_str(),n,1))return false;
     return b.write_scalar(&n,4)&&b.write_bytes(reinterpret_cast<const uint8_t*>(s.c_str()),n);
     }());
 }
@@ -73,6 +74,7 @@ bool ValueCodec::write_primitive_sequence(CdrBuffer& b,const void* v,size_t n,si
     return tx.commit([&]()->bool{
     if(!valid_count(n,w)||n>bound||n>std::numeric_limits<uint32_t>::max()||(!v&&n)||b.aliases(v,n*w))return false;
     const uint32_t count=static_cast<uint32_t>(n);
+    if(b.data_.capacity()-b.pos_<7&&!b.reserve_counted_growth(v,n*w,w))return false;
     return b.write_scalar(&count,4)&&write_primitive_array(b,v,n,w);
     }());
 }
@@ -116,6 +118,7 @@ bool ValueCodec::write_wstring(CdrBuffer& b,const std::u16string& s,size_t bound
     CdrBuffer::WriteTransaction tx(b);
     if(!tx.valid()||s.size()>bound||s.size()>std::numeric_limits<uint32_t>::max()/2u||!detail::valid_utf16_string(s,b.string_validation()==StringValidation::Strict))return false;
     const uint32_t n=static_cast<uint32_t>(s.size()*2u);
+    if(b.data_.capacity()-b.pos_<7&&!b.reserve_counted_growth(s.data(),n,2))return false;
     return tx.commit(b.write_scalar(&n,4)&&b.write_array(s.data(),s.size(),2));
 }
 bool ValueCodec::read_wstring(CdrBuffer& b,std::u16string& s,size_t bound){

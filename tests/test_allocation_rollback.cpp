@@ -104,6 +104,42 @@ int main(){
                 check(b.reset_output());
             }
         }
+        // Counted growth, including XCDR1 width-8 alignment relative to a
+        // nested origin. Golden bytes computed independently; test exact
+        // limit, one-byte-short limit, failure injection and outer rollback.
+        for(auto policy:{StringValidation::Basic,StringValidation::Strict})
+        for(size_t prefix=0;prefix<8;++prefix)for(int kind=0;kind<5;++kind){
+            const std::string text(63,'A');const std::u16string wide_text(33,u'\ud55c');
+            const size_t width=kind==3?8:kind==2?2:1;
+            const size_t count=kind==4?0:17;
+            const size_t origin=prefix/2;
+            std::vector<uint8_t> golden(prefix,0x5a);
+            while((golden.size()-origin)%4)golden.push_back(0);
+            word(golden,kind==0?64:kind==1?66:static_cast<uint32_t>(count),4,e);
+            const uint16_t one=1;const bool host_le=*reinterpret_cast<const uint8_t*>(&one)==1;
+            if(kind==0){golden.insert(golden.end(),text.begin(),text.end());golden.push_back(0);}
+            else if(kind==1){for(auto c:wide_text)word(golden,c,2,e);}
+            else if(count){
+                const size_t align=std::min(width,v==CdrVersion::XCDR1?size_t(8):size_t(4));
+                while((golden.size()-origin)%align)golden.push_back(0);
+                for(size_t i=0;i<count;++i)for(size_t j=0;j<width;++j)golden.push_back(values[i*width+(host_le==(e==Endianness::LITTLE)?j:width-1-j)]);
+            }
+            auto prepare=[&](CdrBuffer& x){
+                check(x.set_string_validation(policy));
+                std::vector<uint8_t> pre(prefix,0x5a);
+                check(x.write_bytes(pre.data(),origin)&&x.try_reset_origin()&&x.write_bytes(pre.data(),prefix-origin));
+            };
+            auto put=[&](CdrBuffer& x){return kind==0?ValueCodec::write_string(x,text,text.size()):kind==1?ValueCodec::write_wstring(x,wide_text,wide_text.size()):ValueCodec::write_primitive_sequence(x,values.data(),count,width,count);};
+            CdrBuffer x(v,e,golden.size());prepare(x);
+            begin();check(put(x));const auto alloc=end();check(alloc<=1&&x.bytes()==golden);
+            if(alloc){CdrBuffer fail(v,e,golden.size());prepare(fail);const auto old=fail.bytes();expect_alloc_failure([&](){return put(fail);},1);check(fail.idle()&&fail.position()==prefix&&fail.bytes()==old);check(put(fail)&&fail.bytes()==golden);}
+            CdrBuffer short_buffer(v,e,golden.size()-1);prepare(short_buffer);const auto old=short_buffer.bytes();
+            check(!put(short_buffer)&&short_buffer.idle()&&short_buffer.bytes()==old&&short_buffer.position()==prefix);
+            CdrBuffer outer(v,e,golden.size());prepare(outer);const auto before=outer.bytes();
+            {CdrBuffer::WriteTransaction tx(outer);check(tx.valid()&&put(outer)&&outer.bytes()==golden);}
+            check(outer.idle()&&outer.position()==prefix&&outer.bytes()==before);
+            check(put(outer)&&outer.bytes()==golden);
+        }
         // load growth must preserve the active sample and state even on STLs
         // whose vector::assign destroys the old allocation before allocating.
         for(bool borrowed:{false,true}){

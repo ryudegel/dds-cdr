@@ -118,6 +118,22 @@ void append_large_array(std::vector<uint8_t>& data,const uint8_t* src,size_t n,s
     }
 }
 }
+bool CdrBuffer::reserve_counted_growth(const void* source,size_t bytes,size_t width){
+    // Caller holds a valid append transaction. Only coalesce the two
+    // allocations when the aligned four-byte count would itself grow.
+    size_t p=0;
+    const size_t cap=std::min(limit_,data_.max_size());
+    if(!padding(4,p)||pos_>cap||p>cap-pos_||4>cap-pos_-p)return false;
+    const size_t header=pos_+p+4;
+    if(header<=data_.capacity()||!bytes)return true;
+    const size_t a=std::min(width,version_==CdrVersion::XCDR2?size_t(4):size_t(8));
+    const size_t gap=(size_t(0)-(header-origin_))&(a-1);
+    if(gap>cap-header||bytes>cap-header-gap||!source||aliases(source,bytes))return false;
+    const size_t end=header+gap+bytes;
+    const size_t growth=pos_>cap-pos_?cap:pos_*2;
+    data_.reserve(std::max(end,growth));
+    return true;
+}
 bool CdrBuffer::write_array(const void* v,size_t n,size_t w){
     return write_array_ordered(v,n,w,swap_needed());
 }

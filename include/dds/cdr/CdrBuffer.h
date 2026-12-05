@@ -215,6 +215,9 @@ private:
     friend class Xcdr2Codec;
     friend class CollectionCodec;
     friend class ValueCodec; // Composite source validation and bulk sequence charging.
+    // Only called when the count field itself may grow storage. Preflight
+    // the whole counted value before reserving, including source aliasing.
+    bool reserve_counted_growth(const void* source,size_t bytes,size_t width);
     bool consume_bulk_sequence(size_t count,size_t bytes) noexcept;
     bool consume_string_bytes(size_t bytes) noexcept;
     bool aliases_owned(const void*,size_t) const noexcept;
