@@ -1,6 +1,7 @@
 #include "dds/cdr/AggregateCodec.h"
 #include "dds/cdr/Xcdr1Codec.h"
 #include "dds/cdr/Xcdr2Codec.h"
+#include "dds/cdr/detail/Xcdr1Compat.h"
 #include <array>
 #include <optional>
 #include <unordered_map>
@@ -40,20 +41,20 @@ public:
     }
 };
 
-bool decode_member(CdrBuffer& b,const MemberRange& member,BodyCodec codec,void* ctx,Xcdr1MemberTail tail=Xcdr1MemberTail::EXACT){
+bool decode_member(CdrBuffer& b,const MemberRange& member,BodyCodec codec,void* ctx,Xcdr1MemberTail tail,Xcdr1CompatOptions options){
     if(!b.seek(member.start))return false;
     CdrBuffer::ScopedReadLimit limit(b,member.end);
     if(!limit.valid())return false;
     std::optional<CdrBuffer::ScopedOrigin> origin;
     if(b.version()==CdrVersion::XCDR1)origin.emplace(b);
-    return codec(b,ctx)&&(b.position()==member.end||
-        (b.version()==CdrVersion::XCDR1&&tail==Xcdr1MemberTail::APPENDABLE&&b.seek(member.end)));
+    return codec(b,ctx)&&detail::finish_known_member(b,member.start,member.end,tail,options);
 }
 struct UnionReadState {
     BodyCodec discriminator;
     AggregateCodec::UnionSelector select;
     void* context;
     MutableUnionReadOptions options;
+    Xcdr1CompatOptions compat;
     bool branch_present=false;
 };
 bool read_union_body_indexed(CdrBuffer& b,void* opaque){
@@ -70,7 +71,7 @@ bool read_union_body_indexed(CdrBuffer& b,void* opaque){
             member={h.id,h.must_understand,b.position(),h.end};
         }else{
             ParameterHeader h;
-            if(!Xcdr1Codec::read_parameter_header(b,h))return false;
+            if(!Xcdr1Codec::read_parameter_header(b,h,state.compat.header))return false;
             if(h.sentinel)break;
             member={h.id,h.must_understand,b.position(),h.end};
         }
@@ -79,7 +80,7 @@ bool read_union_body_indexed(CdrBuffer& b,void* opaque){
     }
     const size_t finish=b.position();
     const auto* disc=members.find(0);
-    if(!disc||!decode_member(b,*disc,state.discriminator,state.context))return false;
+    if(!disc||!decode_member(b,*disc,state.discriminator,state.context,Xcdr1MemberTail::EXACT,state.compat))return false;
     uint32_t id=0;
     BodyCodec branch=nullptr;
     if(!state.select(state.context,id,branch)||(branch&&id==0))return false;
@@ -87,7 +88,7 @@ bool read_union_body_indexed(CdrBuffer& b,void* opaque){
     if(branch&&!selected&&!state.options.allow_missing_selected)return false;
     // The discriminator and the selected branch are the only understood members.
     if(required_branch_members!=(selected&&selected->must_understand?size_t(1):size_t(0)))return false;
-    if(selected&&!decode_member(b,*selected,branch,state.context,state.options.selected_tail))return false;
+    if(selected&&!decode_member(b,*selected,branch,state.context,state.options.selected_tail,state.compat))return false;
     if(!b.seek(finish))return false;
     state.branch_present=selected!=nullptr;
     return true;
@@ -99,8 +100,13 @@ bool AggregateCodec::read_mutable_union(CdrBuffer& b,BodyCodec discriminator,Uni
 }
 bool AggregateCodec::read_mutable_union(CdrBuffer& b,BodyCodec discriminator,UnionSelector select,void* ctx,
                                          MutableUnionReadOptions options,bool& branch_present){
-    if(!discriminator||!select||b.aliases(&branch_present,sizeof(branch_present)))return false;
-    UnionReadState state{discriminator,select,ctx,options,false};
+    return read_mutable_union(b,discriminator,select,ctx,options,branch_present,{});
+}
+bool AggregateCodec::read_mutable_union(CdrBuffer& b,BodyCodec discriminator,UnionSelector select,void* ctx,
+                                         MutableUnionReadOptions options,bool& branch_present,Xcdr1CompatOptions compat){
+    if(!discriminator||!select||!detail::valid_compat(b.version(),compat)||
+       !detail::valid_tail(options.selected_tail)||b.aliases(&branch_present,sizeof(branch_present)))return false;
+    UnionReadState state{discriminator,select,ctx,options,compat,false};
     // Aggregate::read provides the transaction and the XCDR2 DHEADER boundary.
     if(!read(b,Extensibility::MUTABLE,read_union_body_indexed,&state))return false;
     branch_present=state.branch_present;

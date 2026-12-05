@@ -12,6 +12,17 @@ enum class Xcdr1MemberTail { EXACT, APPENDABLE };
 // applies solely to known, fully decoded XCDR1 mutable structure members.
 enum class Xcdr1MutableProfile { STRICT, OPENDDS_LEGACY_USER_TYPE, PADDED_LENGTH };
 
+// Receive only, selected from trusted peer/schema configuration. The two
+// legacy deviations are independent. Padded lengths accept only the exact
+// 1..3 zero bytes needed to align a fully decoded known member to 4 bytes.
+// APPENDABLE tail skipping is a separate schema-aware policy. Unknown MU
+// members, malformed headers and nonzero legacy padding remain rejected.
+// Strict defaults and every existing writer are unchanged.
+struct Xcdr1CompatOptions {
+    Xcdr1ParameterProfile header=Xcdr1ParameterProfile::STRICT;
+    bool allow_padded_length=false;
+};
+
 struct MutableUnionReadOptions {
     Xcdr1MemberTail selected_tail=Xcdr1MemberTail::EXACT;
     // Only when the writer schema confirms the discriminator had no active branch.
@@ -59,11 +70,16 @@ public:
     // On success, reports whether the selected reader branch was on the wire.
     static bool read_mutable_union(CdrBuffer&,BodyCodec discriminator,UnionSelector,void*,
                                    MutableUnionReadOptions,bool& branch_present);
+    static bool read_mutable_union(CdrBuffer&,BodyCodec discriminator,UnionSelector,void*,
+                                   MutableUnionReadOptions,bool& branch_present,Xcdr1CompatOptions);
     static bool read_mutable(CdrBuffer&,MemberReader,void*,const uint32_t* required=nullptr,size_t required_count=0);
     static bool read_mutable(CdrBuffer&,MemberReader,void*,const uint32_t*,size_t,Xcdr1MutableProfile);
+    // Named entry avoids ambiguity with legacy enum overload and {} calls.
+    static bool read_mutable_with_options(CdrBuffer&,MemberReader,void*,const uint32_t*,size_t,Xcdr1CompatOptions);
     static bool selected_union(CdrBuffer&,BranchSelector,void*);
     static bool read_optional_xcdr1(CdrBuffer&,uint32_t id,bool& present,BodyCodec,void*);
     static bool read_optional_xcdr1(CdrBuffer&,uint32_t id,bool& present,BodyCodec,void*,Xcdr1MemberTail);
+    static bool read_optional_xcdr1(CdrBuffer&,uint32_t id,bool& present,BodyCodec,void*,Xcdr1MemberTail,Xcdr1CompatOptions);
     static bool write_optional_xcdr1(CdrBuffer&,uint32_t id,bool present,uint32_t length,BodyCodec,void*);
     static bool write_optional_xcdr1(CdrBuffer&,uint32_t id,bool present,uint32_t length,BodyCodec,void*,bool must_understand);
     static bool write_optional(CdrBuffer&,bool present,BodyCodec,void*);

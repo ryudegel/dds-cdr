@@ -4,6 +4,7 @@
 #include "dds/cdr/ValueCodec.h"
 #include <utility>
 #include "dds/cdr/detail/MutableMemberTracker.h"
+#include "dds/cdr/detail/Xcdr1Compat.h"
 #include <optional>
 #include <limits>
 namespace dds::cdr {
@@ -72,10 +73,18 @@ bool AggregateCodec::read_mutable(CdrBuffer& b,MemberReader fn,void* ctx,const u
     return read_mutable(b,fn,ctx,required,required_count,Xcdr1MutableProfile::STRICT);
 }
 bool AggregateCodec::read_mutable(CdrBuffer& b,MemberReader fn,void* ctx,const uint32_t* required,size_t required_count,Xcdr1MutableProfile profile){
-    if(!fn||(!required&&required_count))return false;
-    if(profile!=Xcdr1MutableProfile::STRICT&&profile!=Xcdr1MutableProfile::OPENDDS_LEGACY_USER_TYPE&&profile!=Xcdr1MutableProfile::PADDED_LENGTH)return false;
-    if(b.version()!=CdrVersion::XCDR1&&profile!=Xcdr1MutableProfile::STRICT)return false;
-    struct State {MemberReader fn;void* ctx;const uint32_t* required;size_t count;Xcdr1MutableProfile profile;};
+    Xcdr1CompatOptions options;
+    switch(profile){
+    case Xcdr1MutableProfile::STRICT:break;
+    case Xcdr1MutableProfile::OPENDDS_LEGACY_USER_TYPE:options.header=Xcdr1ParameterProfile::OPENDDS_LEGACY_USER_TYPE;break;
+    case Xcdr1MutableProfile::PADDED_LENGTH:options.allow_padded_length=true;break;
+    default:return false;
+    }
+    return read_mutable_with_options(b,fn,ctx,required,required_count,options);
+}
+bool AggregateCodec::read_mutable_with_options(CdrBuffer& b,MemberReader fn,void* ctx,const uint32_t* required,size_t required_count,Xcdr1CompatOptions options){
+    if(!fn||(!required&&required_count)||!detail::valid_compat(b.version(),options))return false;
+    struct State {MemberReader fn;void* ctx;const uint32_t* required;size_t count;Xcdr1CompatOptions options;};
     auto body=[](CdrBuffer& buf,void* opaque)->bool{
         auto& state=*static_cast<State*>(opaque);
         const bool v2=buf.version()==CdrVersion::XCDR2;
@@ -84,7 +93,7 @@ bool AggregateCodec::read_mutable(CdrBuffer& b,MemberReader fn,void* ctx,const u
         while(!v2||buf.remaining()){
             uint32_t id=0;bool mu=false;size_t end=0;
             if(v2){MemberHeader h;if(!Xcdr2Codec::read_member_header(buf,h))return false;id=h.id;mu=h.must_understand;end=h.end;}
-            else{ParameterHeader h;if(!Xcdr1Codec::read_parameter_header(buf,h,state.profile==Xcdr1MutableProfile::OPENDDS_LEGACY_USER_TYPE?Xcdr1ParameterProfile::OPENDDS_LEGACY_USER_TYPE:Xcdr1ParameterProfile::STRICT))return false;if(h.sentinel)return complete();id=h.id;mu=h.must_understand;end=h.end;}
+            else{ParameterHeader h;if(!Xcdr1Codec::read_parameter_header(buf,h,state.options.header))return false;if(h.sentinel)return complete();id=h.id;mu=h.must_understand;end=h.end;}
             if(!buf.consume_elements(1))return false;
             auto* handled=members.insert(id);
             if(!handled)return false;
@@ -97,24 +106,16 @@ bool AggregateCodec::read_mutable(CdrBuffer& b,MemberReader fn,void* ctx,const u
             if(result==MemberResult::ERROR)return false;
             if(result==MemberResult::UNKNOWN){if(mu||buf.position()!=start)return false;}
             else {
-                const bool tail=result==MemberResult::HANDLED_APPENDABLE&&!v2;
                 if(result!=MemberResult::HANDLED&&result!=MemberResult::HANDLED_APPENDABLE)return false;
-                if(buf.position()!=end&&!tail){
-                    if(v2||state.profile!=Xcdr1MutableProfile::PADDED_LENGTH||buf.position()>end)return false;
-                    const size_t used=buf.position()-start;
-                    const size_t padding=(4-used%4)%4;
-                    if(!padding||end-buf.position()!=padding)return false;
-                    uint8_t bytes[3]={};
-                    if(!buf.read_bytes(bytes,padding))return false;
-                    for(size_t i=0;i<padding;++i)if(bytes[i]!=0)return false;
-                }
+                const auto tail=result==MemberResult::HANDLED_APPENDABLE?Xcdr1MemberTail::APPENDABLE:Xcdr1MemberTail::EXACT;
+                if(!detail::finish_known_member(buf,start,end,tail,state.options))return false;
                 *handled=true;
             }
             if(!buf.seek(end))return false;
         }
         return complete();
     };
-    State state{fn,ctx,required,required_count,profile};
+    State state{fn,ctx,required,required_count,options};
     return read(b,Extensibility::MUTABLE,body,&state);
 }
 bool AggregateCodec::selected_union(CdrBuffer& b,BranchSelector select,void* ctx){
@@ -125,19 +126,24 @@ bool AggregateCodec::read_optional_xcdr1(CdrBuffer& b,uint32_t id,bool& present,
     return read_optional_xcdr1(b,id,present,fn,ctx,Xcdr1MemberTail::EXACT);
 }
 bool AggregateCodec::read_optional_xcdr1(CdrBuffer& b,uint32_t id,bool& present,BodyCodec fn,void* ctx,Xcdr1MemberTail tail){
-    if(b.aliases(&present,sizeof(present)))return false;
+    return read_optional_xcdr1(b,id,present,fn,ctx,tail,{});
+}
+bool AggregateCodec::read_optional_xcdr1(CdrBuffer& b,uint32_t id,bool& present,BodyCodec fn,void* ctx,Xcdr1MemberTail tail,Xcdr1CompatOptions options){
+    if(b.version()!=CdrVersion::XCDR1||!detail::valid_compat(b.version(),options)||
+       !detail::valid_tail(tail)||b.aliases(&present,sizeof(present)))return false;
     CdrBuffer::ReadTransaction tx(b);
     if(!b.depth_valid())return false;
     
     bool p=false;
     const bool ok=[&]()->bool{
         ParameterHeader h;
-        if(b.version()!=CdrVersion::XCDR1||!Xcdr1Codec::read_parameter_header(b,h)||h.sentinel||h.id!=id)return false;
-        if(h.end==b.position())return true;
+        if(!Xcdr1Codec::read_parameter_header(b,h,options.header)||h.sentinel||h.id!=id)return false;
+        const size_t start=b.position();
+        if(h.end==start)return true;
         CdrBuffer::ScopedReadLimit guard(b,h.end);
         CdrBuffer::ScopedOrigin origin(b);
         if(!guard.valid()||!fn||!fn(b,ctx))return false;
-    if(b.position()!=h.end&&(tail!=Xcdr1MemberTail::APPENDABLE||!b.seek(h.end)))return false;
+        if(!detail::finish_known_member(b,start,h.end,tail,options))return false;
         p=true;return true;
     }();
     if(!tx.commit(ok))return false;
