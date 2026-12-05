@@ -132,6 +132,38 @@ inline bool valid_utf16_units(std::size_t size,Unit unit) noexcept {
     }
     return true;
 }
+#if defined(DDS_CDR_DETAIL_SSE2)
+// Validate matching high/low lanes, including a pair crossing a block edge.
+// Use wire-order masks instead of swapping the input. The caller has already
+// consumed a surrogate-free prefix and checked the boundary markers.
+template<class Unit>
+inline bool valid_utf16_mixed(const uint8_t* p,std::size_t count,std::size_t i,bool little,Unit unit) noexcept {
+    const auto mask=_mm_set1_epi16(static_cast<short>(little?0xfc00:0x00fc));
+    const auto high_tag=_mm_set1_epi16(static_cast<short>(little?0xd800:0x00d8));
+    const auto low_tag=_mm_set1_epi16(static_cast<short>(little?0xdc00:0x00dc));
+    unsigned carry=0;
+    while(count-i>=8){
+        const auto x=_mm_and_si128(_mm_loadu_si128(reinterpret_cast<const __m128i*>(p+2*i)),mask);
+        const unsigned high=static_cast<unsigned>(_mm_movemask_epi8(_mm_cmpeq_epi16(x,high_tag)));
+        const unsigned low=static_cast<unsigned>(_mm_movemask_epi8(_mm_cmpeq_epi16(x,low_tag)));
+        const unsigned expected=carry|(high<<2);
+        if((expected&0xffffu)!=low)return false;
+        carry=expected>>16;
+        i+=8;
+    }
+    if(carry){
+        if(i==count||unit(i)<0xdc00||unit(i)>0xdfff)return false;
+        ++i;
+    }
+    for(;i<count;++i){
+        const auto c=unit(i);
+        if(c>=0xd800&&c<=0xdbff){
+            if(++i==count||unit(i)<0xdc00||unit(i)>0xdfff)return false;
+        }else if(c>=0xdc00&&c<=0xdfff)return false;
+    }
+    return true;
+}
+#endif
 inline bool valid_utf16_string(const std::u16string& s,bool strict=true) noexcept {
     const auto unit=[&](std::size_t i){return s[i];};
     if(!strict)return valid_utf16_markers(s.size(),unit);
@@ -145,14 +177,7 @@ inline bool valid_utf16_string(const std::u16string& s,bool strict=true) noexcep
         if(_mm_movemask_epi8(_mm_cmpeq_epi16(_mm_and_si128(x,mask),tag)))break;
         i+=8;
     }
-    // The prefix contains no surrogate, so the remaining scalar scan starts at a boundary.
-    for(;i<s.size();++i){
-        const auto c=s[i];
-        if(c>=0xd800&&c<=0xdbff){
-            if(++i==s.size()||s[i]<0xdc00||s[i]>0xdfff)return false;
-        }else if(c>=0xdc00&&c<=0xdfff)return false;
-    }
-    return true;
+    return valid_utf16_mixed(reinterpret_cast<const uint8_t*>(s.data()),s.size(),i,true,unit);
 #else
     return valid_utf16_units(s.size(),unit);
 #endif
@@ -174,15 +199,7 @@ inline bool valid_utf16_wire(const uint8_t* p,std::size_t count,bool little,bool
         if(_mm_movemask_epi8(_mm_cmpeq_epi16(_mm_and_si128(x,mask),tag)))break;
         i+=8;
     }
-    for(;i<count;++i){
-        const auto c=unit(i);
-        if(c>=0xd800&&c<=0xdbff){
-            if(++i==count)return false;
-            const auto next=unit(i);
-            if(next<0xdc00||next>0xdfff)return false;
-        }else if(c>=0xdc00&&c<=0xdfff)return false;
-    }
-    return true;
+    return valid_utf16_mixed(p,count,i,little,unit);
 #else
     return valid_utf16_units(count,unit);
 #endif
