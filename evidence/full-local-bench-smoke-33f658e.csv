@@ -1,0 +1,12 @@
+benchmark,method,exit_code,wall_seconds
+cdr_transaction_benchmark,ctest,0,2.42636
+cdr_storage_benchmark,ctest,0,7.85032
+cdr_bulk_benchmark,ctest,0,0.162826
+cdr_mutable_union_benchmark,ctest,0,1.57534
+bench_bulk_growth,standalone,0,5.29
+bench_bytes-direct,direct,0,0.08
+bench_endian_array,standalone,0,1.12
+bench_mutable_struct,standalone,0,0.75
+bench_scalar,standalone,0,0.53
+bench_sized_member,standalone,0,4.58
+bench_string_reuse,standalone,0,5.19
