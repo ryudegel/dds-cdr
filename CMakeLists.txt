@@ -138,6 +138,10 @@ if(DDS_CDR_BUILD_TESTS)
   add_executable(test_special tests/test_special.cpp)
   target_link_libraries(test_special PRIVATE dds_cdr)
   add_test(NAME cdr_special COMMAND test_special)
+  add_executable(test_review_followup tests/test_review_followup.cpp)
+  target_link_libraries(test_review_followup PRIVATE dds_cdr)
+  add_test(NAME cdr_review_followup COMMAND test_review_followup)
+  set_tests_properties(cdr_review_followup PROPERTIES LABELS "review;integration")
   # Apply one strict policy to every standalone test and benchmark executable,
   # without exporting warning flags into downstream product targets.
   get_property(cdr_local_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
