@@ -1,0 +1,764 @@
+# Gemini 추가 검토 09 — Benchmark 방법론
+원본 SHA: f3ab31ef81dc86513ce0d9da9c8d8fd88d51b704
+벤치마크 소스만 정적 검토. 동일 workload/flags, warm-up, 반복/분산, DCE, fresh/reuse, endian, allocation/copy, 64KiB 이상의 크기, 결과 해석 및 기존 DynamicType/DSS 종단간 비교에 필요한 보완에 집중. 최대 5개 중요 발견, G09-xx / P0~P3 / 원본 파일·줄 / 수정 또는 측정 제안 / 근거. 실제 빌드용 패키지가 아니며 실행하지 않은 측정이나 성능 수치를 만들지 마세요. 전체 ZIP 요청이나 소스 수정 금지.
+
+================ SOURCE: tests/bench_bulk.cpp (blob 53f2e1d06b587409d18462172c55c6c02689caa8) ================
+#include "dds/cdr/ValueCodec.h"
+#include <chrono>
+#include <iostream>
+#include <cstdlib>
+using namespace dds::cdr;
+int main(){
+    using clock=std::chrono::steady_clock;
+    for(size_t n:{size_t(16),size_t(256),size_t(2048),size_t(8192)})
+    for(auto e:{Endianness::LITTLE,Endianness::BIG})
+    for(bool seq:{false,true}){
+        std::vector<uint64_t> a(n,0x123456789abcdef0ULL);
+        double elapsed[2]={};
+        std::vector<uint8_t> golden;
+        for(int mode=0;mode<2;++mode){
+            auto start=clock::now();
+            for(int r=0;r<200;++r){
+                CdrBuffer b(CdrVersion::XCDR2,e);
+                bool ok=true;
+                if(mode==0){
+                    if(seq){uint32_t count=static_cast<uint32_t>(n);ok=b.write_scalar(&count,4);}
+                    for(auto x:a)ok=ok&&b.write_scalar(&x,8);
+                }else ok=seq?ValueCodec::write_primitive_sequence(b,a.data(),n,8,n):ValueCodec::write_primitive_array(b,a.data(),n,8);
+                if(!ok)std::abort();
+                if(mode==0&&r==0)golden=b.bytes();
+                if(b.bytes()!=golden)std::abort();
+            }
+            elapsed[mode]=std::chrono::duration<double,std::micro>(clock::now()-start).count()/200;
+        }
+        double decode[2]={};
+        std::vector<uint64_t> dest(n);
+        CdrBuffer reader(CdrVersion::XCDR2,e);
+        if(!reader.load(golden.data(),golden.size()))std::abort();
+        for(int mode=0;mode<2;++mode){
+            auto start=clock::now();
+            for(int r=0;r<200;++r){
+                if(!reader.seek(0))std::abort();
+                uint32_t count=static_cast<uint32_t>(n);
+                if(seq&&(!reader.read_scalar(&count,4)||count!=n))std::abort();
+                if(mode==0){for(auto& x:dest)if(!reader.read_scalar(&x,8))std::abort();}
+                else if(!reader.read_array(dest.data(),n,8))std::abort();
+                if(dest!=a)std::abort();
+            }
+            decode[mode]=std::chrono::duration<double,std::micro>(clock::now()-start).count()/200;
+        }
+        std::cout<<"decode bytes="<<n*8<<" endian="<<(e==Endianness::LITTLE?"LE":"BE")<<" kind="<<(seq?"seq":"array")<<" scalar_us="<<decode[0]<<" bulk_us="<<decode[1]<<" speedup="<<decode[0]/decode[1]<<'\n';
+        std::cout<<"bytes="<<n*8<<" endian="<<(e==Endianness::LITTLE?"LE":"BE")<<" kind="<<(seq?"seq":"array")<<" scalar_us="<<elapsed[0]<<" bulk_us="<<elapsed[1]<<" speedup="<<elapsed[0]/elapsed[1]<<'\n';
+    }
+    for(size_t n:{size_t(1),size_t(256),size_t(8192)}){
+        std::vector<uint64_t> a(n,7);
+        double us[2]={};
+        for(int mode=0;mode<2;++mode){
+            auto start=clock::now();
+            for(int i=0;i<2000;++i){
+                CdrBuffer b(CdrVersion::XCDR2,Endianness::LITTLE);
+                if(mode){CdrBuffer::WriteTransaction tx(b);if(!tx.valid()||!tx.commit(b.write_array(a.data(),n,8)))std::abort();}
+                else if(!b.write_array(a.data(),n,8))std::abort();
+                if(b.bytes().size()!=n*8)std::abort();
+            }
+            us[mode]=std::chrono::duration<double,std::micro>(clock::now()-start).count()/2000;
+        }
+        std::cout<<"transaction bytes="<<n*8<<" baseline_us="<<us[0]<<" guarded_us="<<us[1]<<" ratio="<<us[1]/us[0]<<'\n';
+    }
+}
+================ END SOURCE: tests/bench_bulk.cpp ================
+
+================ SOURCE: tests/bench_bulk_growth.cpp (blob 69d6b807aeb76186741012c6e0ec4aa4a4d16a39) ================
+#include "dds/cdr/ValueCodec.h"
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <cstdlib>
+#include <iostream>
+#include <vector>
+using namespace dds::cdr;
+static void check(bool ok){if(!ok)std::abort();}
+using Clock=std::chrono::steady_clock;
+template<class Op>
+static double median_ns(size_t iterations,Op&& op){
+    std::array<double,3> samples{};
+    op();
+    for(auto& x:samples){
+        const auto start=Clock::now();
+        for(size_t i=0;i<iterations;++i)op();
+        x=std::chrono::duration<double,std::nano>(Clock::now()-start).count()/iterations;
+    }
+    std::sort(samples.begin(),samples.end());return samples[1];
+}
+int main(){
+    const uint16_t one=1;const bool host_le=*reinterpret_cast<const uint8_t*>(&one)==1;
+    std::cout<<"kind,version,order,width,bytes,prefix,reuse,iterations,median_ns\n";
+    for(auto v:{CdrVersion::XCDR1,CdrVersion::XCDR2})
+    for(bool le:{true,false})
+    for(size_t w:{size_t(2),size_t(4),size_t(8),size_t(16)})
+    for(size_t len:{size_t(128),size_t(512),size_t(528),size_t(4096),size_t(16368),size_t(16384),size_t(131072),size_t(8388608)}){
+        const auto e=le?Endianness::LITTLE:Endianness::BIG;
+        const size_t n=len/w;
+        // Use longer batches at both ends of the size range. Two large
+        // iterations are too sensitive to scheduling and memory placement.
+        const size_t iterations=len==128?size_t(100000):std::max(size_t(16),std::min(size_t(2000),size_t(16*1024*1024)/len));
+        std::vector<uint8_t> source(len+1);
+        for(size_t i=0;i<source.size();++i)source[i]=static_cast<uint8_t>((i*17+3)%251);
+        for(size_t prefix:{size_t(0),size_t(1)})
+        for(bool reuse:{false,true}){
+            CdrBuffer b(v,e,len+16);
+            const size_t a=std::min(w,v==CdrVersion::XCDR1?size_t(8):size_t(4));
+            std::vector<uint8_t> expected(prefix? a:0,0);
+            if(prefix)expected[0]=0x91;
+            for(size_t i=0;i<n;++i)for(size_t j=0;j<w;++j)
+                expected.push_back(source[1+i*w+(le==host_le?j:w-1-j)]);
+            if(reuse)check(b.reserve_output(expected.size()));
+            const uint8_t first=0x91;
+            auto write=[&](){
+                check(reuse?b.reset_output():b.release_storage());
+                check(b.write_bytes(&first,prefix)&&b.write_array(source.data()+1,n,w));
+            };
+            write();check(b.bytes()==expected);
+            const auto ns=median_ns(iterations,write);check(b.bytes()==expected);
+            std::cout<<"write,"<<int(v)<<','<<int(e)<<','<<w<<','<<len<<','<<prefix<<','<<reuse<<','<<iterations<<','<<ns<<'\n';
+        }
+        if(len!=128&&len!=131072&&len!=8388608)continue;
+        CdrBuffer b(v,e,len+16);
+        check(ValueCodec::write_primitive_sequence(b,source.data()+1,n,w,n));
+        const auto wire=b.bytes();check(b.borrow_input(wire.data(),wire.size()));
+        // 0=fresh, 1=live size reused, 2=cleared capacity reused.
+        for(int reuse:{0,1,2}){
+            std::vector<uint8_t> out;
+            if(reuse)out.reserve(len);
+            auto read=[&](){
+                if(!reuse)std::vector<uint8_t>().swap(out);
+                else if(reuse==2)out.clear();
+                check(b.borrow_input(wire.data(),wire.size())&&ValueCodec::read_primitive_sequence(b,out,w,n)&&b.remaining()==0);
+            };
+            read();check(std::equal(out.begin(),out.end(),source.begin()+1,source.end()));
+            const auto ns=median_ns(iterations,read);
+            check(std::equal(out.begin(),out.end(),source.begin()+1,source.end()));
+            std::cout<<"sequence,"<<int(v)<<','<<int(e)<<','<<w<<','<<len<<",0,"<<reuse<<','<<iterations<<','<<ns<<'\n';
+        }
+    }
+}
+================ END SOURCE: tests/bench_bulk_growth.cpp ================
+
+================ SOURCE: tests/bench_bytes.cpp (blob 2fdb0d8ba566989d0f2a4b751b2d12c6e67d0419) ================
+#include "dds/cdr/ValueCodec.h"
+#include <chrono>
+#include <iostream>
+#include <cstdlib>
+using namespace dds::cdr;
+int main(){
+ for(size_t n:{size_t(32),size_t(128),size_t(2048),size_t(65536)}){
+ std::string s(n,'a');
+ for(bool str:{false,true}){
+ auto start=std::chrono::steady_clock::now();
+ size_t total=0;
+ for(int i=0;i<10000;++i){
+ CdrBuffer b(CdrVersion::XCDR2,Endianness::LITTLE);
+ if(!(str?ValueCodec::write_string(b,s,n):b.write_bytes(reinterpret_cast<const uint8_t*>(s.data()),n)))std::abort();
+ total+=b.bytes().size();
+ }
+ std::cout<<"bytes="<<n<<" kind="<<(str?"string":"raw")<<" us="<<std::chrono::duration<double,std::micro>(std::chrono::steady_clock::now()-start).count()/10000<<" total="<<total<<'\n';
+ }
+ }
+}
+================ END SOURCE: tests/bench_bytes.cpp ================
+
+================ SOURCE: tests/bench_endian_array.cpp (blob db9d1e42444eab6329bd956e29e85796387507a4) ================
+#include "dds/cdr/CdrBuffer.h"
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <cstdlib>
+#include <iostream>
+#include <vector>
+
+using namespace dds::cdr;
+namespace {
+using Clock=std::chrono::steady_clock;
+void check(bool ok){if(!ok)std::abort();}
+
+template<class Op>
+double median_ns(size_t iterations,Op&& op){
+    std::array<double,7> batch{};
+    for(auto& ns:batch){
+        const auto begin=Clock::now();
+        for(size_t i=0;i<iterations;++i)op();
+        ns=std::chrono::duration<double,std::nano>(Clock::now()-begin).count()/iterations;
+    }
+    std::sort(batch.begin(),batch.end());
+    return batch[batch.size()/2];
+}
+void run(CdrVersion v,Endianness e,bool wire_le,bool host_le,size_t bytes,size_t width){
+    const size_t count=bytes/width;
+    std::vector<uint8_t> source(bytes+1),out(bytes+1),wire(bytes+1);
+    for(size_t i=0;i<bytes;++i)source[i+1]=static_cast<uint8_t>((17*i+3)%251);
+    for(size_t i=0;i<count;++i)for(size_t j=0;j<width;++j)
+        wire[1+i*width+j]=source[1+i*width+(host_le==wire_le?j:width-1-j)];
+    CdrBuffer writer(v,e,bytes),reader(v,e,bytes);
+    check(writer.reserve_output(bytes)&&reader.borrow_input(wire.data()+1,bytes));
+    const auto write=[&]{check(writer.reset_output()&&writer.write_array(source.data()+1,count,width));};
+    const auto read=[&]{check(reader.seek(0)&&reader.read_array(out.data()+1,count,width));};
+    write();read();
+    check(std::equal(writer.bytes().begin(),writer.bytes().end(),wire.data()+1)&&out==source);
+    const size_t iterations=std::max(size_t(8),std::min(size_t(10000),size_t(8*1024*1024)/bytes));
+    const auto write_time=median_ns(iterations,write);
+    const auto read_time=median_ns(iterations,read);
+    check(std::equal(writer.bytes().begin(),writer.bytes().end(),wire.data()+1)&&out==source);
+    std::cout<<(v==CdrVersion::XCDR1?1:2)<<','<<(wire_le?"LE":"BE")<<','<<width<<','<<bytes<<','<<iterations<<','<<write_time<<','<<read_time<<'\n';
+}
+}
+int main(){
+    const uint16_t one=1;
+    const bool host_le=*reinterpret_cast<const uint8_t*>(&one)==1;
+    std::cout<<"xcdr,wire,width,bytes,batch_iters,write_median_ns,read_median_ns\n";
+    for(auto v:{CdrVersion::XCDR1,CdrVersion::XCDR2})
+    for(bool le:{true,false})
+    for(size_t w:{size_t(2),size_t(4),size_t(8),size_t(16)})
+    for(size_t n:{size_t(128),size_t(131072),size_t(8388608)})
+        run(v,le?Endianness::LITTLE:Endianness::BIG,le,host_le,n,w);
+}
+================ END SOURCE: tests/bench_endian_array.cpp ================
+
+================ SOURCE: tests/bench_mutable_struct.cpp (blob 68a7e90688c45fb728384ed78dd7416911a57eae) ================
+#include "dds/cdr/AggregateCodec.h"
+#include "dds/cdr/Xcdr1Codec.h"
+#include "dds/cdr/Xcdr2Codec.h"
+#include <chrono>
+#include <cstdlib>
+#include <iostream>
+#include <vector>
+using namespace dds::cdr;
+static void check(bool ok){if(!ok)std::abort();}
+static bool put(CdrBuffer& b,void*){uint32_t x=7;return b.write_scalar(&x,4);}
+static MemberResult get(CdrBuffer& b,uint32_t,void*){
+    uint32_t x=0;return b.read_scalar(&x,4)&&x==7?MemberResult::HANDLED:MemberResult::ERROR;
+}
+int main(){
+    using Clock=std::chrono::steady_clock;
+    std::cout<<"version,endian,members,required,ns_per_read\n";
+    for(auto v:{CdrVersion::XCDR1,CdrVersion::XCDR2})
+    for(auto e:{Endianness::LITTLE,Endianness::BIG})
+    for(size_t n:{size_t(2),size_t(8),size_t(32),size_t(33),size_t(65)}){
+        CdrBuffer b(v,e);size_t marker=0;
+        if(v==CdrVersion::XCDR2)check(Xcdr2Codec::begin_delimited(b,marker));
+        std::vector<uint32_t> ids;
+        for(size_t i=1;i<=n;++i){
+            ids.push_back(static_cast<uint32_t>(i));
+            check(AggregateCodec::write_mutable_member(b,ids.back(),false,4,put,nullptr));
+        }
+        check(v==CdrVersion::XCDR1?Xcdr1Codec::write_sentinel(b):Xcdr2Codec::end_delimited(b,marker));
+        const auto raw=b.bytes();
+        for(bool required:{false,true}){
+            auto run=[&](){
+                check(b.borrow_input(raw.data(),raw.size()));
+                check(AggregateCodec::read_mutable(b,get,nullptr,required?ids.data():nullptr,required?ids.size():0)&&b.remaining()==0);
+            };
+            for(size_t i=0;i<1000;++i)run();
+            constexpr size_t repeats=10000;
+            const auto start=Clock::now();
+            for(size_t i=0;i<repeats;++i)run();
+            const double ns=std::chrono::duration<double,std::nano>(Clock::now()-start).count()/repeats;
+            std::cout<<int(v)<<','<<int(e)<<','<<n<<','<<required<<','<<ns<<'\n';
+        }
+    }
+}
+================ END SOURCE: tests/bench_mutable_struct.cpp ================
+
+================ SOURCE: tests/bench_mutable_union.cpp (blob bc0f6e07ff430ffc146e6b19f13d3cbeb503afec) ================
+#include "dds/cdr/AggregateCodec.h"
+#include "dds/cdr/Xcdr1Codec.h"
+#include "dds/cdr/Xcdr2Codec.h"
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <cstdlib>
+#include <iostream>
+
+using namespace dds::cdr;
+namespace {
+constexpr uint32_t tag=7;
+constexpr uint64_t payload=0x123456789abcdef0ULL;
+void check(bool ok){if(!ok)std::abort();}
+bool put_tag(CdrBuffer& b,void*){return b.write_scalar(&tag,4);}
+bool put_payload(CdrBuffer& b,void*){return b.write_scalar(&payload,8);}
+bool get_tag(CdrBuffer& b,void*){
+    uint32_t x=0;return b.read_scalar(&x,4)&&x==tag;
+}
+bool get_payload(CdrBuffer& b,void*){
+    uint64_t x=0;return b.read_scalar(&x,8)&&x==payload;
+}
+bool select(void*,uint32_t& id,BodyCodec& fn){id=5;fn=get_payload;return true;}
+void bench(CdrVersion v,Endianness e,unsigned extra,bool reversed){
+    CdrBuffer encoded(v,e),decoder(v,e);
+    const bool v2=v==CdrVersion::XCDR2;
+    size_t header=0;
+    if(v2)check(Xcdr2Codec::begin_delimited(encoded,header));
+    for(unsigned i=0;i<extra;++i)
+        check(AggregateCodec::write_mutable_member(encoded,10+i,false,4,put_tag,nullptr));
+    const auto tag_member=[&]{check(AggregateCodec::write_mutable_member(encoded,0,true,4,put_tag,nullptr));};
+    const auto branch_member=[&]{check(AggregateCodec::write_mutable_member(encoded,5,true,8,put_payload,nullptr));};
+    if(reversed){branch_member();tag_member();}else{tag_member();branch_member();}
+    if(v2)check(Xcdr2Codec::end_delimited(encoded,header));else check(Xcdr1Codec::write_sentinel(encoded));
+    const auto& bytes=encoded.bytes();
+    const auto read=[&]{
+        check(decoder.borrow_input(bytes.data(),bytes.size()));
+        check(AggregateCodec::read_mutable_union(decoder,get_tag,select,nullptr)&&decoder.remaining()==0);
+    };
+    for(unsigned i=0;i<2000;++i)read();
+    constexpr unsigned iterations=20000;
+    std::array<double,7> samples{};
+    for(auto& ns:samples){
+        const auto start=std::chrono::steady_clock::now();
+        for(unsigned i=0;i<iterations;++i)read();
+        ns=std::chrono::duration<double,std::nano>(std::chrono::steady_clock::now()-start).count()/iterations;
+    }
+    std::sort(samples.begin(),samples.end());
+    std::cout<<"union_bench,"<<(v2?2:1)<<','<<(e==Endianness::LITTLE?"LE":"BE")<<','
+             <<extra+2<<','<<(reversed?"reverse":"canonical")<<','<<bytes.size()<<','
+             <<samples.front()<<','<<samples[3]<<','<<samples.back()<<'\n';
+    check(decoder.reset_output());
+}
+}
+int main(){
+    std::cout<<"case,xcdr,endian,members,order,bytes,min_ns,median_ns,max_ns\n";
+    for(auto v:{CdrVersion::XCDR1,CdrVersion::XCDR2})
+    for(auto e:{Endianness::LITTLE,Endianness::BIG})
+    for(unsigned extra:{0u,6u,14u})for(bool reversed:{false,true})bench(v,e,extra,reversed);
+}
+================ END SOURCE: tests/bench_mutable_union.cpp ================
+
+================ SOURCE: tests/bench_scalar.cpp (blob 4ef70e73aa773b5cb39be0740f8d73a9bee34f11) ================
+#include "dds/cdr/CdrBuffer.h"
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <cstdlib>
+#include <iostream>
+using namespace dds::cdr;
+static void check(bool ok){if(!ok)std::abort();}
+template<class Op> static double median_ns(Op&& op){
+    constexpr size_t iterations=100000;
+    std::array<double,5> time{};
+    op();
+    for(auto& sample:time){
+        auto start=std::chrono::steady_clock::now();
+        for(size_t i=0;i<iterations;++i)op();
+        sample=std::chrono::duration<double,std::nano>(std::chrono::steady_clock::now()-start).count()/iterations;
+    }
+    std::sort(time.begin(),time.end());return time[2];
+}
+int main(){
+    std::cout<<"scalar,version,order,width,prefix,mode,median_ns\n";
+    const uint16_t one=1;const bool host_le=*reinterpret_cast<const uint8_t*>(&one)==1;
+    for(auto version:{CdrVersion::XCDR1,CdrVersion::XCDR2})
+    for(auto endian:{Endianness::LITTLE,Endianness::BIG})
+    for(size_t width:{size_t(1),size_t(2),size_t(4),size_t(8),size_t(16)})
+    for(size_t prefix:{size_t(0),size_t(1)}){
+        CdrBuffer b(version,endian);
+        std::array<uint8_t,17> src{},out{};
+        for(size_t i=1;i<src.size();++i)src[i]=static_cast<uint8_t>(i*7);
+        check(b.reserve_output(32));
+        auto write=[&](){check(b.reset_output()&&b.write_bytes(src.data(),prefix)&&b.write_scalar(src.data()+1,width));};
+        write();
+        const auto expected=b.bytes();
+        const size_t align=std::min(width,version==CdrVersion::XCDR1?size_t(8):size_t(4));
+        const size_t offset=prefix?align:0;
+        check(expected.size()==offset+width);
+        for(size_t i=0;i<width;++i)check(expected[offset+i]==src[1+(host_le==(endian==Endianness::LITTLE)?i:width-1-i)]);
+        const auto wn=median_ns(write);check(b.bytes()==expected);
+        check(b.borrow_input(expected.data(),expected.size()));
+        auto read=[&](){check(b.seek(prefix)&&b.read_scalar(out.data()+1,width));};
+        const auto rn=median_ns(read);
+        check(std::equal(out.begin()+1,out.begin()+1+width,src.begin()+1));
+        for(auto mode:{0,1})std::cout<<"scalar,"<<int(version)<<','<<int(endian)<<','<<width<<','<<prefix<<','<<mode<<','<<(mode?rn:wn)<<'\n';
+    }
+}
+================ END SOURCE: tests/bench_scalar.cpp ================
+
+================ SOURCE: tests/bench_sized_member.cpp (blob 217c56b76470a4387a6753da78532cdb6e7b7abe) ================
+#include "dds/cdr/AggregateCodec.h"
+#include "dds/cdr/CdrSizeCalculator.h"
+#include "dds/cdr/ValueCodec.h"
+#include <algorithm>
+#include <chrono>
+#include <cstdlib>
+#include <iostream>
+#include <string>
+#include <vector>
+using namespace dds::cdr;
+static void check(bool ok){if(!ok)std::abort();}
+struct Field {uint32_t tag;std::string value;};
+using Sample=std::vector<Field>;
+static bool encode(CdrBuffer& b,void* ctx){
+    const auto& fields=*static_cast<const Sample*>(ctx);
+    const auto n=static_cast<uint32_t>(fields.size());
+    if(!b.write_scalar(&n,4))return false;
+    for(const auto& f:fields)
+        if(!b.write_scalar(&f.tag,4)||!ValueCodec::write_string(b,f.value,f.value.size()))return false;
+    return true;
+}
+static bool measure(CdrVersion v,const Sample& fields,uint32_t& length){
+    // Both paths start at a 4-aligned body; this workload's largest
+    // alignment is 4. XCDR1 extended header is forced by member id.
+    CdrSizeCalculator size(v);
+    if(!size.scalar(4))return false;
+    for(const auto& f:fields)
+        if(!size.scalar(4)||!size.string(f.value.size()))return false;
+    if(size.size()>UINT32_MAX)return false;
+    length=static_cast<uint32_t>(size.size());return true;
+}
+static void write(CdrBuffer& b,Sample& s,bool single){
+    check(b.reset_output());
+    if(single)check(AggregateCodec::write_mutable_member_sized(b,0x12345,true,encode,&s));
+    else{
+        uint32_t length=0;
+        check(measure(b.version(),s,length));
+        check(AggregateCodec::write_mutable_member(b,0x12345,true,length,encode,&s));
+    }
+}
+static double run(CdrBuffer& b,Sample& s,bool single,bool reuse,size_t iterations){
+    using Clock=std::chrono::steady_clock;
+    const auto start=Clock::now();
+    size_t bytes=0;
+    for(size_t i=0;i<iterations;++i){
+        if(!reuse)check(b.release_storage());
+        write(b,s,single);
+        bytes+=b.position();
+    }
+    check(bytes>0);
+    return std::chrono::duration<double,std::nano>(Clock::now()-start).count()/static_cast<double>(iterations);
+}
+int main(){
+    std::cout<<"version,endian,fields,string_bytes,wire_bytes,reuse,iterations,two_pass_ns,single_pass_ns\n";
+    for(auto v:{CdrVersion::XCDR1,CdrVersion::XCDR2})
+    for(auto e:{Endianness::LITTLE,Endianness::BIG})
+    for(size_t count:{size_t(1),size_t(32),size_t(1024)})
+    for(size_t length:{size_t(8),size_t(128),size_t(8192)}){
+        Sample s; s.reserve(count);
+        for(size_t i=0;i<count;++i)s.push_back({static_cast<uint32_t>(i),std::string(length,static_cast<char>('A'+i%26))});
+        CdrBuffer a(v,e),b(v,e);
+        write(a,s,false);write(b,s,true);
+        check(a.bytes()==b.bytes());
+        const size_t wire=a.position();
+        const size_t iterations=std::max(size_t(4),std::min(size_t(10000),size_t(16*1024*1024)/wire));
+        for(bool reuse:{false,true}){
+            std::vector<double> old_times,new_times;
+            for(unsigned round=0;round<3;++round){
+                if(round%2==0){
+                    old_times.push_back(run(a,s,false,reuse,iterations));
+                    new_times.push_back(run(b,s,true,reuse,iterations));
+                }else{
+                    new_times.push_back(run(b,s,true,reuse,iterations));
+                    old_times.push_back(run(a,s,false,reuse,iterations));
+                }
+                check(a.bytes()==b.bytes());
+            }
+            std::sort(old_times.begin(),old_times.end());
+            std::sort(new_times.begin(),new_times.end());
+            std::cout<<static_cast<int>(v)<<','<<static_cast<int>(e)<<','<<count<<','<<length<<','<<wire<<','<<reuse<<','<<iterations<<','<<old_times[1]<<','<<new_times[1]<<'\n';
+        }
+    }
+}
+================ END SOURCE: tests/bench_sized_member.cpp ================
+
+================ SOURCE: tests/bench_storage.cpp (blob dacbc15eee5d278b005853dee5e31a24dad501b9) ================
+#include "dds/cdr/AggregateCodec.h"
+#include "dds/cdr/Encapsulation.h"
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <cstdlib>
+#include <iomanip>
+#include <iostream>
+#include <numeric>
+#include <vector>
+
+using namespace dds::cdr;
+using Clock=std::chrono::steady_clock;
+static void check(bool ok){if(!ok)std::abort();}
+struct Payload {std::vector<uint64_t>* values;};
+static bool encode_body(CdrBuffer& b,void* p){
+    const auto& a=*static_cast<Payload*>(p)->values;
+    return b.write_array(a.data(),a.size(),sizeof(uint64_t));
+}
+static bool decode_body(CdrBuffer& b,void* p){
+    auto& a=*static_cast<Payload*>(p)->values;
+    return b.read_array(a.data(),a.size(),sizeof(uint64_t));
+}
+static bool encode(CdrBuffer& b,Payload& p){
+    return write_encapsulation(b,Encoding::PLAIN,WireContext::RTPS)&&
+        AggregateCodec::write(b,Extensibility::FINAL,encode_body,&p)&&finish_rtps_encapsulation(b);
+}
+static bool decode(CdrBuffer& b,Payload& p){
+    Encapsulation header;
+    return read_encapsulation(b,WireContext::RTPS,header)&&
+        header.encoding==Encoding::PLAIN&&AggregateCodec::read(b,Extensibility::FINAL,decode_body,&p)&&
+        b.remaining()==0;
+}
+int main(){
+    // Timings include binding/loading or reset, encapsulation, and actual fixed
+    // primitive-array codec work. Construction/destruction, reserve and validation
+    // are outside the timed interval. This is not a product adapter benchmark.
+    constexpr size_t MiB=1024u*1024u;
+    constexpr size_t limit=64u*MiB+64u;
+    constexpr size_t modes=5;
+    const char* names[modes]={"read_owned_fresh","read_owned_reuse","read_borrowed",
+                             "write_fresh","write_reuse"};
+    std::cout<<std::fixed<<std::setprecision(3);
+    for(auto version:{CdrVersion::XCDR1,CdrVersion::XCDR2})
+    for(auto endian:{Endianness::LITTLE,Endianness::BIG})
+    for(size_t n:{size_t(64),size_t(2048),size_t(65536),size_t(131072),MiB,8*MiB,32*MiB,64*MiB}){
+        std::vector<uint64_t> source(n/8),dest(n/8);
+        for(size_t i=0;i<source.size();++i)
+            source[i]=0x0123456789abcdefULL^(static_cast<uint64_t>(i)*0x9e3779b97f4a7c15ULL);
+        Payload src{&source},dst{&dest};
+        CdrBuffer fixture(version,endian,limit);
+        check(encode(fixture,src));
+        const auto& wire=fixture.bytes();
+        CdrBuffer owned(version,endian,limit),borrowed(version,endian,limit),writer(version,endian,limit);
+        check(owned.reserve_output(wire.size())&&writer.reserve_output(wire.size()));
+        const auto owned_capacity=owned.bytes().capacity(),writer_capacity=writer.bytes().capacity();
+        const size_t samples=std::max<size_t>(7,std::min<size_t>(3000,32*MiB/n));
+        std::array<std::vector<double>,modes> times;
+        for(auto& t:times)t.reserve(samples);
+        for(size_t i=0;i<samples+3;++i){
+            // Rotate mode order to reduce systematic ordering/cache bias.
+            for(size_t j=0;j<modes;++j){
+                const size_t mode=(i+j)%modes;
+                CdrBuffer fresh(version,endian,limit);
+                CdrBuffer& b=mode==1?owned:mode==2?borrowed:mode==4?writer:fresh;
+                const auto start=Clock::now();
+                bool ok=false;
+                switch(mode){
+                    case 0: case 1: ok=b.load(wire.data(),wire.size())&&decode(b,dst);break;
+                    case 2: ok=b.borrow_input(wire.data(),wire.size())&&decode(b,dst);break;
+                    case 3: case 4: ok=b.reset_output()&&encode(b,src);break;
+                    default: std::abort();
+                }
+                const auto end=Clock::now();
+                check(ok);
+                if(mode<3){
+                    check(dest==source);
+                    if(mode==2)check(b.input_data()==wire.data()&&b.is_borrowed()&&b.bytes().capacity()==0);
+                    if(mode==1)check(b.bytes().capacity()==owned_capacity);
+                }else{
+                    check(b.bytes()==wire);
+                    if(mode==4)check(b.bytes().capacity()==writer_capacity);
+                }
+                if(i>=3)times[mode].push_back(std::chrono::duration<double,std::nano>(end-start).count());
+            }
+        }
+        for(size_t mode=0;mode<modes;++mode){
+            auto& t=times[mode];
+            std::sort(t.begin(),t.end());
+            const double mean=std::accumulate(t.begin(),t.end(),0.0)/t.size();
+            const double median=t.size()%2?t[t.size()/2]:(t[t.size()/2-1]+t[t.size()/2])*0.5;
+            std::cout<<"storage payload_bytes="<<n<<" wire_bytes="<<wire.size()
+                     <<" version="<<(version==CdrVersion::XCDR1?"XCDR1":"XCDR2")
+                     <<" endian="<<(endian==Endianness::LITTLE?"LE":"BE")
+                     <<" mode="<<names[mode]<<" samples="<<t.size()
+                     <<" mean_ns="<<mean<<" median_ns="<<median<<" max_ns="<<t.back();
+            if(t.size()>=1000)std::cout<<" p99_ns="<<t[(t.size()*99+99)/100-1];
+            std::cout<<'\n';
+        }
+        std::cout<<"storage_capacity payload_bytes="<<n<<" owned="<<owned_capacity
+                 <<" borrowed="<<borrowed.bytes().capacity()<<" writer="<<writer_capacity<<'\n';
+    }
+}
+================ END SOURCE: tests/bench_storage.cpp ================
+
+================ SOURCE: tests/bench_string_reuse.cpp (blob 12f508d0fe4a2f8f1818f5f827ec552255059707) ================
+#include "dds/cdr/ValueCodec.h"
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <cstdlib>
+#include <iostream>
+#include <string>
+using namespace dds::cdr;
+static void check(bool ok){if(!ok)std::abort();}
+template<class Op>static double median_ns(size_t iterations,Op&& op){
+    std::array<double,3> samples{};
+    op();
+    for(auto& s:samples){
+        const auto start=std::chrono::steady_clock::now();
+        for(size_t i=0;i<iterations;++i)op();
+        s=std::chrono::duration<double,std::nano>(std::chrono::steady_clock::now()-start).count()/iterations;
+    }
+    std::sort(samples.begin(),samples.end());return samples[1];
+}
+template<class String,class Write,class Read>static void measure(CdrVersion version,Endianness endian,const String& source,unsigned kind,Write write,Read read){
+    CdrBuffer b(version,endian);
+    check(write(b,source,source.size()));
+    const auto wire=b.bytes();
+    const size_t bytes=source.size()*sizeof(typename String::value_type);
+    const size_t iterations=std::max(size_t(8),std::min(size_t(100000),size_t(16*1024*1024)/bytes));
+    for(int mode:{0,1,2}){
+        String out;
+        if(mode)out.reserve(source.size()+32);
+        auto op=[&](){
+            if(mode==0)String().swap(out);
+            else if(mode==2)out.clear();
+            check(b.borrow_input(wire.data(),wire.size())&&read(b,out,source.size())&&b.remaining()==0);
+        };
+        op();check(out==source);
+        const double ns=median_ns(iterations,op);check(out==source);
+        std::cout<<"string,"<<int(version)<<','<<int(endian)<<','<<kind<<','<<bytes<<','<<mode<<','<<iterations<<','<<ns<<'\n';
+    }
+}
+int main(){
+    std::cout<<"kind,version,order,string_kind,bytes,mode,iterations,median_ns\n";
+    for(auto version:{CdrVersion::XCDR1,CdrVersion::XCDR2})
+    for(auto endian:{Endianness::LITTLE,Endianness::BIG})
+    for(size_t bytes:{size_t(128),size_t(131072),size_t(8388608)}){
+        std::string narrow(bytes,'A');
+        std::u16string wide(bytes/2,u'B');
+        // Valid mixed ASCII/non-ASCII, including a surrogate pair.
+        narrow[0]=static_cast<char>(0xc2);narrow[1]=static_cast<char>(0xa9);
+        wide[0]=0xd800;wide[1]=0xdc00;
+        measure(version,endian,narrow,0,ValueCodec::write_string,ValueCodec::read_string);
+        measure(version,endian,wide,1,ValueCodec::write_wstring,ValueCodec::read_wstring);
+    }
+}
+================ END SOURCE: tests/bench_string_reuse.cpp ================
+
+================ SOURCE: tests/bench_transaction.cpp (blob 86d37ad3fc842544faeafcb3ea7fc4f0b8a14a7e) ================
+#include "dds/cdr/AggregateCodec.h"
+#include <algorithm>
+#include <chrono>
+#include <cstdlib>
+#include <iostream>
+#include <numeric>
+#include <new>
+#include <vector>
+// Count ordinary C++ allocations on the benchmark thread only.
+static thread_local bool track_alloc=false;
+static thread_local size_t alloc_count=0;
+void* operator new(size_t n){
+    if(track_alloc)++alloc_count;
+    if(void* p=std::malloc(n?n:1))return p;
+    throw std::bad_alloc();
+}
+void operator delete(void* p) noexcept {std::free(p);}
+void operator delete(void* p,size_t) noexcept {std::free(p);}
+using namespace dds::cdr;
+using Clock=std::chrono::steady_clock;
+struct Payload {std::vector<uint8_t> bytes;};
+static bool body(CdrBuffer& b,void* p){
+    auto& v=static_cast<Payload*>(p)->bytes;
+    return b.write_bytes(v.data(),v.size());
+}
+static BodyCodec volatile indirect=body;
+static bool nested(CdrBuffer& b,void* p){
+    return AggregateCodec::write(b,Extensibility::FINAL,indirect,p);
+}
+static void check(bool ok){if(!ok)std::abort();}
+int main(){
+    // Batch timer calibration: report clock overhead without subtracting noisy samples.
+    double timer_ns=0;
+    for(size_t i=0;i<20000;++i){
+        const auto a=Clock::now(),z=Clock::now();
+        timer_ns+=std::chrono::duration<double,std::nano>(z-a).count();
+    }
+    std::cout<<"timer_pair_mean_ns="<<timer_ns/20000<<"\n";
+    constexpr size_t iterations=20000;
+    for(size_t n:{64u,256u,1024u,2048u,4096u,16384u,65536u}){
+        Payload input{std::vector<uint8_t>(n,42)},output{std::vector<uint8_t>(n)};
+        std::vector<double> samples[8];
+        for(auto& s:samples)s.reserve(iterations);
+        size_t allocations[8]={};
+        CdrBuffer b(CdrVersion::XCDR2,Endianness::LITTLE);
+        for(size_t i=0;i<iterations+1000;++i){
+            for(size_t j=0;j<8;++j){
+                const size_t mode=(j+i)%8;
+                check(b.load(mode>=5?input.bytes.data():nullptr,mode>=5?n:0));
+                alloc_count=0;track_alloc=true;
+                const auto start=Clock::now();
+                bool ok=false;
+                switch(mode){
+                case 0:ok=b.write_bytes(input.bytes.data(),n);break;
+                case 1:{CdrBuffer::WriteTransaction tx(b);ok=tx.valid()&&tx.commit(b.write_bytes(input.bytes.data(),n));break;}
+                case 2:ok=indirect(b,&input);break;
+                case 3:ok=AggregateCodec::write(b,Extensibility::FINAL,indirect,&input);break;
+                case 4:ok=AggregateCodec::write(b,Extensibility::FINAL,nested,&input);break;
+                case 5:ok=b.read_bytes(output.bytes.data(),n);break;
+                case 6:{CdrBuffer::ReadTransaction tx(b);ok=tx.commit(b.read_bytes(output.bytes.data(),n));break;}
+                case 7:ok=b.decode_atomic(output,[n](CdrBuffer& buf,Payload& dst){dst.bytes.resize(n);return buf.read_bytes(dst.bytes.data(),n);});break;
+                }
+                const auto end=Clock::now();
+                track_alloc=false;if(i>=1000)allocations[mode]+=alloc_count;
+                check(ok&&b.position()==n);
+                if(mode<5)check(b.bytes()==input.bytes);else check(output.bytes==input.bytes);
+                if(i>=1000)samples[mode].push_back(std::chrono::duration<double,std::nano>(end-start).count());
+            }
+        }
+        const char* names[]={"A_direct","B_transaction","C_callback","D_combined","E_nested","R_direct","R_transaction","F_atomic"};
+        for(size_t m=0;m<8;++m){
+            auto& s=samples[m];std::sort(s.begin(),s.end());
+            std::cout<<"bytes="<<n<<" mode="<<names[m]<<" mean_ns="<<std::accumulate(s.begin(),s.end(),0.0)/s.size()
+                <<" p50_ns="<<s[s.size()/2]<<" p99_ns="<<s[(s.size()*99)/100-1]
+                <<" p999_ns="<<s[(s.size()*999)/1000-1]<<" max_ns="<<s.back()<<" alloc_per_op="<<double(allocations[m])/iterations<<" samples="<<s.size()<<"\n";
+        }
+    }
+    // Compare scalar direct, scalar callback, and bulk on identical uint64 data.
+    auto scalar=[](CdrBuffer& b,void* p){return b.write_scalar(p,8);};
+    BodyCodec volatile call=scalar;
+    for(size_t n:{64u,256u,1024u,2048u,4096u,16384u,65536u}){
+        std::vector<uint64_t> values(n/8,0x1122334455667788ULL);
+        double elapsed[3]={};size_t allocs[3]={};
+        constexpr size_t repeats=2000;
+        for(size_t i=0;i<repeats+100;++i){
+            for(size_t j=0;j<3;++j){
+                size_t m=(i+j)%3;
+                CdrBuffer b(CdrVersion::XCDR2,Endianness::LITTLE);
+                alloc_count=0;track_alloc=true;
+                auto start=Clock::now();
+                bool ok=true;
+                if(m==2)ok=b.write_array(values.data(),values.size(),8);
+                else for(auto& v:values){
+                    if(!(m==0?b.write_scalar(&v,8):call(b,&v))){ok=false;break;}
+                }
+                auto end=Clock::now();track_alloc=false;
+                check(ok&&b.position()==n);
+                if(i>=100){elapsed[m]+=std::chrono::duration<double,std::nano>(end-start).count();allocs[m]+=alloc_count;}
+                check(b.seek(0));
+                std::vector<uint64_t> decoded(values.size());
+                check(b.read_array(decoded.data(),decoded.size(),8)&&decoded==values);
+            }
+        }
+        const char* names[]={"scalar_direct","scalar_callback","bulk"};
+        for(size_t m=0;m<3;++m)
+            std::cout<<"array_bytes="<<n<<" mode="<<names[m]<<" mean_ns="<<elapsed[m]/repeats
+                <<" alloc_per_op="<<double(allocs[m])/repeats<<" samples="<<repeats<<"\n";
+    }
+    // Large payloads: bounded total traffic, both wire byte orders.
+    for(size_t n:{131072u,262144u,524288u,1048576u,2097152u,4194304u,8388608u,16777216u,33554432u,67108864u}){
+        const size_t repeats=std::max<size_t>(3,134217728u/n);
+        std::vector<uint64_t> values(n/8,0x1122334455667788ULL),decoded(n/8);
+        for(auto endian:{Endianness::LITTLE,Endianness::BIG}){
+            double enc=0,dec=0;size_t ea=0,da=0;
+            for(size_t i=0;i<repeats+1;++i){
+                CdrBuffer b(CdrVersion::XCDR2,endian);
+                alloc_count=0;track_alloc=true;
+                auto a=Clock::now();
+                bool ok=b.write_array(values.data(),values.size(),8);
+                auto z=Clock::now();track_alloc=false;
+                if(i){enc+=std::chrono::duration<double,std::nano>(z-a).count();ea+=alloc_count;}
+                check(ok&&b.position()==n&&b.seek(0));
+                alloc_count=0;track_alloc=true;a=Clock::now();
+                ok=b.read_array(decoded.data(),decoded.size(),8);
+                z=Clock::now();track_alloc=false;
+                if(i){dec+=std::chrono::duration<double,std::nano>(z-a).count();da+=alloc_count;}
+                check(ok&&b.position()==n&&decoded==values);
+            }
+            std::cout<<"large_bytes="<<n<<" endian="<<(endian==Endianness::LITTLE?"LE":"BE")
+                <<" encode_mean_ns="<<enc/repeats<<" decode_mean_ns="<<dec/repeats
+                <<" encode_alloc="<<double(ea)/repeats<<" decode_alloc="<<double(da)/repeats<<" samples="<<repeats<<"\n";
+        }
+    }
+}
+================ END SOURCE: tests/bench_transaction.cpp ================
