@@ -1,5 +1,7 @@
 #include "dds/cdr/detail/UnicodeValidation.h"
 #include <cstdlib>
+#include <algorithm>
+#include <vector>
 #include <iostream>
 #include <random>
 #include <string>
@@ -51,6 +53,23 @@ int main(){
         std::string s(offset+n,'A');compare(s.data()+offset,n);
         for(size_t j=0;j<16;++j){s[offset+j]=char(0xed);s[offset+j+1]=char(0x95);s[offset+j+2]=char(0x9c);compare(s.data()+offset,n);s[offset+j+2]=char(0xff);compare(s.data()+offset,n);s.replace(offset+j,3,"AAA");}
         s.back()=char(0xf4);compare(s.data()+offset,n);
+    }
+    // Force all scalars across a SIMD block boundary, including restricted leads.
+    for(uint32_t cp=0;cp<=0x10ffff;++cp){
+        const unsigned w=cp<0x80?1:cp<0x800?2:cp<0x10000?3:4;
+        const std::string s=std::string(15,'A')+encode(cp,w)+std::string(33,'B');compare(s.data(),s.size());
+    }
+    for(size_t pos:{13u,14u,15u,16u,17u,29u,30u,31u,32u})
+    for(unsigned a=0;a<256;++a)for(unsigned b=0;b<256;++b){
+        std::string s(49,'A');s[pos]=char(a);s[pos+1]=char(b);compare(s.data(),s.size());
+    }
+    // Exact-size, unaligned allocations expose a SIMD read past the input.
+    for(unsigned k=0;k<200000;++k){
+        std::string s;const unsigned n=rng()%96;
+        for(unsigned j=0;j<n;++j){uint32_t cp;switch(rng()%4){case 0:cp=1+rng()%127;break;case 1:cp=0x80+rng()%0x780;break;case 2:cp=0xac00+rng()%11172;break;default:cp=0x10000+rng()%0x100000;}
+            s+=encode(cp,cp<128?1:cp<2048?2:cp<65536?3:4);}
+        const auto exact=[&](){const size_t off=k%16;std::vector<char> b(off+s.size());std::copy(s.begin(),s.end(),b.begin()+off);compare(b.empty()?nullptr:b.data()+off,s.size());};
+        exact();if(!s.empty()){s[rng()%s.size()]=char(rng()%256);exact();s.resize(rng()%(s.size()+1));exact();}
     }
     std::cout<<"UTF8 scalar oracle cases="<<cases<<" PASS\n";
 }

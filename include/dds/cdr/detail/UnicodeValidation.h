@@ -15,12 +15,59 @@ inline bool valid_utf8_string(const char* data,std::size_t size) noexcept {
     const auto* p=reinterpret_cast<const uint8_t*>(data);
     std::size_t i=0;
 #if defined(DDS_CDR_DETAIL_SSE2)
+    // Preserve the original single-mask fast path for pure ASCII and long
+    // ASCII prefixes. Enter the mixed-block validator only after a suspect.
     if(size>=32){
         const auto zero=_mm_setzero_si128();
         while(size-i>=16){
             const auto x=_mm_loadu_si128(reinterpret_cast<const __m128i*>(p+i));
             if(_mm_movemask_epi8(_mm_or_si128(x,_mm_cmpeq_epi8(x,zero))))break;
             i+=16;
+        }
+    }
+    // The bit masks encode UTF-8 byte classes and expected continuation
+    // positions. A carry transports up to three expected bytes across blocks.
+    if(size-i>=32){
+        const auto zero=_mm_setzero_si128();
+        const auto c0=_mm_set1_epi8(static_cast<char>(0xc0));
+        const auto c2=_mm_set1_epi8(static_cast<char>(0xc2));
+        const auto e0=_mm_set1_epi8(static_cast<char>(0xe0));
+        const auto ed=_mm_set1_epi8(static_cast<char>(0xed));
+        const auto f0=_mm_set1_epi8(static_cast<char>(0xf0));
+        const auto f4=_mm_set1_epi8(static_cast<char>(0xf4));
+        const auto a0=_mm_set1_epi8(static_cast<char>(0xa0));
+        const auto n90=_mm_set1_epi8(static_cast<char>(0x90));
+        unsigned carry=0;
+        while(size-i>=17){
+            const auto x=_mm_loadu_si128(reinterpret_cast<const __m128i*>(p+i));
+            const unsigned high=static_cast<unsigned>(_mm_movemask_epi8(x));
+            if(_mm_movemask_epi8(_mm_cmpeq_epi8(x,zero)))return false;
+            if(!high){if(carry)return false;i+=16;continue;}
+            const unsigned cont=static_cast<unsigned>(_mm_movemask_epi8(_mm_cmpgt_epi8(c0,x)));
+            const unsigned lead=high&~cont;
+            const unsigned lead3=lead&~static_cast<unsigned>(_mm_movemask_epi8(_mm_cmpgt_epi8(e0,x)));
+            const unsigned lead4=lead&~static_cast<unsigned>(_mm_movemask_epi8(_mm_cmpgt_epi8(f0,x)));
+            const unsigned expected=carry|(lead<<1)|(lead3<<2)|(lead4<<3);
+            if((expected&0xffffu)!=cont)return false;
+            const auto invalid=_mm_or_si128(_mm_cmpgt_epi8(c2,x),_mm_cmpgt_epi8(x,f4));
+            if(lead&static_cast<unsigned>(_mm_movemask_epi8(invalid)))return false;
+            // The overlapping load is safe because at least 17 bytes remain.
+            // It checks the restricted second byte even across a block edge.
+            const auto y=_mm_loadu_si128(reinterpret_cast<const __m128i*>(p+i+1));
+            const auto lt_a0=_mm_cmpgt_epi8(a0,y);
+            const auto lt_90=_mm_cmpgt_epi8(n90,y);
+            const auto bad3=_mm_or_si128(_mm_and_si128(_mm_cmpeq_epi8(x,e0),lt_a0),
+                _mm_andnot_si128(lt_a0,_mm_cmpeq_epi8(x,ed)));
+            const auto bad4=_mm_or_si128(_mm_and_si128(_mm_cmpeq_epi8(x,f0),lt_90),
+                _mm_andnot_si128(lt_90,_mm_cmpeq_epi8(x,f4)));
+            if(_mm_movemask_epi8(_mm_or_si128(bad3,bad4)))return false;
+            carry=expected>>16;
+            i+=16;
+        }
+        // Only continuation bytes from the final block can be pending here.
+        while(carry){
+            if(i==size||(p[i]&0xc0)!=0x80)return false;
+            ++i;carry>>=1;
         }
     }
 #else
