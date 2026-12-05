@@ -24,3 +24,6 @@ Read AGENTS.md, DEVELOPMENT_STATUS.md, REVIEW_GATE.md, PROJECT_SECURITY.md and d
 
 ## Review intake update (2026-12-05)
 Claude old-candidate a63ef23 report received; read docs/reviews/claude/a63ef23-2026-12-05-triage.md before making fixes. It does not approve f3ab31e. Keep f3ab31e pinned for Gemini; aggregate findings then implement/retest accepted fixes (notably reusable atomic decode and schema work limits), targeted Claude delta only. Do not repeat full reviews to consume free quota. No new Actions.
+
+## 2026-12-05: Gemini split review packages
+Full ZIP analysis blocked on owner's Gemini side. Follow [split review manifest](docs/reviews/GEMINI_SPLIT_f3ab31e.md). Same pinned f3ab31e; four production-only TXT ZIPs covering all 21 production files; five optional test/benchmark-only TXT ZIPs. One upload/chat at a time, static review only; do not claim execution. GPT integrates module reports and cross-module contracts; preserve independent review gate, no Actions or external upload.

@@ -34,3 +34,6 @@ Original source SHA: f3ab31ef81dc86513ce0d9da9c8d8fd88d51b704. This is a review 
 - Reports not yet received. Archive results under docs/reviews/<reviewer>/ with original candidate SHA, maintain TRACKER.md, reproduce and resolve P0/P1, re-review affected parts, record remaining risks and gate decision. No new Actions, all ten workflows manual-only; local x64 preferred, defer vendor and RTI. Final product integration/performance gates unchanged.
 
 - [Claude a63ef23 independent review intake and latest triage](claude/a63ef23-2026-12-05-triage.md): owner supplied 2026-12-05; P0 none reproduced, P1 2/P2 6/P3 6; reviewer reported 28/28 Release and ASan/UBSan on old SHA. Current candidate not yet reviewed by Claude.
+
+## 2026-12-05: Gemini split review packages
+Full ZIP analysis blocked on owner's Gemini side. Follow [split review manifest](GEMINI_SPLIT_f3ab31e.md). Same pinned f3ab31e; four production-only TXT ZIPs covering all 21 production files; five optional test/benchmark-only TXT ZIPs. One upload/chat at a time, static review only; do not claim execution. GPT integrates module reports and cross-module contracts; preserve independent review gate, no Actions or external upload.
