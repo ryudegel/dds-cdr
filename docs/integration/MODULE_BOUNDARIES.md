@@ -1,0 +1,10 @@
+# Module boundaries and ownership (2026-12-05)
+Owner explicitly requested consumer-owned adapters. Confirmed ryudegel/dds-cdr, ryudegel/dds-xtypes and ryudegel/DynamicType are all private before any changes. The generic CDR core has no dependency on either consumer. Do not duplicate CDR core sources, add a reverse dependency, expose its C++ internals in the existing DSS public ABI, or automatically download dependencies. Use a local source checkout pinned to a tested commit or exact manifest. Preserve independent C++17 build/test, offline workflow and confidentiality. Owner-approved module locations only; no public/upstream changes or external disclosure.
+
+| Module | Ownership and status |
+|---|---|
+| dds-cdr | Generic CDR buffer, wire codecs, sizing, transactions/budgets, generic synthetic and vendor conformance test harnesses. No consumer-specific production adapter. |
+| DynamicType | adapters/dds_cdr, source move recorded at 2d55bdc, layout test documentation bea16edda4dfb84d2bf6e1eb0e42f9068dd909a9. Five original code/test blobs verified unchanged. CMake local dependency opt-in, default DSS targets, C ABI, bindings and SHM unchanged. Layout-only CTest 1/1 Release and ASan/UBSan passed. Actual DSS bridge and full roundtrip are unverified prototypes. |
+| dds-xtypes | adapters/dds_cdr/README.md and AGENTS.md at 288463d8b0ebce491c88749008b063d1c00e1680. Planned consumer-specific bridge; existing serializers and canonical TypeObject/TypeIdentifier/hash behavior untouched. No new implementation or build claim. |
+ 
+The old adapter files are removed only from current dds-cdr main after verifying the receiving commit; history remains in d05af08 and 5df8137. Vendor-specific test probes under tests/interop are not production consumer adapters and remain in dds-cdr. Pin current validated standalone core candidate 0e8fd72 (fb36e7d production); later revisions require explicit dependency update and regression. Complete local DSS/XTypes snapshots and integration tests next. No Actions, paid resources or external transmission. User's owner-approved relocation does not authorize any general cross-repository source disclosure.
