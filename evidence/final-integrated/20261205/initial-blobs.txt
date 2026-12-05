@@ -1,0 +1,16 @@
+df2b4766d54b1d36432fca064efb944fbec9ac46  include/dds/cdr/AggregateCodec.h
+bf266e017ed121464792f5d9b1b2571d48b206f6  include/dds/cdr/CdrBuffer.h
+8ed7f5c6872ee0eaec9cb5bce86ccaac429b7739  include/dds/cdr/CdrSizeCalculator.h
+c5122b6031f339a55103812aa7758bd2e691e63f  include/dds/cdr/CollectionCodec.h
+b101b4e53f55f9e6fad61523f6a2e3616ca8c808  include/dds/cdr/Encapsulation.h
+f48f28ea7d0979b3741282c691110c886d894335  include/dds/cdr/ValueCodec.h
+c3c8f61601e3887341282416d80233933e01fd26  include/dds/cdr/Xcdr1Codec.h
+23e131d713b1ba679a4f7af45725a1069e1d20d6  include/dds/cdr/Xcdr2Codec.h
+b4d1947ed2e29258255b94e8d9f8e29105a2a28d  src/AggregateCodec.cpp
+1bbe06d182bc6ca0b4332871e96f76398641df5c  src/CdrBuffer.cpp
+308f10056a3c37d046314dcd945f18a297eb272b  src/CdrSizeCalculator.cpp
+7506f3d6a84ef40d2073c90e6c977689a8442916  src/CollectionCodec.cpp
+a0dfff17dd8de5971e64e2b526fd1fe08406d855  src/Encapsulation.cpp
+e94fe087681a1ffa60a4f316687749b519ed08d1  src/ValueCodec.cpp
+1e4ba5e144665c65d13ddb2d9c25ae774d689326  src/Xcdr1Codec.cpp
+87c58579267b59aba0e45a7fed7359dbd985a7b5  src/Xcdr2Codec.cpp
