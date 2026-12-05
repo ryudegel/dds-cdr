@@ -1,0 +1,41 @@
+name: Vendor DDS network interop
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/vendor-network.yml', 'tests/interop/vendors/mappings/fastdds/network_probe.cpp']
+permissions:
+  contents: read
+jobs:
+  fastdds-udp:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Install pinned public tools before private checkout
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libfastrtps-dev=2.11.2+ds-6.1build3 fastddsgen=2.3.0+dfsg-1 default-jre-headless iproute2
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Generate and build without network
+        run: |
+          mkdir "$RUNNER_TEMP/generated"
+          sudo unshare --net --setuid "$(id -u)" --setgid "$(id -g)" fastddsgen -d "$RUNNER_TEMP/generated" tests/interop/vendors/mappings/fastdds/Mapping.idl
+          sudo unshare --net --setuid "$(id -u)" --setgid "$(id -g)" g++ -std=c++17 -O2 -pthread -Iinclude -Itests/interop/vendors -I"$RUNNER_TEMP/generated" tests/interop/vendors/mappings/fastdds/network_probe.cpp "$RUNNER_TEMP/generated"/*.cxx src/*.cpp -lfastrtps -lfastcdr -o fast-network
+      - name: Two processes, UDP loopback only, no external interface
+        run: |
+          sudo unshare --net bash -eu -c '
+            ip link set lo up
+            ip addr show
+            ip route show
+            exec setpriv --reuid "$1" --regid "$2" --clear-groups timeout 120s bash -eu -c "
+              ./fast-network codec & a=\$!
+              ./fast-network vendor & b=\$!
+              trap \"kill \$a \$b 2>/dev/null || true\" EXIT
+              rc=0
+              wait \$a || rc=1
+              wait \$b || rc=1
+              exit \$rc
+            "
+          ' bash "$(id -u)" "$(id -g)"
