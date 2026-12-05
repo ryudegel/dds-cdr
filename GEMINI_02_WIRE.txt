@@ -1,0 +1,697 @@
+# Gemini 분할 독립 코드 리뷰 02/04 — XCDR1 / XCDR2 / Encapsulation / SizeCalculator
+원본 SHA: f3ab31ef81dc86513ce0d9da9c8d8fd88d51b704
+C++17, Windows/Linux x64, OMG DDS-XTypes 1.3. 이번 TXT만 검토하세요. 전체 ZIP이나 추가 파일을 요구하지 말고, 미제공 구현·미실행 시험은 미검증으로 표시하세요. Buffer 헤더는 호출 계약 참고용입니다. 다른 리뷰어의 결론은 제공하지 않습니다.
+중점: normative XCDR1/2 wire format, RTPS/XTypes encapsulation 구분, alignment/origin, PID·EMHEADER·DHEADER, MU/LC, short/extended length 및 padding, reserved flags, sentinel, endian, malformed/truncation, SizeCalculator와 실제 header API의 크기 일치. RTPS discovery ParameterList와 XCDR1 user-type 규칙, 1.3 인쇄본과 후속 정정·벤더 관행을 구분하세요. 표준을 직접 확인하지 못했으면 가설로 분류하세요.
+결과: 최대 8개 중요한 발견, ID G02-xx, P0~P3, 원본 파일·함수·줄, 표준/계약 근거, 최소 재현 조건 또는 golden bytes, 기대/실제, 수정안, 확신도. 정상 코드 설명 생략, 미검토 범위와 실제 실행 여부 명시. 소스 수정·외부 게시 금지. 다른 분할 결과는 GPT가 통합합니다.
+
+================ SOURCE: src/Xcdr1Codec.cpp (blob ba81d28bdeea65e643a21caa3aea66ec7430248f) ================
+#include "dds/cdr/Xcdr1Codec.h"
+#include "dds/cdr/Encapsulation.h"
+namespace dds::cdr {
+bool Xcdr1Codec::write_plain_header(CdrBuffer& b,Endianness e){
+    return b.version()==CdrVersion::XCDR1 && b.endianness()==e && write_encapsulation(b,Encoding::PLAIN,WireContext::RTPS);
+}
+bool Xcdr1Codec::read_plain_header(CdrBuffer& b,Endianness& e){
+    return read_plain_header(b,e,RtpsOptionsPolicy::STRICT);
+}
+bool Xcdr1Codec::read_plain_header(CdrBuffer& b,Endianness& e,RtpsOptionsPolicy policy){
+    if(b.aliases(&e,sizeof(e)))return false;
+    Encapsulation h;
+    if(!inspect_encapsulation(b.input_data(),b.remaining(),WireContext::RTPS,h,policy) ||
+       h.version!=CdrVersion::XCDR1 || h.encoding!=Encoding::PLAIN ||
+       !read_encapsulation(b,WireContext::RTPS,h,policy)) return false;
+    e=h.endian; return true;
+}
+bool Xcdr1Codec::write_parameter_header(CdrBuffer& b,uint32_t id,bool mu,uint32_t length){
+    CdrBuffer::WriteTransaction tx(b);
+    if(!tx.valid())return false;
+    return tx.commit([&]()->bool{
+    if(b.version()!=CdrVersion::XCDR1 || id>=0x0fffffffu) return false;
+    // Align the parameter header as a 4-byte unit.
+    if(id<=0x3f00u && length<=0xffffu){
+        const uint32_t h=b.endianness()==Endianness::LITTLE?
+            (length<<16)|(mu?0x4000u:0u)|id:
+            ((id|(mu?0x4000u:0u))<<16)|length;
+        return b.write_scalar(&h,4);
+    }
+    const uint32_t h=b.endianness()==Endianness::LITTLE?0x00087f01u:0x7f010008u;
+    const uint32_t member=id|(mu?0x40000000u:0u);
+    return b.write_scalar(&h,4)&&b.write_scalar(&member,4)&&b.write_scalar(&length,4);
+    }());
+}
+bool Xcdr1Codec::write_sentinel(CdrBuffer& b){
+    if(b.version()!=CdrVersion::XCDR1) return false;
+    const uint32_t h=b.endianness()==Endianness::LITTLE?0x00007f02u:0x7f020000u;
+    return b.write_scalar(&h,4);
+}
+bool Xcdr1Codec::read_parameter_header(CdrBuffer& b,ParameterHeader& out){
+    return read_parameter_header(b,out,Xcdr1ParameterProfile::STRICT);
+}
+bool Xcdr1Codec::read_parameter_header(CdrBuffer& b,ParameterHeader& out,Xcdr1ParameterProfile profile){
+    if(profile!=Xcdr1ParameterProfile::STRICT&&profile!=Xcdr1ParameterProfile::OPENDDS_LEGACY_USER_TYPE)return false;
+    if(b.aliases(&out,sizeof(out)))return false;
+    CdrBuffer::ReadTransaction tx(b);
+    if(!b.depth_valid()||b.version()!=CdrVersion::XCDR1) return false;
+    for(;;){
+    uint32_t h=0;
+    if(!b.read_scalar(&h,4)) return false;
+    const bool le=b.endianness()==Endianness::LITTLE;
+    const uint32_t pid=le?h&0xffffu:h>>16;
+    uint32_t length=le?h>>16:h&0xffffu;
+    const bool impl=(pid&0x8000u)!=0;
+    const bool mu=(pid&0x4000u)!=0;
+    const uint32_t short_id=pid&0x3fffu;
+    // XTypes 1.3 7.4.1.2.1/Table 34: implementation-specific PIDs
+    // never denote the OMG reserved markers, even when the low bits match.
+    // Every ignored header is charged to the same bounded decode budget.
+    auto skip=[&](){return b.consume_elements(1)&&length<=b.remaining()&&b.seek(b.position()+length);};
+    // OpenDDS 3.34 writes both short flags unconditionally, including
+    // the outer extended marker. Keep MU for unknown-member rejection;
+    // never reinterpret implementation-specific reserved markers.
+    const bool legacy=profile==Xcdr1ParameterProfile::OPENDDS_LEGACY_USER_TYPE
+        &&impl&&mu&&short_id<=0x3f01u;
+    if((impl&&!legacy)||short_id>=0x3f04u){
+        if(mu||!skip())return false;
+        continue;
+    }
+    if(short_id==0x3f03u){
+        if(!skip())return false;
+        continue;
+    }
+    ParameterHeader p;
+    if(short_id==0x3f02u){if(length)return false;p.sentinel=true;}
+    else if(short_id==0x3f01u){
+        uint32_t member=0;
+        // The outer PID's MU is not the extended member's MU (Figure 24).
+        // The two unspecified high bits remain unsupported in this profile.
+        if(length!=8||!b.read_scalar(&member,4)||!b.read_scalar(&length,4)||(member&0x30000000u))return false;
+        p.id=member&0x0fffffffu;p.must_understand=(member&0x40000000u)!=0;
+        // This legacy writer never encodes schema MU reliably. Refuse unknown
+        // members rather than guessing that an unmarked long ID is optional.
+        if(legacy)p.must_understand=true;
+        if(member&0x80000000u){
+            if(p.must_understand||!skip())return false;
+            continue;
+        }
+    }else{
+        p.id=short_id;p.must_understand=mu;
+    }
+    if(length>b.remaining())return false;
+    p.end=b.position()+length;
+    if(!tx.commit(true))return false;
+    out=p;return true;
+    }
+}
+}
+================ END SOURCE: src/Xcdr1Codec.cpp ================
+
+================ SOURCE: src/Xcdr2Codec.cpp (blob faced24db5ee2ff2b941607756e3440c0b678d79) ================
+#include "dds/cdr/Xcdr2Codec.h"
+#include <limits>
+namespace dds::cdr {
+bool Xcdr2Codec::begin_delimited(CdrBuffer& b,size_t& marker){
+    if(b.version()!=CdrVersion::XCDR2||b.aliases(&marker,sizeof(marker)))return false;
+    const uint32_t zero=0;
+    if(!b.write_scalar(&zero,4)) return false;
+    marker=b.position()-4; return true;
+}
+bool Xcdr2Codec::end_delimited(CdrBuffer& b,size_t marker){
+    if(b.version()!=CdrVersion::XCDR2)return false;
+    if(marker>b.position() || b.position()-marker<4) return false;
+    const size_t n=b.position()-marker-4;
+    return n<=std::numeric_limits<uint32_t>::max() && b.patch_u32(marker,static_cast<uint32_t>(n));
+}
+bool Xcdr2Codec::read_delimited(CdrBuffer& b,size_t& end){
+    if(b.version()!=CdrVersion::XCDR2||b.aliases(&end,sizeof(end)))return false;
+    CdrBuffer::ReadTransaction tx(b);
+    if(!b.depth_valid())return false;
+    size_t result=0;
+    if(!read_delimited_body(b,result)||!tx.commit(true))return false;
+    end=result;return true;
+}
+bool Xcdr2Codec::read_delimited_body(CdrBuffer& b,size_t& end){
+    uint32_t n=0;
+    if(b.version()!=CdrVersion::XCDR2||!b.read_scalar(&n,4)||n>b.remaining())return false;
+    end=b.position()+n;return true;
+}
+bool Xcdr2Codec::write_member_header(CdrBuffer& b,uint32_t id,bool mu,uint8_t lc,uint32_t length){
+    if(b.version()!=CdrVersion::XCDR2)return false;
+    CdrBuffer::WriteTransaction tx(b);
+    if(!tx.valid())return false;
+    return tx.commit([&]()->bool{
+    if(id>=0x0fffffffu || lc>7) return false;
+    const uint32_t h=(mu?0x80000000u:0u)|(static_cast<uint32_t>(lc)<<28)|id;
+    return b.write_scalar(&h,4) && (lc!=4 || b.write_scalar(&length,4));
+    }());
+}
+bool Xcdr2Codec::read_member_header(CdrBuffer& b,MemberHeader& out){
+    if(b.version()!=CdrVersion::XCDR2||b.aliases(&out,sizeof(out)))return false;
+    CdrBuffer::ReadTransaction tx(b);
+    if(!b.depth_valid())return false;
+    uint32_t h=0;
+    if(!b.read_scalar(&h,4)) return false;
+    MemberHeader m; m.id=h&0x0fffffffu; m.must_understand=(h>>31)!=0;
+    m.length_code=static_cast<uint8_t>((h>>28)&7u);
+    size_t n=0;
+    if(m.length_code<=3) n=size_t(1)<<m.length_code;
+    else {
+        const size_t p=b.position();
+        uint32_t next=0;
+        if(!b.read_scalar(&next,4)) return false;
+        if(m.length_code==4) n=next;
+        else {
+            const size_t width=m.length_code==5?1u:m.length_code==6?4u:8u;
+            if(next>b.remaining()/width || !b.seek(p)) return false;
+            n=4+static_cast<size_t>(next)*width;
+        }
+    }
+    if(n>b.remaining()) return false;
+    m.end=b.position()+n;
+    if(!tx.commit(true))return false;
+    out=m;return true;
+}
+}
+================ END SOURCE: src/Xcdr2Codec.cpp ================
+
+================ SOURCE: src/Encapsulation.cpp (blob 26c35bb9db6be4cb6f4a8c94983def340d3b66c2) ================
+#include "dds/cdr/Encapsulation.h"
+namespace dds::cdr {
+namespace {
+// XTypes 1.3 Table 39 (XCDR) and Table 60 (RTPS) order these IDs differently.
+unsigned xcdr2_encoding_id(Encoding encoding,WireContext context){
+    if(context==WireContext::RTPS)
+        return encoding==Encoding::PLAIN?0x06u:encoding==Encoding::DELIMITED?0x08u:0x0au;
+    return encoding==Encoding::PLAIN?0x10u:encoding==Encoding::PARAMETER_LIST?0x12u:0x14u;
+}
+}
+bool inspect_encapsulation(const uint8_t* d,size_t n,WireContext c,Encapsulation& out){
+    return inspect_encapsulation(d,n,c,out,RtpsOptionsPolicy::STRICT);
+}
+bool inspect_encapsulation(const uint8_t* d,size_t n,WireContext c,Encapsulation& out,RtpsOptionsPolicy policy){
+    if(!d||n<4||d[0]||(c!=WireContext::RTPS&&c!=WireContext::XTYPES)||
+       (policy!=RtpsOptionsPolicy::STRICT&&policy!=RtpsOptionsPolicy::IGNORE_UNASSIGNED))return false;
+    // Standalone inspection also promises read-only input. Reject an
+    // output object anywhere in the supplied sample, not just its header.
+    const auto input=reinterpret_cast<uintptr_t>(d);
+    const auto output=reinterpret_cast<uintptr_t>(&out);
+    if(output>=input?output-input<n:input-output<sizeof(out))return false;
+    const bool rtps=c==WireContext::RTPS;
+    const uint8_t pad=rtps?static_cast<uint8_t>(d[3]&3u):uint8_t(0);
+    if(!rtps||policy==RtpsOptionsPolicy::STRICT){
+        if(d[2]||(rtps?(d[3]&0xfcu)!=0:d[3]!=0))return false;
+    }
+    if(pad&&(n%4||n-4<pad))return false;
+    Encapsulation e;
+    e.padding=pad;
+    e.endian=(d[1]&1)?Endianness::LITTLE:Endianness::BIG;
+    const unsigned id=d[1]&0xfeu;
+    if(id==0 || id==2){e.version=CdrVersion::XCDR1; e.encoding=id==0?Encoding::PLAIN:Encoding::PARAMETER_LIST;}
+    else {
+        e.version=CdrVersion::XCDR2;
+        if(id==xcdr2_encoding_id(Encoding::PLAIN,c)) e.encoding=Encoding::PLAIN;
+        else if(id==xcdr2_encoding_id(Encoding::DELIMITED,c)) e.encoding=Encoding::DELIMITED;
+        else if(id==xcdr2_encoding_id(Encoding::PARAMETER_LIST,c)) e.encoding=Encoding::PARAMETER_LIST;
+        else return false;
+    }
+    out=e; return true;
+}
+bool write_encapsulation(CdrBuffer& b,Encoding e,WireContext c){
+    if(b.position()!=0 || b.origin_!=0 || b.origin_depth_ || (c!=WireContext::RTPS&&c!=WireContext::XTYPES) || (e!=Encoding::PLAIN&&e!=Encoding::DELIMITED&&e!=Encoding::PARAMETER_LIST)) return false;
+    unsigned id=0;
+    if(b.version()==CdrVersion::XCDR1){
+        if(e==Encoding::DELIMITED) return false;
+        id=e==Encoding::PLAIN?0u:2u;
+    }else{
+        id=xcdr2_encoding_id(e,c);
+    }
+    const uint8_t h[4]={0,static_cast<uint8_t>(id+(b.endianness()==Endianness::LITTLE?1u:0u)),0,0};
+    if(!b.write_bytes(h,4)) return false;
+    b.origin_=b.pos_; return true;
+}
+bool read_encapsulation(CdrBuffer& b,WireContext c,Encapsulation& out){
+    return read_encapsulation(b,c,out,RtpsOptionsPolicy::STRICT);
+}
+bool read_encapsulation(CdrBuffer& b,WireContext c,Encapsulation& out,RtpsOptionsPolicy policy){
+    // Validate the whole framing operation before mutating sample state.
+    // remaining() is the active frame length at position zero, not the
+    // underlying allocation size. In a read transaction its boundary is
+    // snapshotted together with cursor and origin.
+    if(!b.depth_valid()||b.pos_!=0||b.origin_!=0||b.origin_depth_||
+       !b.limits_.empty()||b.aliases(&out,sizeof(out)))return false;
+    const size_t sample_end=b.remaining();
+    Encapsulation e;
+    if(!inspect_encapsulation(b.input_data(),sample_end,c,e,policy)||
+       e.version!=b.version()||e.endian!=b.endianness())return false;
+    // inspect_encapsulation guarantees header + padding fit. No failure
+    // path remains, and no additional transaction/depth charge is needed.
+    b.pos_=b.origin_=4;
+    if(e.padding)b.payload_end_=sample_end-e.padding;
+    out=e;return true;
+}
+bool finish_rtps_encapsulation(CdrBuffer& b){
+    Encapsulation e;
+    if(b.is_borrowed()||!b.idle()||b.position()!=b.bytes().size()||!inspect_encapsulation(b.bytes().data(),b.bytes().size(),WireContext::RTPS,e)||e.padding||e.version!=b.version()||e.endian!=b.endianness())return false;
+    const uint8_t pad=static_cast<uint8_t>((4-b.position()%4)%4);
+    const uint8_t zero[3]={};
+    const auto id=b.bytes()[1];
+    if(!b.write_bytes(zero,pad))return false;
+    const uint32_t word=b.endianness()==Endianness::LITTLE?
+        (static_cast<uint32_t>(id)<<8)|(static_cast<uint32_t>(pad)<<24):
+        (static_cast<uint32_t>(id)<<16)|pad;
+    return b.patch_u32(0,word);
+}
+}
+================ END SOURCE: src/Encapsulation.cpp ================
+
+================ SOURCE: src/CdrSizeCalculator.cpp (blob 9483448cad16d109d445bb428a1856f539ecd044) ================
+#include "dds/cdr/CdrSizeCalculator.h"
+#include "dds/cdr/Xcdr2Codec.h"
+#include <algorithm>
+#include <limits>
+namespace dds::cdr {
+CdrSizeCalculator::CdrSizeCalculator(CdrVersion v,size_t limit):version_(v),limit_(limit){}
+bool CdrSizeCalculator::bytes(size_t n){if(n>limit_-size_)return false;size_+=n;return true;}
+bool CdrSizeCalculator::array(size_t n,size_t w){
+    if(w!=1&&w!=2&&w!=4&&w!=8&&w!=16)return false;
+    if(!n)return true;
+    const size_t a=std::min(w,version_==CdrVersion::XCDR2?size_t(4):size_t(8));
+    const size_t p=(a-(size_-origin_)%a)%a;
+    if(p>limit_-size_||n>(limit_-size_-p)/w)return false;
+    size_+=p+n*w;return true;
+}
+bool CdrSizeCalculator::scalar(size_t w){return array(1,w);}
+bool CdrSizeCalculator::string(size_t n){
+    if(n>=std::numeric_limits<uint32_t>::max())return false;
+    auto tmp=*this;if(!tmp.scalar(4)||!tmp.bytes(n+1))return false;*this=tmp;return true;
+}
+bool CdrSizeCalculator::wstring(size_t n){
+    if(n>std::numeric_limits<uint32_t>::max()/2u)return false;
+    auto tmp=*this;if(!tmp.scalar(4)||!tmp.array(n,2))return false;*this=tmp;return true;
+}
+bool CdrSizeCalculator::sequence(size_t n,size_t w){
+    if(n>std::numeric_limits<uint32_t>::max())return false;
+    auto tmp=*this;if(!tmp.scalar(4)||!tmp.array(n,w))return false;*this=tmp;return true;
+}
+bool CdrSizeCalculator::encapsulation(){if(size_||!bytes(4))return false;origin_=size_;encapsulated_=true;return true;}
+bool CdrSizeCalculator::finish_rtps_encapsulation(){return encapsulated_&&bytes((size_t(0)-size_) & size_t(3));}
+bool CdrSizeCalculator::sentinel(){return version_==CdrVersion::XCDR1&&scalar(4);}
+bool CdrSizeCalculator::enum_value(unsigned bits){return bits&&bits<=32&&scalar(bits<=8?1u:bits<=16?2u:4u);}
+bool CdrSizeCalculator::bitmask_value(unsigned bits){return bits&&bits<=64&&scalar(bits<=8?1u:bits<=16?2u:bits<=32?4u:8u);}
+bool CdrSizeCalculator::optional_xcdr2(){return version_==CdrVersion::XCDR2&&scalar(1);}
+bool CdrSizeCalculator::dheader(){return version_==CdrVersion::XCDR2&&scalar(4);}
+bool CdrSizeCalculator::emheader(uint8_t lc){return version_==CdrVersion::XCDR2&&lc<=7&&array(lc==4?2:1,4);}
+bool CdrSizeCalculator::compact_emheader(uint32_t length){return emheader(Xcdr2Codec::compact_length_code(length));}
+bool CdrSizeCalculator::parameter_header(uint32_t id,uint32_t length){return version_==CdrVersion::XCDR1&&id<0x0fffffffu&&array(id<=0x3f00u&&length<=0xffffu?1:3,4);}
+bool CdrSizeCalculator::sized_member_header(uint32_t id){
+    if(id>=0x0fffffffu)return false;
+    return version_==CdrVersion::XCDR1?array(3,4):emheader(4);
+}
+size_t CdrSizeCalculator::size() const noexcept{return size_;}
+}
+================ END SOURCE: src/CdrSizeCalculator.cpp ================
+
+================ SOURCE: include/dds/cdr/Xcdr1Codec.h (blob 1b77d6a39b963f769c1e61313177fd51650fdcdb) ================
+#pragma once
+#include "CdrBuffer.h"
+namespace dds::cdr {
+// Explicitly selected for a trusted, identified legacy user-type writer.
+enum class Xcdr1ParameterProfile { STRICT, OPENDDS_LEGACY_USER_TYPE };
+struct ParameterHeader { uint32_t id=0; bool must_understand=false; bool sentinel=false; size_t end=0; };
+class Xcdr1Codec {
+public:
+    static bool write_parameter_header(CdrBuffer&,uint32_t id,bool mu,uint32_t length);
+    static bool write_sentinel(CdrBuffer&);
+    // Skip PID_IGNORE and unknown non-MU implementation/OMG-reserved short
+    // parameters (or implementation-specific extended members), charging each
+    // skipped header to the decode budget. Unknown required extensions fail.
+    // Built-in discovery PID=1 and unspecified extended flag bits are not enabled.
+    static bool read_parameter_header(CdrBuffer&,ParameterHeader&);
+    static bool read_parameter_header(CdrBuffer&,ParameterHeader&,Xcdr1ParameterProfile);
+    static bool write_plain_header(CdrBuffer&,Endianness);
+    static bool read_plain_header(CdrBuffer&,Endianness&);
+    static bool read_plain_header(CdrBuffer&,Endianness&,RtpsOptionsPolicy);
+};
+}
+================ END SOURCE: include/dds/cdr/Xcdr1Codec.h ================
+
+================ SOURCE: include/dds/cdr/Xcdr2Codec.h (blob 39e677cfba07a8c754c7cd54d562691f66ae7b2d) ================
+#pragma once
+#include "CdrBuffer.h"
+namespace dds::cdr {
+struct MemberHeader { uint32_t id=0; bool must_understand=false; uint8_t length_code=0; size_t end=0; };
+class Xcdr2Codec {
+public:
+    static bool begin_delimited(CdrBuffer&,size_t& marker);
+    static bool end_delimited(CdrBuffer&,size_t marker);
+    static bool read_delimited(CdrBuffer&,size_t& end);
+    static constexpr uint8_t compact_length_code(uint32_t length) noexcept {
+        return length==1?0:length==2?1:length==4?2:length==8?3:4;
+    }
+    static bool write_member_header(CdrBuffer&,uint32_t id,bool must_understand,uint8_t lc,uint32_t length=0);
+    static bool read_member_header(CdrBuffer&,MemberHeader&);
+private:
+    friend class AggregateCodec;
+    friend class CollectionCodec;
+    // Caller owns the active read transaction and must roll back on failure.
+    // Used only for an internal DHEADER, not a nested schema operation.
+    static bool read_delimited_body(CdrBuffer&,size_t& end);
+};
+}
+================ END SOURCE: include/dds/cdr/Xcdr2Codec.h ================
+
+================ SOURCE: include/dds/cdr/Encapsulation.h (blob 05f6ff4eae5b8df76d57156dc16f2084b077ca6b) ================
+#pragma once
+#include "CdrBuffer.h"
+namespace dds::cdr {
+enum class Encoding : uint8_t { PLAIN, DELIMITED, PARAMETER_LIST };
+enum class WireContext : uint8_t { RTPS, XTYPES };
+// Explicit receive policy only. XTypes non-RTPS options remain strict.
+enum class RtpsOptionsPolicy : uint8_t { STRICT, IGNORE_UNASSIGNED };
+struct Encapsulation {
+    CdrVersion version=CdrVersion::XCDR1;
+    Endianness endian=Endianness::LITTLE;
+    Encoding encoding=Encoding::PLAIN;
+    uint8_t padding=0;
+};
+// Read-only input; out must not overlap any byte of the supplied sample.
+bool inspect_encapsulation(const uint8_t* data,size_t size,WireContext context,Encapsulation& out);
+bool inspect_encapsulation(const uint8_t* data,size_t size,WireContext context,Encapsulation& out,RtpsOptionsPolicy policy);
+// Sample-start framing; may execute under a write transaction, never inside
+// a member-origin scope. The outer transaction snapshots the origin.
+bool write_encapsulation(CdrBuffer& b,Encoding encoding,WireContext context);
+// RTPS only: append trailing padding and update options after payload encoding.
+bool finish_rtps_encapsulation(CdrBuffer& b);
+// Read at sample start, outside member/origin scopes and write transactions.
+// May run inside a read transaction; cursor/origin/payload boundary roll back.
+// out is caller-owned (use staging for atomic publication).
+bool read_encapsulation(CdrBuffer& b,WireContext context,Encapsulation& out);
+bool read_encapsulation(CdrBuffer& b,WireContext context,Encapsulation& out,RtpsOptionsPolicy policy);
+}
+================ END SOURCE: include/dds/cdr/Encapsulation.h ================
+
+================ SOURCE: include/dds/cdr/CdrSizeCalculator.h (blob c709deefc68419f505530a44bf5e3cc930480fa8) ================
+#pragma once
+#include "CdrBuffer.h"
+namespace dds::cdr {
+class CdrSizeCalculator {
+public:
+    explicit CdrSizeCalculator(CdrVersion version,size_t limit=64u*1024u*1024u);
+    bool scalar(size_t width);
+    bool array(size_t count,size_t width);
+    bool bytes(size_t count);
+    bool string(size_t length);
+    bool wstring(size_t length);
+    bool sequence(size_t count,size_t width);
+    bool encapsulation();
+    // Requires a successful prior encapsulation(); false leaves size unchanged.
+    bool finish_rtps_encapsulation();
+    bool sentinel();
+    bool enum_value(unsigned bit_bound);
+    bool bitmask_value(unsigned bit_bound);
+    bool optional_xcdr2();
+    bool dheader();
+    bool emheader(uint8_t lc);
+    bool compact_emheader(uint32_t fixed_length);
+    bool parameter_header(uint32_t id,uint32_t length);
+    // Header only, matching AggregateCodec::write_mutable_member_sized.
+    // For XCDR1, scope the subsequent body with ScopedOrigin.
+    bool sized_member_header(uint32_t id);
+    class ScopedOrigin {
+    public:
+        explicit ScopedOrigin(CdrSizeCalculator& s) noexcept:s_(s),old_(s.origin_){s.origin_=s.size_;}
+        ~ScopedOrigin(){s_.origin_=old_;}
+        ScopedOrigin(const ScopedOrigin&)=delete;
+        ScopedOrigin& operator=(const ScopedOrigin&)=delete;
+    private:
+        CdrSizeCalculator& s_;size_t old_;
+    };
+    size_t size() const noexcept;
+private:
+    CdrVersion version_;
+    size_t limit_,size_=0,origin_=0;
+    bool encapsulated_=false;
+};
+}
+================ END SOURCE: include/dds/cdr/CdrSizeCalculator.h ================
+
+================ SOURCE: include/dds/cdr/CdrBuffer.h (blob 583923baaa547ab6be26c28b8e1a4de8a3923a0e) ================
+#pragma once
+#include <cstdint>
+#include <cstddef>
+#include <vector>
+#include <array>
+#include <cassert>
+#include <type_traits>
+#include <utility>
+#include <memory>
+#include "detail/DecodeBudget.h"
+namespace dds::cdr {
+enum class Endianness : uint8_t { LITTLE, BIG };
+enum class CdrVersion : uint8_t { XCDR1, XCDR2 };
+enum class WireContext : uint8_t;
+enum class Encoding : uint8_t;
+enum class RtpsOptionsPolicy : uint8_t;
+struct Encapsulation;
+class CdrBuffer {
+public:
+    explicit CdrBuffer(CdrVersion version, Endianness endian, size_t limit = 64u*1024u*1024u);
+    CdrBuffer(const CdrBuffer&)=delete;
+    CdrBuffer& operator=(const CdrBuffer&)=delete;
+    bool idle() const noexcept {return !read_depth_&&!write_depth_&&!origin_depth_&&limits_.empty();}
+    // Idle only; shrink the active sample boundary, never expand it until reset/rebind.
+    bool set_payload_end(size_t end) noexcept;
+    // Depth limits active transactions and read-limit scopes independently;
+    // not an IDL schema-depth limit. Internal DHEADER parsing shares its
+    // containing transaction. Adapters enforce schema depth separately.
+    // Legacy shared element budget (including primitive sequence counts).
+    bool configure_decode_limits(size_t max_elements,size_t max_depth) noexcept;
+    // Independent callback/member count and dynamic payload byte budgets.
+    // Strings charge encoded payload bytes (narrow includes terminator).
+    // Legacy shared mode preserves element counting and uses the buffer byte
+    // limit for cumulative string bytes, independent of primitive counts.
+    bool configure_decode_budgets(size_t callback_elements,size_t bulk_bytes,size_t max_depth) noexcept;
+    bool depth_valid() const noexcept {return !write_depth_&&read_depth_<=max_depth_;}
+    bool consume_elements(size_t n) noexcept;
+    // Array source/destination must not alias the internal buffer.
+    bool write_array(const void*,size_t count,size_t width);
+    bool read_array(void*,size_t count,size_t width);
+    // Scalar source/destination must not alias internal storage, including spare capacity.
+    bool write_scalar(const void* value, size_t width);
+    bool read_scalar(void* value, size_t width);
+    bool write_bytes(const uint8_t* value, size_t count);
+    bool read_bytes(uint8_t* value, size_t count);
+    // Copy input into owned storage; retain capacity for reuse. Valid self-subranges supported.
+    bool load(const uint8_t* value, size_t count);
+    // Non-owning, read-only sample. Caller must keep the entire input alive and
+    // immutable until replaced/reset or this buffer is destroyed. No copy.
+    // Rejects overlap with owned storage; nullptr is allowed only at size zero.
+    bool borrow_input(const uint8_t* value,size_t count) noexcept;
+    bool is_borrowed() const noexcept {return borrowed_;}
+    // Active sample storage (owned or borrowed), including encapsulation.
+    // Pointers are valid only under the storage lifetime contract.
+    const uint8_t* input_data() const noexcept {return borrowed_?borrowed_data_:data_.data();}
+    size_t input_size() const noexcept {return borrowed_?borrowed_size_:data_.size();}
+    // Reserve total output capacity (not additional bytes); idle append position only.
+    // These operations may throw on allocation failure, like write_bytes.
+    bool reserve_output(size_t capacity);
+    // Exchange a completed owned sample with a caller vector, then clear the
+    // incoming storage and reset sample state. On an empty buffer, this adopts
+    // the caller's reusable capacity. Caller receives the previous sample.
+    // No byte copy/allocation. Idle append position only; borrowed mode denied.
+    // The caller's previous contents are discarded on success, not on failure.
+    bool exchange_output(std::vector<uint8_t>& output) noexcept;
+    // Reset all sample state; retain configured limits and storage capacity.
+    bool reset_output() noexcept;
+    // Reset sample state and release owned byte storage. Idle only.
+    bool release_storage() noexcept;
+    CdrVersion version() const noexcept { return version_; }
+    Endianness endianness() const noexcept { return endian_; }
+    // Idle-only raw reset; nested bodies must use ScopedOrigin. A raw reset
+    // during a transaction or scoped guard has no effect.
+    void reset_origin() noexcept;
+    // Owned bytes only. Empty in borrowed mode; use input_data/input_size for readers.
+    const std::vector<uint8_t>& bytes() const noexcept;
+    size_t position() const noexcept;
+    size_t remaining() const noexcept;
+    bool seek(size_t pos) noexcept;
+    bool push_read_limit(size_t end);
+    void pop_read_limit() noexcept;
+    bool patch_u32(size_t pos, uint32_t value);
+    // All guards must be destroyed in reverse construction order and before the buffer.
+    // Commit only after nested guards have been destroyed.
+    class ReadTransaction {
+    public:
+        explicit ReadTransaction(CdrBuffer& b) noexcept;
+        ~ReadTransaction();
+        bool commit(bool success) noexcept;
+        ReadTransaction(const ReadTransaction&)=delete;
+        ReadTransaction& operator=(const ReadTransaction&)=delete;
+    private:
+        CdrBuffer& b_; size_t pos_,origin_,payload_end_,floor_,depth_,origin_depth_,read_depth_; detail::DecodeBudget::Snapshot budget_; bool active_=true;
+    };
+    // Decode into an isolated staging object; publish only after buffer commit.
+    // Top-level only: an outer rollback cannot undo publication to destination.
+    // Decoder must not mutate external state. Use an owning, non-aliasing T.
+    // Direct object overlap is checked; indirect allocations owned by T must
+    // not overlap the input (the generic template cannot inspect ownership).
+    template<class T,class Decoder>
+    bool decode_atomic(T& destination,Decoder&& decoder) {
+        static_assert(std::is_nothrow_swappable_v<T>,"atomic publication requires noexcept swap");
+        if(!idle()||aliases(std::addressof(destination),sizeof(destination)))return false;
+        ReadTransaction tx(*this);
+        if(!depth_valid())return false;
+        T staging{};
+        if(!tx.commit(std::forward<Decoder>(decoder)(*this,staging)))return false;
+        using std::swap;
+        swap(destination,staging);
+        return true;
+    }
+    class ScopedOrigin {
+    public:
+        explicit ScopedOrigin(CdrBuffer& b) noexcept;
+        ~ScopedOrigin();
+        ScopedOrigin(const ScopedOrigin&)=delete;
+        ScopedOrigin& operator=(const ScopedOrigin&)=delete;
+    private:
+        CdrBuffer& b_; size_t origin_;
+    };
+    // Append-only transaction: callbacks must not patch earlier bytes or load a new buffer.
+    class WriteTransaction {
+    public:
+        explicit WriteTransaction(CdrBuffer& b) noexcept;
+        ~WriteTransaction();
+        bool valid() const noexcept;
+        bool commit(bool success) noexcept;
+        WriteTransaction(const WriteTransaction&)=delete;
+        WriteTransaction& operator=(const WriteTransaction&)=delete;
+    private:
+        CdrBuffer& b_; size_t pos_,origin_,floor_,origin_depth_,write_depth_; bool active_,valid_;
+    };
+    class ScopedReadLimit {
+    public:
+        ScopedReadLimit(CdrBuffer& b,size_t end);
+        ~ScopedReadLimit();
+        ScopedReadLimit(const ScopedReadLimit&)=delete;
+        ScopedReadLimit& operator=(const ScopedReadLimit&)=delete;
+        bool valid() const noexcept;
+    private:
+        CdrBuffer& b_;
+        bool active_;
+        size_t depth_,floor_;
+    };
+private:
+    struct Limit {size_t start,end;};
+    // Common shallow nesting needs no heap allocation. Overflow storage is retained
+    // across pops and loads. Only push_back may allocate.
+    class LimitStack {
+        static constexpr size_t inline_count=4;
+        std::array<Limit,inline_count> local_{};
+        std::vector<Limit> overflow_;
+        size_t size_=0;
+    public:
+        bool empty() const noexcept {return size_==0;}
+        size_t size() const noexcept {return size_;}
+        const Limit& back() const noexcept {
+            assert(size_);
+            return size_<=inline_count?local_[size_-1]:overflow_[size_-inline_count-1];
+        }
+        void push_back(Limit v){
+            if(size_<inline_count)local_[size_]=v;
+            else {
+                const size_t i=size_-inline_count;
+                if(i==overflow_.size())overflow_.push_back(v);
+                else overflow_[i]=v;
+            }
+            ++size_;
+        }
+        void resize(size_t n) noexcept {assert(n<=size_);size_=n;}
+        void pop_back() noexcept {assert(size_);--size_;}
+        void clear() noexcept {size_=0;}
+    };
+    LimitStack limits_;
+    size_t payload_end_=SIZE_MAX, patch_floor_=0, limit_floor_=0;
+    size_t read_depth_=0, write_depth_=0, origin_depth_=0;
+    size_t max_depth_=128;
+    detail::DecodeBudget budget_;
+    // Only framing may change the sample boundary within a read transaction.
+    friend bool write_encapsulation(CdrBuffer&,Encoding,WireContext);
+    friend bool read_encapsulation(CdrBuffer&,WireContext,Encapsulation&);
+    friend bool read_encapsulation(CdrBuffer&,WireContext,Encapsulation&,RtpsOptionsPolicy);
+    friend class AggregateCodec;
+    friend class Xcdr1Codec;
+    friend class Xcdr2Codec;
+    friend class CollectionCodec;
+    friend class ValueCodec; // Composite source validation and bulk sequence charging.
+    bool consume_bulk_sequence(size_t count,size_t bytes) noexcept;
+    bool consume_string_bytes(size_t bytes) noexcept;
+    bool aliases_owned(const void*,size_t) const noexcept;
+    bool aliases(const void*,size_t) const noexcept;
+    void reset_sample_state() noexcept;
+    bool padding(size_t width, size_t& pad) const noexcept;
+    bool swap_needed() const noexcept;
+    // Shared array engine; reverse each element iff the caller's representation
+    // differs from the wire order. Only typed codecs may override host order.
+    bool write_array_ordered(const void*,size_t count,size_t width,bool reverse);
+    bool read_array_ordered(void*,size_t count,size_t width,bool reverse);
+    // No-fail copy after full range/alias validation; count must be nonzero.
+    void copy_validated_array(void*,size_t count,size_t width,size_t pad,bool reverse) noexcept;
+    // Nonzero validated range, independent destination and sufficient capacity.
+    // No allocation or writes beyond live vector elements.
+    void publish_validated_sequence(std::vector<uint8_t>&,size_t count,size_t width,size_t pad);
+    // Fresh staging vector, nonzero count and prevalidated aligned wire range.
+    // Allocation may throw; caller owns transaction and publication.
+    void copy_validated_swapped_sequence(std::vector<uint8_t>&,size_t count,size_t width,size_t pad);
+    CdrVersion version_;
+    Endianness endian_;
+    size_t limit_, pos_=0, origin_=0;
+    std::vector<uint8_t> data_;
+    const uint8_t* borrowed_data_=nullptr;
+    size_t borrowed_size_=0;
+    bool borrowed_=false;
+};
+}
+================ END SOURCE: include/dds/cdr/CdrBuffer.h ================
+
+================ SOURCE: include/dds/cdr/detail/DecodeBudget.h (blob 60c8e28298c707011e8805b9683cd493ffccb9f6) ================
+#pragma once
+#include <cstddef>
+namespace dds::cdr::detail {
+// Policy only: no wire format, allocation, cursor, or product dependencies.
+// A snapshot is valid until the next configuration change. CdrBuffer prohibits
+// configuration changes during a transaction.
+class DecodeBudget {
+public:
+    struct Snapshot {std::size_t elements,bytes;};
+    explicit DecodeBudget(std::size_t byte_limit) noexcept
+        :max_bytes_(byte_limit),bytes_(byte_limit){}
+    void configure_shared(std::size_t elements,std::size_t bytes) noexcept {
+        shared_=true;max_elements_=elements;max_bytes_=bytes;reset();
+    }
+    void configure_split(std::size_t elements,std::size_t bytes) noexcept {
+        shared_=false;max_elements_=elements;max_bytes_=bytes;reset();
+    }
+    void reset() noexcept {elements_=max_elements_;bytes_=max_bytes_;}
+    Snapshot snapshot() const noexcept {return {elements_,bytes_};}
+    void restore(Snapshot s) noexcept {elements_=s.elements;bytes_=s.bytes;}
+    bool consume_elements(std::size_t n) noexcept {
+        if(n>elements_)return false;
+        elements_-=n;return true;
+    }
+    bool consume_bulk(std::size_t count,std::size_t bytes) noexcept {
+        if(shared_)return consume_elements(count);
+        return consume_bytes(bytes);
+    }
+    // Strings charge encoded bytes even in legacy shared-element mode.
+    bool consume_bytes(std::size_t bytes) noexcept {
+        if(bytes>bytes_)return false;
+        bytes_-=bytes;return true;
+    }
+private:
+    std::size_t max_elements_=1000000;
+    std::size_t max_bytes_;
+    std::size_t elements_=1000000;
+    std::size_t bytes_;
+    bool shared_=false;
+};
+}
+================ END SOURCE: include/dds/cdr/detail/DecodeBudget.h ================
