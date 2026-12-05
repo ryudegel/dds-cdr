@@ -1,8 +1,0 @@
-struct MappingSample {
-    unsigned long tag;
-    unsigned long long stamp;
-    string text;
-};
-
-union MappingChoice switch(long) { case 0: unsigned long number; case 1: string text; default: unsigned long other; };
-struct MappingUnion { MappingChoice choice; };
