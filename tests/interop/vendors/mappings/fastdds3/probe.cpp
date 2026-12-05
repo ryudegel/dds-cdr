@@ -1,5 +1,9 @@
 #include "extended_sample.h"
+#if __has_include("AdvancedPubSubTypes.hpp")
 #include "AdvancedPubSubTypes.hpp"
+#else
+#include "AdvancedPubSubTypes.h"
+#endif
 #include <cstring>
 using namespace interop;
 using eprosima::fastdds::rtps::SerializedPayload_t;

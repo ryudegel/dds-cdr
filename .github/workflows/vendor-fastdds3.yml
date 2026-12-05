@@ -29,7 +29,9 @@ jobs:
         run: |
           docker run --rm --network none -v "$PWD:/work:ro" -w /work local-fastdds3:ci bash -ec '
             mkdir /tmp/generated
-            fastddsgen -d /tmp/generated tests/interop/vendors/mappings/fastdds3/Advanced.idl
-            g++ -std=c++17 -O2 -Iinclude -Itests/interop/vendors -I/tmp/generated tests/interop/vendors/mappings/fastdds3/probe.cpp /tmp/generated/*.cxx src/*.cpp -lfastdds -lfastcdr -pthread -o /tmp/probe
+            cp tests/interop/vendors/mappings/fastdds3/Advanced.idl /tmp/generated/
+            (cd /tmp/generated && fastddsgen Advanced.idl)
+            find /tmp/generated -type f -print
+            g++ -std=c++17 -O2 -Iinclude -Itests/interop/vendors -I/tmp/generated tests/interop/vendors/mappings/fastdds3/probe.cpp $(find /tmp/generated -type f \( -name "*.cxx" -o -name "*.cpp" \)) src/*.cpp -lfastdds -lfastcdr -pthread -o /tmp/probe
             /tmp/probe
           '
