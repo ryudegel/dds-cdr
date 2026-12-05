@@ -34,7 +34,7 @@ int main(){
     for(auto v:{CdrVersion::XCDR1,CdrVersion::XCDR2})
     for(auto e:{Endianness::LITTLE,Endianness::BIG}){
         const bool le=e==Endianness::LITTLE;
-        CdrBuffer b(v,e);
+        CdrBuffer b(v,e);check(b.set_string_validation(StringValidation::Strict));
         for(const auto& s:good8){
             const auto raw=narrow(s,le);CdrSizeCalculator size(v);
             check(size.string(s.size())&&size.size()==raw.size());
@@ -89,12 +89,47 @@ int main(){
         std::u16string out16;check(ValueCodec::read_wstring(b,out16,long16.size())&&out16==long16);
         check(b.reset_output());
     }
+    for(auto v:{CdrVersion::XCDR1,CdrVersion::XCDR2})
+    for(auto e:{Endianness::LITTLE,Endianness::BIG}){
+        CdrBuffer b(v,e), other(v,e);
+        check(b.string_validation()==StringValidation::Basic);
+        check(other.set_string_validation(StringValidation::Strict));
+        check(!b.set_string_validation(static_cast<StringValidation>(255)));
+        { CdrBuffer::WriteTransaction tx(b); check(!b.set_string_validation(StringValidation::Strict)); }
+        { CdrBuffer::ReadTransaction tx(b); check(!b.set_string_validation(StringValidation::Strict)); }
+        for(const auto& s:bad8){
+            const bool ok=s.find('\0')==std::string::npos;
+            check(b.reset_output()&&ValueCodec::write_string(b,s,s.size())==ok);
+            const auto raw=narrow(s,e==Endianness::LITTLE);
+            for(bool reuse:{false,true}){
+                std::string out="old";if(reuse)out.reserve(1024);
+                check(b.borrow_input(raw.data(),raw.size()));
+                check(ValueCodec::read_string(b,out,s.size())==ok);
+                check(ok?out==s:out=="old"&&b.position()==0);
+            }
+        }
+        for(const auto& s:bad16){
+            const bool ok=s.front()!=0xfeff&&s.front()!=0xfffe&&s.back()!=0;
+            check(b.reset_output()&&ValueCodec::write_wstring(b,s,s.size())==ok);
+            const auto raw=wide(s,e==Endianness::LITTLE);
+            for(bool reuse:{false,true}){
+                std::u16string out=u"old";if(reuse)out.reserve(1024);
+                check(b.borrow_input(raw.data(),raw.size()));
+                check(ValueCodec::read_wstring(b,out,s.size())==ok);
+                check(ok?out==s:out==u"old"&&b.position()==0);
+            }
+        }
+        check(b.reset_output()&&b.set_string_validation(StringValidation::Strict));
+        check(b.reset_output()&&b.string_validation()==StringValidation::Strict);
+        check(!ValueCodec::write_string(b,bytes({0xff}),1));
+        check(other.string_validation()==StringValidation::Strict);
+    }
     // REV-09: raw octets are an explicit legacy-only path, not a weakening
     // of the standard UTF-8 API. Budget and termination rules remain.
     for(auto version:{CdrVersion::XCDR1,CdrVersion::XCDR2})
     for(auto endian:{Endianness::LITTLE,Endianness::BIG}){
         const bool legacy=version==CdrVersion::XCDR1,le=endian==Endianness::LITTLE;
-        CdrBuffer buffer(version,endian);
+        CdrBuffer buffer(version,endian);check(buffer.set_string_validation(StringValidation::Strict));
         // E9 B0 A1 is valid UTF-8 (U+9C21); use an invalid continuation.
         const std::string octets=bytes({0xe9,0xb0,0x41});
         const auto raw=narrow(octets,le);

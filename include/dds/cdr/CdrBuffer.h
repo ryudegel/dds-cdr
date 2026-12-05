@@ -10,6 +10,7 @@
 #include "detail/DecodeBudget.h"
 namespace dds::cdr {
 enum class Endianness : uint8_t { LITTLE, BIG };
+enum class StringValidation : uint8_t { Basic, Strict };
 enum class CdrVersion : uint8_t { XCDR1, XCDR2 };
 enum class WireContext : uint8_t;
 enum class Encoding : uint8_t;
@@ -67,6 +68,9 @@ public:
     bool reset_output() noexcept;
     // Reset sample state and release owned byte storage. Idle only.
     bool release_storage() noexcept;
+    // Idle-only policy; retained across sample resets. Basic assumes valid Unicode.
+    bool set_string_validation(StringValidation policy) noexcept;
+    StringValidation string_validation() const noexcept { return string_validation_; }
     CdrVersion version() const noexcept { return version_; }
     Endianness endianness() const noexcept { return endian_; }
     // Idle-only raw reset; nested bodies must use ScopedOrigin. A raw reset
@@ -229,6 +233,7 @@ private:
     void copy_validated_swapped_sequence(std::vector<uint8_t>&,size_t count,size_t width,size_t pad);
     CdrVersion version_;
     Endianness endian_;
+    StringValidation string_validation_=StringValidation::Basic;
     size_t limit_, pos_=0, origin_=0;
     std::vector<uint8_t> data_;
     const uint8_t* borrowed_data_=nullptr;

@@ -3,6 +3,10 @@
 #include <cstdint>
 #include <cstring>
 #include <string>
+#if defined(__SSE2__) || defined(_M_X64) || (defined(_M_IX86_FP) && _M_IX86_FP >= 2)
+#include <emmintrin.h>
+#define DDS_CDR_DETAIL_SSE2 1
+#endif
 namespace dds::cdr::detail {
 // Validate Unicode scalar encodings, not normalization or language.
 // Narrow CDR strings have no embedded NUL; the framing codec handles the
@@ -10,6 +14,16 @@ namespace dds::cdr::detail {
 inline bool valid_utf8_string(const char* data,std::size_t size) noexcept {
     const auto* p=reinterpret_cast<const uint8_t*>(data);
     std::size_t i=0;
+#if defined(DDS_CDR_DETAIL_SSE2)
+    if(size>=32){
+        const auto zero=_mm_setzero_si128();
+        while(size-i>=16){
+            const auto x=_mm_loadu_si128(reinterpret_cast<const __m128i*>(p+i));
+            if(_mm_movemask_epi8(_mm_or_si128(x,_mm_cmpeq_epi8(x,zero))))break;
+            i+=16;
+        }
+    }
+#else
     // Accelerate a long ASCII prefix without repeatedly probing words in
     // mixed UTF-8 text. Both masks are independent of host byte order.
     // memcpy is safe for unaligned input; the scalar path handles the
@@ -24,6 +38,7 @@ inline bool valid_utf8_string(const char* data,std::size_t size) noexcept {
             i+=sizeof(w);
         }
     }
+ #endif
     while(i<size){
         const uint8_t a=p[i++];
         if(a==0)return false;
@@ -53,9 +68,13 @@ inline bool valid_utf8_string(const char* data,std::size_t size) noexcept {
 // NUL as a forbidden marker in this strict profile. Interior FEFF and NUL
 // are counted character data; a valid surrogate pair is accepted.
 template<class Unit>
+inline bool valid_utf16_markers(std::size_t size,Unit unit) noexcept {
+    return !size||(unit(0)!=0xfeff&&unit(0)!=0xfffe&&unit(size-1)!=0);
+}
+template<class Unit>
 inline bool valid_utf16_units(std::size_t size,Unit unit) noexcept {
     if(!size)return true;
-    if(unit(0)==0xfeff||unit(0)==0xfffe||unit(size-1)==0)return false;
+    if(!valid_utf16_markers(size,unit))return false;
     for(std::size_t i=0;i<size;++i){
         const char16_t c=unit(i);
         if(c>=0xd800&&c<=0xdbff){
@@ -66,14 +85,63 @@ inline bool valid_utf16_units(std::size_t size,Unit unit) noexcept {
     }
     return true;
 }
-inline bool valid_utf16_string(const std::u16string& s) noexcept {
-    return valid_utf16_units(s.size(),[&](std::size_t i){return s[i];});
+inline bool valid_utf16_string(const std::u16string& s,bool strict=true) noexcept {
+    const auto unit=[&](std::size_t i){return s[i];};
+    if(!strict)return valid_utf16_markers(s.size(),unit);
+#if defined(DDS_CDR_DETAIL_SSE2)
+    if(!valid_utf16_markers(s.size(),unit))return false;
+    const auto mask=_mm_set1_epi16(static_cast<short>(0xf800));
+    const auto tag=_mm_set1_epi16(static_cast<short>(0xd800));
+    std::size_t i=0;
+    while(s.size()-i>=8){
+        const auto x=_mm_loadu_si128(reinterpret_cast<const __m128i*>(s.data()+i));
+        if(_mm_movemask_epi8(_mm_cmpeq_epi16(_mm_and_si128(x,mask),tag)))break;
+        i+=8;
+    }
+    // The prefix contains no surrogate, so the remaining scalar scan starts at a boundary.
+    for(;i<s.size();++i){
+        const auto c=s[i];
+        if(c>=0xd800&&c<=0xdbff){
+            if(++i==s.size()||s[i]<0xdc00||s[i]>0xdfff)return false;
+        }else if(c>=0xdc00&&c<=0xdfff)return false;
+    }
+    return true;
+#else
+    return valid_utf16_units(s.size(),unit);
+#endif
 }
 // Read unaligned wire units as bytes, never through a typed pointer.
-inline bool valid_utf16_wire(const uint8_t* p,std::size_t count,bool little) noexcept {
-    return valid_utf16_units(count,[&](std::size_t i){
+inline bool valid_utf16_wire(const uint8_t* p,std::size_t count,bool little,bool strict=true) noexcept {
+    const auto unit=[&](std::size_t i){
         const auto* q=p+2*i;
         return static_cast<char16_t>(little?(uint16_t(q[1])<<8)|q[0]:(uint16_t(q[0])<<8)|q[1]);
-    });
+    };
+    if(!strict)return valid_utf16_markers(count,unit);
+#if defined(DDS_CDR_DETAIL_SSE2)
+    if(!valid_utf16_markers(count,unit))return false;
+    const auto mask=_mm_set1_epi16(static_cast<short>(little?0xf800:0x00f8));
+    const auto tag=_mm_set1_epi16(static_cast<short>(little?0xd800:0x00d8));
+    std::size_t i=0;
+    while(count-i>=8){
+        const auto x=_mm_loadu_si128(reinterpret_cast<const __m128i*>(p+2*i));
+        if(_mm_movemask_epi8(_mm_cmpeq_epi16(_mm_and_si128(x,mask),tag)))break;
+        i+=8;
+    }
+    for(;i<count;++i){
+        const auto c=unit(i);
+        if(c>=0xd800&&c<=0xdbff){
+            if(++i==count)return false;
+            const auto next=unit(i);
+            if(next<0xdc00||next>0xdfff)return false;
+        }else if(c>=0xdc00&&c<=0xdfff)return false;
+    }
+    return true;
+#else
+    return valid_utf16_units(count,unit);
+#endif
 }
 }
+
+#ifdef DDS_CDR_DETAIL_SSE2
+#undef DDS_CDR_DETAIL_SSE2
+#endif

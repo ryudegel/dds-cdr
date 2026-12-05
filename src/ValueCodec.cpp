@@ -18,7 +18,7 @@ bool ValueCodec::read_bool(CdrBuffer& b,bool& v){
     v=x!=0;return true;
 }
 bool ValueCodec::write_string(CdrBuffer& b,const std::string& s,size_t bound){
-    return write_string_impl(b,s,bound,true);
+    return write_string_impl(b,s,bound,b.string_validation()==StringValidation::Strict);
 }
 bool ValueCodec::write_raw_string(CdrBuffer& b,const std::string& s,size_t bound){
     return b.version()==CdrVersion::XCDR1&&write_string_impl(b,s,bound,false);
@@ -33,7 +33,7 @@ bool ValueCodec::write_string_impl(CdrBuffer& b,const std::string& s,size_t boun
     }());
 }
 bool ValueCodec::read_string(CdrBuffer& b,std::string& s,size_t bound){
-    return read_string_impl(b,s,bound,true);
+    return read_string_impl(b,s,bound,b.string_validation()==StringValidation::Strict);
 }
 bool ValueCodec::read_raw_string(CdrBuffer& b,std::string& s,size_t bound){
     return b.version()==CdrVersion::XCDR1&&read_string_impl(b,s,bound,false);
@@ -114,7 +114,7 @@ bool ValueCodec::read_primitive_sequence(CdrBuffer& b,std::vector<uint8_t>& v,si
 }
 bool ValueCodec::write_wstring(CdrBuffer& b,const std::u16string& s,size_t bound){
     CdrBuffer::WriteTransaction tx(b);
-    if(!tx.valid()||s.size()>bound||s.size()>std::numeric_limits<uint32_t>::max()/2u||!detail::valid_utf16_string(s))return false;
+    if(!tx.valid()||s.size()>bound||s.size()>std::numeric_limits<uint32_t>::max()/2u||!detail::valid_utf16_string(s,b.string_validation()==StringValidation::Strict))return false;
     const uint32_t n=static_cast<uint32_t>(s.size()*2u);
     return tx.commit(b.write_scalar(&n,4)&&b.write_array(s.data(),s.size(),2));
 }
@@ -134,13 +134,13 @@ bool ValueCodec::read_wstring(CdrBuffer& b,std::u16string& s,size_t bound){
         // unaligned reads. Resize has strong exception guarantee; the only
         // subsequent operations are a validated copy and transaction commit.
         const auto* first=b.input_data()+b.position()+pad;
-        if(!detail::valid_utf16_wire(first,count,b.endianness()==Endianness::LITTLE))return false;
+        if(!detail::valid_utf16_wire(first,count,b.endianness()==Endianness::LITTLE,b.string_validation()==StringValidation::Strict))return false;
         s.resize(count);
         b.copy_validated_array(s.data(),count,2,pad,b.swap_needed());
         return tx.commit(true);
     }
     std::u16string tmp(count,u'\0');
-    if(!b.read_array(tmp.data(),tmp.size(),2)||!detail::valid_utf16_string(tmp)||!tx.commit(true))return false;
+    if(!b.read_array(tmp.data(),tmp.size(),2)||!detail::valid_utf16_string(tmp,b.string_validation()==StringValidation::Strict)||!tx.commit(true))return false;
     s.swap(tmp);return true;
 }
 static_assert(sizeof(ValueCodec::Float128)==16,"Float128 requires contiguous 16-byte representation");

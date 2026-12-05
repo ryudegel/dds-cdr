@@ -8,6 +8,10 @@
 #endif
 namespace dds::cdr {
 CdrBuffer::CdrBuffer(CdrVersion v, Endianness e, size_t limit):budget_(limit),version_(v),endian_(e),limit_(limit){}
+bool CdrBuffer::set_string_validation(StringValidation policy) noexcept {
+    if(!idle()||(policy!=StringValidation::Basic&&policy!=StringValidation::Strict))return false;
+    string_validation_=policy;return true;
+}
 bool CdrBuffer::padding(size_t w,size_t& p) const noexcept {
     if(pos_<origin_)return false;
     if(w!=1 && w!=2 && w!=4 && w!=8 && w!=16) return false;

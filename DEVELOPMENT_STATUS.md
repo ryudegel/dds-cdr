@@ -414,3 +414,6 @@ Core e657c24 specializes fixed-width UTF8 scalar checks, preserves ASCII SWAR an
 
 ## 2026-12-05: 지속 개발 체크포인트 규칙
 AGENTS.md 및 HANDOVER.md 참조. 최신 로컬 Wire SIMD 후보의 전체 검증은 미완료. 소스 반영 여부는 후속 커밋 확인.
+
+## Wire SIMD source checkpoint
+Basic/Strict and SSE2 host/wire source delta applied; candidate, not release. Full regression and raw evidence archival pending. See HANDOVER.md.
