@@ -43,6 +43,7 @@ bool Xcdr2Codec::read_member_header(CdrBuffer& b,MemberHeader& out){
     uint32_t h=0;
     if(!b.read_scalar(&h,4)) return false;
     MemberHeader m; m.id=h&0x0fffffffu; m.must_understand=(h>>31)!=0;
+    if(m.id==0x0fffffffu)return false;
     m.length_code=static_cast<uint8_t>((h>>28)&7u);
     size_t n=0;
     if(m.length_code<=3) n=size_t(1)<<m.length_code;

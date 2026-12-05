@@ -89,7 +89,9 @@ bool Xcdr1Codec::read_parameter_header(CdrBuffer& b,ParameterHeader& out,Xcdr1Pa
     }else{
         p.id=short_id;p.must_understand=mu;
     }
-    if(length>b.remaining())return false;
+    // Application MEMBER_ID_INVALID is never a member on the wire. Keep
+    // the separate implementation-specific non-MU skip policy above.
+    if(p.id==0x0fffffffu||length>b.remaining())return false;
     p.end=b.position()+length;
     if(!tx.commit(true))return false;
     out=p;return true;

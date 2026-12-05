@@ -109,6 +109,27 @@ public:
         swap(destination,staging);
         return true;
     }
+    // Reusable top-level atomic decode. Both objects must own independent
+    // storage, including all indirect allocations, disjoint from the sample.
+    // Direct object overlap is rejected. The decoder must initialize the
+    // complete logical staging value (including absent optional members),
+    // and must not mutate destination or other external state. Failure or
+    // exception leaves destination and stream unchanged; staging may change.
+    // On success staging receives the old destination for the next decode.
+    template<class T,class Decoder>
+    bool decode_atomic_with_staging(T& destination,T& staging,Decoder&& decoder) {
+        static_assert(std::is_nothrow_swappable_v<T>,"atomic publication requires noexcept swap");
+        const auto d=reinterpret_cast<uintptr_t>(std::addressof(destination));
+        const auto s=reinterpret_cast<uintptr_t>(std::addressof(staging));
+        if(!idle()||(d>=s?d-s:s-d)<sizeof(T)||
+           aliases(std::addressof(destination),sizeof(T))||
+           aliases(std::addressof(staging),sizeof(T)))return false;
+        ReadTransaction tx(*this);
+        if(!depth_valid()||!tx.commit(std::forward<Decoder>(decoder)(*this,staging)))return false;
+        using std::swap;
+        swap(destination,staging);
+        return true;
+    }
     class ScopedOrigin {
     public:
         explicit ScopedOrigin(CdrBuffer& b) noexcept;

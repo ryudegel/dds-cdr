@@ -1,6 +1,7 @@
 #pragma once
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <string>
 namespace dds::cdr::detail {
 // Validate Unicode scalar encodings, not normalization or language.
@@ -9,6 +10,20 @@ namespace dds::cdr::detail {
 inline bool valid_utf8_string(const char* data,std::size_t size) noexcept {
     const auto* p=reinterpret_cast<const uint8_t*>(data);
     std::size_t i=0;
+    // Accelerate a long ASCII prefix without repeatedly probing words in
+    // mixed UTF-8 text. Both masks are independent of host byte order.
+    // memcpy is safe for unaligned input; the scalar path handles the
+    // first suspect word and all remaining bytes.
+    if(size>=32){
+        constexpr uint64_t high=0x8080808080808080ULL;
+        constexpr uint64_t ones=0x0101010101010101ULL;
+        while(size-i>=sizeof(uint64_t)){
+            uint64_t w;
+            std::memcpy(&w,p+i,sizeof(w));
+            if((w&high)||((w-ones)&~w&high))break;
+            i+=sizeof(w);
+        }
+    }
     while(i<size){
         const uint8_t a=p[i++];
         if(a==0)return false;
