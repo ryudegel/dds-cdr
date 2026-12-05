@@ -327,3 +327,6 @@ Add independent generated Fast DDS 3 old/new schema cross-decode (APPENDABLE tai
 
 ## XCDR1 compatibility verified (aea20d7)
 CI 47460066988: OpenDDS Classic and Modern each 14/14 XCDR1 MUTABLE cross-decode, no exact bytes; Cyclone C 14/14 no exact, ISO C++ 14/14 with 2 exact. All 56 new conditions success, cumulative same-schema generated 936 conditions (770 exact, 166 semantic only). Standard writes unchanged, read profile explicit. Cyclone C optional and mutable union generator blockers remain and keep extension CI red. Fast DDS 3 generated/UDP run 47460066782 success; standard 47460066774 Linux, Windows and sanitizer passed; compare pending at observation. Archive 56 pass rows in evidence/xcdr1-legacy-profiles-20261205.csv. Conservative follow-up: OpenDDS legacy extended header outer flags cannot convey trustworthy schema MU; reject unknown long members too, do not infer optionality; strict mode unchanged. New regression test pending. This is not general schema evolution interoperability for OpenDDS legacy. No external repository writes, RTI deferred.
+
+## Evolution first compile correction
+6bbd69a run 47460205010: generated bounded string is Fast-CDR fixed_string and has no empty(); use size()==0. No evolution test execution yet. Standard CI 47460066774 confirmed 4/4 success. Retry pending.

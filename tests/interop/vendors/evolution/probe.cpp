@@ -63,7 +63,7 @@ template<class Old,class New,class OldPub,class NewPub>void evolution(dc::Extens
         auto old_source=source;old_source.newer=false;
         New new_out;Old old_out;
         auto cw_old=core_write(ext,e,old_source),cw_new=core_write(ext,e,source);
-        check(vendor_read<NewPub>(cw_old,new_out)&&new_out.tag()==source.tag&&new_out.text().empty(),"core old -> vendor new");
+        check(vendor_read<NewPub>(cw_old,new_out)&&new_out.tag()==source.tag&&new_out.text().size()==0,"core old -> vendor new");
         check(vendor_read<OldPub>(cw_new,old_out)&&old_out.tag()==source.tag,"core new -> vendor old");
         // Keep decode failure transactional at adapter object boundary.
         for(size_t trim:{size_t(1),size_t(4)}){
