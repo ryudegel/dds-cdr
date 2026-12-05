@@ -111,6 +111,7 @@ jobs:
             source /opt/OpenDDS/setenv.sh
             cmake -S tests/interop/vendors/mappings/opendds -B /tmp/mapping -DMODERN=${{ matrix.modern }} -DNETWORK_PROBES=ON -DCMAKE_BUILD_TYPE=Release
             cmake --build /tmp/mapping --target network_probe --parallel 2
+            rc=0
             for kind in FINAL APPENDABLE MUTABLE UNION; do
               timeout 100s bash -c "
                 /tmp/mapping/network_probe codec $kind -DCPSConfigFile tests/interop/vendors/mappings/opendds/rtps.ini & a=\$!
@@ -120,6 +121,7 @@ jobs:
                 wait \$a || rc=1
                 wait \$b || rc=1
                 exit \$rc
-              "
+              " || rc=1
             done
+            exit "$rc"
           '

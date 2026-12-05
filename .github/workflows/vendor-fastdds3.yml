@@ -34,4 +34,18 @@ jobs:
             find /tmp/generated -type f -print
             g++ -std=c++17 -O2 -Iinclude -Itests/interop/vendors -I/tmp/generated tests/interop/vendors/mappings/fastdds3/probe.cpp $(find /tmp/generated -type f \( -name "*.cxx" -o -name "*.cpp" \)) src/*.cpp -lfastdds -lfastcdr -pthread -o /tmp/probe
             /tmp/probe
+            g++ -std=c++17 -O2 -Iinclude -Itests/interop/vendors -I/tmp/generated tests/interop/vendors/mappings/fastdds3/network_probe.cpp $(find /tmp/generated -type f \( -name "*.cxx" -o -name "*.cpp" \)) src/*.cpp -lfastdds -lfastcdr -pthread -o /tmp/network
+            rc=0
+            for kind in FINAL APPENDABLE MUTABLE OPTIONAL UNION; do
+              timeout 100s bash -c "
+                /tmp/network codec $kind & a=\$!
+                /tmp/network vendor $kind & b=\$!
+                trap \"kill \$a \$b 2>/dev/null || true\" EXIT
+                result=0
+                wait \$a || result=1
+                wait \$b || result=1
+                exit \$result
+              " || rc=1
+            done
+            exit "$rc"
           '

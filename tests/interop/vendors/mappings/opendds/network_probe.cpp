@@ -8,6 +8,7 @@
 #include <dds/DCPS/transport/rtps_udp/RtpsUdp.h>
 #include <ace/Message_Block.h>
 #include <atomic>
+#include <algorithm>
 #include <chrono>
 #include <thread>
 #include <mutex>
@@ -48,7 +49,13 @@ template<Kind K>std::vector<uint8_t> encode_wire(const Value& x){
 }
 template<Kind K>void decode_wire(const std::vector<uint8_t>& wire,const Value& x){
     dc::Encapsulation h;
-    check(dc::inspect_encapsulation(wire.data(),wire.size(),dc::WireContext::RTPS,h,dc::RtpsOptionsPolicy::IGNORE_UNASSIGNED)&&h.version==v&&h.encoding==enc<K>(),"wire header");
+    const bool inspected=dc::inspect_encapsulation(wire.data(),wire.size(),dc::WireContext::RTPS,h,dc::RtpsOptionsPolicy::IGNORE_UNASSIGNED);
+    if(!inspected||h.version!=v||h.encoding!=enc<K>()){
+        std::cerr<<"OpenDDS wire header reject n="<<wire.size()<<" inspected="<<inspected<<" bytes=";
+        for(size_t i=0;i<std::min(wire.size(),size_t(16));++i)std::cerr<<unsigned(wire[i])<<",";
+        std::cerr<<std::endl;
+        check(false,"wire header");
+    }
     dc::CdrBuffer b(h.version,h.endian);
     check(b.borrow_input(wire.data(),wire.size())&&dc::read_encapsulation(b,dc::WireContext::RTPS,h,dc::RtpsOptionsPolicy::IGNORE_UNASSIGNED),"wire bind");
     const std::vector<uint8_t> raw(wire.begin()+b.position(),wire.begin()+b.position()+b.remaining());
@@ -84,6 +91,9 @@ public:
         for(const ACE_Message_Block* mb=s.sample_.get();mb;mb=mb->cont()){
             const auto* p=reinterpret_cast<const uint8_t*>(mb->rd_ptr());wire.insert(wire.end(),p,p+mb->length());
         }
+        std::cout<<"Recorder raw length="<<wire.size()<<" cdr_encap="<<s.header_.cdr_encapsulation_<<" byte_order="<<s.sample_byte_order_<<" prefix=";
+        for(size_t i=0;i<std::min(wire.size(),size_t(4));++i)std::cout<<unsigned(wire[i])<<",";
+        std::cout<<std::endl;
         std::lock_guard<std::mutex> lock(mutex);samples.push_back(std::move(wire));
     }
     bool pop(std::vector<uint8_t>& out){std::lock_guard<std::mutex> lock(mutex);if(samples.empty())return false;out=std::move(samples.front());samples.pop_front();return true;}

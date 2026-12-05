@@ -299,3 +299,7 @@ Add separate OpenDDS Classic and C++11 generated typed endpoint jobs against Rec
 
 ## Fast DDS 3 generator second correction
 f743694 run 47457875390: generated files now found; compilation fails because generator emits PubSubType only for structure topics, not bare union. Wrap FINAL union in FINAL structure, matching existing vendor fixture (no extra wire fields). No serialization result yet. CI pending.
+
+## Fast DDS 3 verified serialization and actual transport candidate
+8d15c589 run 47458100571 generated Fast DDS 3.1.2 XCDR2 native order 49/49 semantic cross-decodes, 42 exact bytes, 7 MUTABLE differing valid representations. Running total generated conditions 600/600 successful, 565 byte-exact, 35 semantic only. Add actual Fast DDS 3 generated typed endpoints and overriding TopicDataType test adapter, two independent processes and XCDR2 QoS, 43 each direction across five schemas, max 131073 chars. CI pending.
+OpenDDS first network run c00eb6a 47458038949: Classic and Modern both build and discover; Classic forward FINAL first 3 samples match; reverse both fail wire header, then typed peer times out. No full pass. Add raw header diagnostics and continue independent kinds; no compatibility waiver or core change. Cyclone C/ISO C++ and Fast DDS 2 network jobs rerun all successful. RTI deferred, no external publication.
