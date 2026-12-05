@@ -27,3 +27,6 @@ Claude old-candidate a63ef23 report received; read docs/reviews/claude/a63ef23-2
 
 ## 2026-12-05: Gemini split review packages
 Full ZIP analysis blocked on owner's Gemini side. Follow [split review manifest](docs/reviews/GEMINI_SPLIT_f3ab31e.md). Same pinned f3ab31e; four production-only TXT ZIPs covering all 21 production files; five optional test/benchmark-only TXT ZIPs. One upload/chat at a time, static review only; do not claim execution. GPT integrates module reports and cross-module contracts; preserve independent review gate, no Actions or external upload.
+
+## 2026-12-05: Owner clarification — Gemini full review is primary
+Owner clarified that Gemini's whole-package analysis was slow, not blocked; splitting is not required. Default to the comprehensive pinned f3ab31e review ZIP: https://github.com/ryudegel/dds-cdr/archive/1816943db6061ab0675925e1ef6402a67ee576cd.zip (snapshot 1816943). Preserve the nine split archives only as optional fallback or focused follow-up. Claude remains quota-conscious targeted review; prior a63ef23 report received, current candidate not yet independently signed off. GPT consolidates findings and validates actual execution evidence. No new Actions, external uploads, or production code changes; independent review gate unchanged. This supersedes the preceding split-first instruction.
