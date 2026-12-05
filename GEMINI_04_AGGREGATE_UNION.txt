@@ -1,0 +1,857 @@
+# Gemini 분할 독립 코드 리뷰 04/04 — AggregateCodec / MutableUnionReader
+원본 SHA: f3ab31ef81dc86513ce0d9da9c8d8fd88d51b704
+C++17, Linux/Windows x64, OMG DDS-XTypes 1.3. 이번 TXT만 검토하세요. 전체 ZIP이나 추가 파일을 요구하지 말고 미제공 구현·미실행 시험은 미검증으로 표시하세요. 다른 리뷰어 결론은 제공하지 않습니다.
+중점: FINAL/APPENDABLE/MUTABLE, optional/union, discriminator, unknown member/MU, duplicate IDs, short/extended length, sized/compact/reused-length members, schema evolution, callback contracts, rollback/exception, required member policy, nested limits/depth, budget 및 memory amplification. 표준 XTypes와 명시적 vendor compatibility profile을 구별하세요. 표준 원문 직접 확인과 추정을 구분하세요.
+결과: 최대 8개 중요한 발견, ID G04-xx, P0~P3, 원본 파일·함수·줄, 원인, 최소 재현 조건 또는 golden bytes, 기대/실제, 표준/계약 근거, 수정안, 확신도. 정상 코드 설명 생략. 미검토 범위 및 실제 실행 여부 표시. 소스 수정·외부 게시 금지. 다른 분할 결과는 GPT가 통합합니다.
+
+================ SOURCE: src/AggregateCodec.cpp (blob 8649658d0a4cfe445f5f5a48eb6a5e714314e055) ================
+#include "dds/cdr/AggregateCodec.h"
+#include "dds/cdr/Xcdr2Codec.h"
+#include "dds/cdr/Xcdr1Codec.h"
+#include "dds/cdr/ValueCodec.h"
+#include <utility>
+#include "dds/cdr/detail/MutableMemberTracker.h"
+#include <optional>
+#include <limits>
+namespace dds::cdr {
+namespace {
+bool valid_extensibility(Extensibility e) noexcept {
+    return e==Extensibility::FINAL||e==Extensibility::APPENDABLE||e==Extensibility::MUTABLE;
+}
+}
+bool AggregateCodec::write(CdrBuffer& b,Extensibility e,BodyCodec fn,void* ctx){
+    CdrBuffer::WriteTransaction tx(b);
+    if(!fn||!tx.valid()||!valid_extensibility(e))return false;
+    if(b.version()!=CdrVersion::XCDR2||e==Extensibility::FINAL)return tx.commit(fn(b,ctx));
+    size_t marker=0;
+    return tx.commit(Xcdr2Codec::begin_delimited(b,marker)&&fn(b,ctx)&&Xcdr2Codec::end_delimited(b,marker));
+}
+bool AggregateCodec::read(CdrBuffer& b,Extensibility e,BodyCodec fn,void* ctx){
+    CdrBuffer::ReadTransaction tx(b);
+    if(!b.depth_valid())return false;
+    
+    return tx.commit([&]()->bool{
+    if(!fn||!valid_extensibility(e))return false;
+    if(b.version()!=CdrVersion::XCDR2||e==Extensibility::FINAL)return fn(b,ctx);
+    size_t end=0;
+    if(!Xcdr2Codec::read_delimited_body(b,end))return false;
+    CdrBuffer::ScopedReadLimit guard(b,end);
+    if(!guard.valid()||!fn(b,ctx))return false;
+    return e==Extensibility::APPENDABLE?b.seek(end):b.position()==end;
+    }());
+}
+bool AggregateCodec::union_body(CdrBuffer& b,BodyCodec discriminator,BodyCodec branch,void* ctx){
+    return discriminator&&branch&&discriminator(b,ctx)&&branch(b,ctx);
+}
+bool AggregateCodec::write_union_body(CdrBuffer& b,BodyCodec disc,BodyCodec branch,void* ctx){
+    CdrBuffer::WriteTransaction tx(b);
+    return tx.valid()&&tx.commit(union_body(b,disc,branch,ctx));
+}
+bool AggregateCodec::read_union_body(CdrBuffer& b,BodyCodec disc,BodyCodec branch,void* ctx){
+    CdrBuffer::ReadTransaction tx(b);
+    return b.depth_valid()&&tx.commit(union_body(b,disc,branch,ctx));
+}
+bool AggregateCodec::write_selected_union(CdrBuffer& b,BranchSelector select,void* ctx){
+    CdrBuffer::WriteTransaction tx(b);
+    return tx.valid()&&tx.commit(selected_union(b,select,ctx));
+}
+bool AggregateCodec::read_selected_union(CdrBuffer& b,BranchSelector select,void* ctx){
+    CdrBuffer::ReadTransaction tx(b);
+    return b.depth_valid()&&tx.commit(selected_union(b,select,ctx));
+}
+bool AggregateCodec::write_optional(CdrBuffer& b,bool present,BodyCodec fn,void* ctx){
+    CdrBuffer::WriteTransaction tx(b);
+    if(!tx.valid())return false;
+    return tx.commit([&]()->bool{
+    return b.version()==CdrVersion::XCDR2&&(!present||fn)&&ValueCodec::write_bool(b,present)&&(!present||fn(b,ctx));
+    }());
+}
+bool AggregateCodec::read_optional(CdrBuffer& b,bool& present,BodyCodec fn,void* ctx){
+    if(b.aliases(&present,sizeof(present)))return false;
+    CdrBuffer::ReadTransaction tx(b);
+    if(!b.depth_valid())return false;
+    
+    bool p=false;
+    if(b.version()!=CdrVersion::XCDR2||!ValueCodec::read_bool(b,p)||(p&&(!fn||!fn(b,ctx)))||!tx.commit(true))return false;
+    present=p;return true;
+}
+bool AggregateCodec::read_mutable(CdrBuffer& b,MemberReader fn,void* ctx,const uint32_t* required,size_t required_count){
+    return read_mutable(b,fn,ctx,required,required_count,Xcdr1MutableProfile::STRICT);
+}
+bool AggregateCodec::read_mutable(CdrBuffer& b,MemberReader fn,void* ctx,const uint32_t* required,size_t required_count,Xcdr1MutableProfile profile){
+    if(!fn||(!required&&required_count))return false;
+    if(profile!=Xcdr1MutableProfile::STRICT&&profile!=Xcdr1MutableProfile::OPENDDS_LEGACY_USER_TYPE&&profile!=Xcdr1MutableProfile::PADDED_LENGTH)return false;
+    if(b.version()!=CdrVersion::XCDR1&&profile!=Xcdr1MutableProfile::STRICT)return false;
+    struct State {MemberReader fn;void* ctx;const uint32_t* required;size_t count;Xcdr1MutableProfile profile;};
+    auto body=[](CdrBuffer& buf,void* opaque)->bool{
+        auto& state=*static_cast<State*>(opaque);
+        const bool v2=buf.version()==CdrVersion::XCDR2;
+        detail::MutableMemberTracker members;
+        auto complete=[&](){return members.complete(state.required,state.count);};
+        while(!v2||buf.remaining()){
+            uint32_t id=0;bool mu=false;size_t end=0;
+            if(v2){MemberHeader h;if(!Xcdr2Codec::read_member_header(buf,h))return false;id=h.id;mu=h.must_understand;end=h.end;}
+            else{ParameterHeader h;if(!Xcdr1Codec::read_parameter_header(buf,h,state.profile==Xcdr1MutableProfile::OPENDDS_LEGACY_USER_TYPE?Xcdr1ParameterProfile::OPENDDS_LEGACY_USER_TYPE:Xcdr1ParameterProfile::STRICT))return false;if(h.sentinel)return complete();id=h.id;mu=h.must_understand;end=h.end;}
+            if(!buf.consume_elements(1))return false;
+            auto* handled=members.insert(id);
+            if(!handled)return false;
+            CdrBuffer::ScopedReadLimit guard(buf,end);
+            std::optional<CdrBuffer::ScopedOrigin> origin;
+            if(!v2)origin.emplace(buf);
+            if(!guard.valid())return false;
+            const size_t start=buf.position();
+            const auto result=state.fn(buf,id,state.ctx);
+            if(result==MemberResult::ERROR)return false;
+            if(result==MemberResult::UNKNOWN){if(mu||buf.position()!=start)return false;}
+            else {
+                const bool tail=result==MemberResult::HANDLED_APPENDABLE&&!v2;
+                if(result!=MemberResult::HANDLED&&result!=MemberResult::HANDLED_APPENDABLE)return false;
+                if(buf.position()!=end&&!tail){
+                    if(v2||state.profile!=Xcdr1MutableProfile::PADDED_LENGTH||buf.position()>end)return false;
+                    const size_t used=buf.position()-start;
+                    const size_t padding=(4-used%4)%4;
+                    if(!padding||end-buf.position()!=padding)return false;
+                    uint8_t bytes[3]={};
+                    if(!buf.read_bytes(bytes,padding))return false;
+                    for(size_t i=0;i<padding;++i)if(bytes[i]!=0)return false;
+                }
+                *handled=true;
+            }
+            if(!buf.seek(end))return false;
+        }
+        return complete();
+    };
+    State state{fn,ctx,required,required_count,profile};
+    return read(b,Extensibility::MUTABLE,body,&state);
+}
+bool AggregateCodec::selected_union(CdrBuffer& b,BranchSelector select,void* ctx){
+    BodyCodec branch=nullptr;
+    return select&&select(b,ctx,branch)&&(!branch||branch(b,ctx));
+}
+bool AggregateCodec::read_optional_xcdr1(CdrBuffer& b,uint32_t id,bool& present,BodyCodec fn,void* ctx){
+    return read_optional_xcdr1(b,id,present,fn,ctx,Xcdr1MemberTail::EXACT);
+}
+bool AggregateCodec::read_optional_xcdr1(CdrBuffer& b,uint32_t id,bool& present,BodyCodec fn,void* ctx,Xcdr1MemberTail tail){
+    if(b.aliases(&present,sizeof(present)))return false;
+    CdrBuffer::ReadTransaction tx(b);
+    if(!b.depth_valid())return false;
+    
+    bool p=false;
+    const bool ok=[&]()->bool{
+        ParameterHeader h;
+        if(b.version()!=CdrVersion::XCDR1||!Xcdr1Codec::read_parameter_header(b,h)||h.sentinel||h.id!=id)return false;
+        if(h.end==b.position())return true;
+        CdrBuffer::ScopedReadLimit guard(b,h.end);
+        CdrBuffer::ScopedOrigin origin(b);
+        if(!guard.valid()||!fn||!fn(b,ctx))return false;
+    if(b.position()!=h.end&&(tail!=Xcdr1MemberTail::APPENDABLE||!b.seek(h.end)))return false;
+        p=true;return true;
+    }();
+    if(!tx.commit(ok))return false;
+    present=p;return true;
+}
+bool AggregateCodec::write_optional_xcdr1(CdrBuffer& b,uint32_t id,bool present,uint32_t length,BodyCodec fn,void* ctx){
+    return write_optional_xcdr1(b,id,present,length,fn,ctx,false);
+}
+bool AggregateCodec::write_optional_xcdr1(CdrBuffer& b,uint32_t id,bool present,uint32_t length,BodyCodec fn,void* ctx,bool mu){
+    if(b.version()!=CdrVersion::XCDR1||(present&&(!fn||!length)))return false;
+    CdrBuffer::WriteTransaction tx(b);
+    if(!tx.valid()||!Xcdr1Codec::write_parameter_header(b,id,mu,present?length:0))return false;
+    const size_t start=b.position();
+    const bool ok=[&]{CdrBuffer::ScopedOrigin origin(b);return !present||(fn(b,ctx)&&b.position()-start==length);}();
+    return tx.commit(ok);
+}
+bool AggregateCodec::write_mutable_member(CdrBuffer& b,uint32_t id,bool mu,uint32_t length,BodyCodec fn,void* ctx){
+    return write_mutable_member_impl(b,id,mu,length,fn,ctx,false);
+}
+bool AggregateCodec::write_mutable_member_compact(CdrBuffer& b,uint32_t id,bool mu,uint32_t length,BodyCodec fn,void* ctx){
+    return write_mutable_member_impl(b,id,mu,length,fn,ctx,true);
+}
+bool AggregateCodec::write_mutable_member_impl(CdrBuffer& b,uint32_t id,bool mu,uint32_t length,BodyCodec fn,void* ctx,bool compact){
+    CdrBuffer::WriteTransaction tx(b);
+    if(!tx.valid()||!fn)return false;
+    const bool v1=b.version()==CdrVersion::XCDR1;
+    if(v1?!Xcdr1Codec::write_parameter_header(b,id,mu,length):!Xcdr2Codec::write_member_header(b,id,mu,compact?Xcdr2Codec::compact_length_code(length):uint8_t(4),length))return false;
+    const size_t start=b.position();
+    const bool ok=[&]{
+        std::optional<CdrBuffer::ScopedOrigin> origin;
+        if(v1)origin.emplace(b);
+        return fn(b,ctx)&&b.position()-start==length;
+    }();
+    return tx.commit(ok);
+}
+bool AggregateCodec::write_mutable_member_sized(CdrBuffer& b,uint32_t id,bool mu,BodyCodec fn,void* ctx){
+    CdrBuffer::WriteTransaction tx(b);
+    if(!tx.valid()||!fn||id>=0x0fffffffu)return false;
+    const bool v1=b.version()==CdrVersion::XCDR1;
+    // Reserve the final header form from the outset. No insertion or
+    // relocation of serialized payload, even when the length exceeds 64 KiB.
+    if(v1){
+        const uint32_t extended=b.endianness()==Endianness::LITTLE?0x00087f01u:0x7f010008u;
+        const uint32_t member=id|(mu?0x40000000u:0u);
+        const uint32_t zero=0;
+        if(!b.write_scalar(&extended,4)||!b.write_scalar(&member,4)||!b.write_scalar(&zero,4))return false;
+    }else if(!Xcdr2Codec::write_member_header(b,id,mu,4,0))return false;
+    const size_t start=b.position();
+    const bool ok=[&]{
+        std::optional<CdrBuffer::ScopedOrigin> origin;
+        if(v1)origin.emplace(b);
+        return fn(b,ctx);
+    }();
+    if(!ok||b.position()<start)return false;
+    const size_t length=b.position()-start;
+    if(length>std::numeric_limits<uint32_t>::max())return false;
+    return tx.commit(b.patch_u32(start-4,static_cast<uint32_t>(length)));
+}
+bool AggregateCodec::write_mutable_member_reused_length(CdrBuffer& b,uint32_t id,bool mu,uint8_t lc,BodyCodec fn,void* ctx){
+    if(b.version()!=CdrVersion::XCDR2||lc<5||lc>7||!fn)return false;
+    CdrBuffer::WriteTransaction tx(b);
+    if(!tx.valid()||!Xcdr2Codec::write_member_header(b,id,mu,lc))return false;
+    const size_t start=b.position();
+    if(!fn(b,ctx)||b.position()<start||b.position()-start<4)return false;
+    const auto* p=b.bytes().data()+start;
+    uint32_t count=0;
+    for(unsigned i=0;i<4;++i){
+        const unsigned shift=8u*(b.endianness()==Endianness::LITTLE?i:3u-i);
+        count|=static_cast<uint32_t>(p[i])<<shift;
+    }
+    const size_t width=lc==5?1u:lc==6?4u:8u;
+    const size_t payload=b.position()-start-4;
+    // Division first: avoid multiplication overflow on 32-bit targets.
+    return tx.commit(payload%width==0&&payload/width==count);
+}
+bool AggregateCodec::write_mutable_union(CdrBuffer& b,BodyCodec disc,uint32_t dl,UnionSelector select,uint32_t bl,void* ctx){
+    return write_mutable_union(b,disc,dl,select,bl,ctx,false);
+}
+bool AggregateCodec::write_mutable_union(CdrBuffer& b,BodyCodec disc,uint32_t dl,UnionSelector select,uint32_t bl,void* ctx,bool mu){
+    if(!disc||!select)return false;
+    CdrBuffer::WriteTransaction tx(b);
+    if(!tx.valid())return false;
+    size_t marker=0;
+    const bool v2=b.version()==CdrVersion::XCDR2;
+    if(v2&&!Xcdr2Codec::begin_delimited(b,marker))return false;
+    if(!write_mutable_member(b,0,true,dl,disc,ctx))return false;
+    uint32_t id=0;BodyCodec branch=nullptr;
+    if(!select(ctx,id,branch)||(branch&&(!id||!write_mutable_member(b,id,mu,bl,branch,ctx))))return false;
+    return tx.commit(v2?Xcdr2Codec::end_delimited(b,marker):Xcdr1Codec::write_sentinel(b));
+}
+bool AggregateCodec::write_mutable_union_sized(CdrBuffer& b,BodyCodec disc,uint32_t dl,UnionSelector select,void* ctx,bool mu){
+    if(!disc||!select)return false;
+    CdrBuffer::WriteTransaction tx(b);
+    if(!tx.valid())return false;
+    size_t marker=0;
+    const bool v2=b.version()==CdrVersion::XCDR2;
+    if(v2&&!Xcdr2Codec::begin_delimited(b,marker))return false;
+    if(!write_mutable_member_compact(b,0,true,dl,disc,ctx))return false;
+    uint32_t id=0;BodyCodec branch=nullptr;
+    if(!select(ctx,id,branch)||(branch&&(!id||!write_mutable_member_sized(b,id,mu,branch,ctx))))return false;
+    return tx.commit(v2?Xcdr2Codec::end_delimited(b,marker):Xcdr1Codec::write_sentinel(b));
+}
+
+}
+================ END SOURCE: src/AggregateCodec.cpp ================
+
+================ SOURCE: src/MutableUnionReader.cpp (blob e6871dd3b2b1233d404f599adcc288aca20faba2) ================
+#include "dds/cdr/AggregateCodec.h"
+#include "dds/cdr/Xcdr1Codec.h"
+#include "dds/cdr/Xcdr2Codec.h"
+#include <array>
+#include <optional>
+#include <unordered_map>
+
+namespace dds::cdr {
+namespace {
+struct MemberRange {
+    uint32_t id;
+    bool must_understand;
+    size_t start,end;
+};
+
+// Typical unions have only two members. Keep the common case inline;
+// allocate a hash table only when the inline capacity is exceeded.
+class MemberIndex {
+    static constexpr size_t inline_capacity=8;
+    std::array<MemberRange,inline_capacity> local_{};
+    size_t used_=0;
+    std::optional<std::unordered_map<uint32_t,MemberRange>> extra_;
+public:
+    const MemberRange* find(uint32_t id) const {
+        for(size_t i=0;i<used_;++i)if(local_[i].id==id)return &local_[i];
+        if(extra_){
+            const auto it=extra_->find(id);
+            if(it!=extra_->end())return &it->second;
+        }
+        return nullptr;
+    }
+    bool insert(MemberRange member){
+        if(find(member.id))return false;
+        if(used_<inline_capacity)local_[used_++]=member;
+        else {
+            if(!extra_)extra_.emplace();
+            extra_->emplace(member.id,member);
+        }
+        return true;
+    }
+};
+
+bool decode_member(CdrBuffer& b,const MemberRange& member,BodyCodec codec,void* ctx,Xcdr1MemberTail tail=Xcdr1MemberTail::EXACT){
+    if(!b.seek(member.start))return false;
+    CdrBuffer::ScopedReadLimit limit(b,member.end);
+    if(!limit.valid())return false;
+    std::optional<CdrBuffer::ScopedOrigin> origin;
+    if(b.version()==CdrVersion::XCDR1)origin.emplace(b);
+    return codec(b,ctx)&&(b.position()==member.end||
+        (b.version()==CdrVersion::XCDR1&&tail==Xcdr1MemberTail::APPENDABLE&&b.seek(member.end)));
+}
+struct UnionReadState {
+    BodyCodec discriminator;
+    AggregateCodec::UnionSelector select;
+    void* context;
+    MutableUnionReadOptions options;
+    bool branch_present=false;
+};
+bool read_union_body_indexed(CdrBuffer& b,void* opaque){
+    auto& state=*static_cast<UnionReadState*>(opaque);
+    const bool v2=b.version()==CdrVersion::XCDR2;
+    MemberIndex members;
+    size_t required_branch_members=0;
+    // Scan all headers exactly once. Member data is skipped, not copied.
+    while(!v2||b.remaining()){
+        MemberRange member{};
+        if(v2){
+            MemberHeader h;
+            if(!Xcdr2Codec::read_member_header(b,h))return false;
+            member={h.id,h.must_understand,b.position(),h.end};
+        }else{
+            ParameterHeader h;
+            if(!Xcdr1Codec::read_parameter_header(b,h))return false;
+            if(h.sentinel)break;
+            member={h.id,h.must_understand,b.position(),h.end};
+        }
+        if(!b.consume_elements(1)||!members.insert(member)||!b.seek(member.end))return false;
+        if(member.id!=0&&member.must_understand&&++required_branch_members>1)return false;
+    }
+    const size_t finish=b.position();
+    const auto* disc=members.find(0);
+    if(!disc||!decode_member(b,*disc,state.discriminator,state.context))return false;
+    uint32_t id=0;
+    BodyCodec branch=nullptr;
+    if(!state.select(state.context,id,branch)||(branch&&id==0))return false;
+    const auto* selected=branch?members.find(id):nullptr;
+    if(branch&&!selected&&!state.options.allow_missing_selected)return false;
+    // The discriminator and the selected branch are the only understood members.
+    if(required_branch_members!=(selected&&selected->must_understand?size_t(1):size_t(0)))return false;
+    if(selected&&!decode_member(b,*selected,branch,state.context,state.options.selected_tail))return false;
+    if(!b.seek(finish))return false;
+    state.branch_present=selected!=nullptr;
+    return true;
+}
+}
+bool AggregateCodec::read_mutable_union(CdrBuffer& b,BodyCodec discriminator,UnionSelector select,void* ctx){
+    bool branch_present=false;
+    return read_mutable_union(b,discriminator,select,ctx,{},branch_present);
+}
+bool AggregateCodec::read_mutable_union(CdrBuffer& b,BodyCodec discriminator,UnionSelector select,void* ctx,
+                                         MutableUnionReadOptions options,bool& branch_present){
+    if(!discriminator||!select||b.aliases(&branch_present,sizeof(branch_present)))return false;
+    UnionReadState state{discriminator,select,ctx,options,false};
+    // Aggregate::read provides the transaction and the XCDR2 DHEADER boundary.
+    if(!read(b,Extensibility::MUTABLE,read_union_body_indexed,&state))return false;
+    branch_present=state.branch_present;
+    return true;
+}
+}
+================ END SOURCE: src/MutableUnionReader.cpp ================
+
+================ SOURCE: include/dds/cdr/AggregateCodec.h (blob dc3884788b8f6de7f8f0bdc45e806bae42e7a7e7) ================
+#pragma once
+#include "CdrBuffer.h"
+#include "Xcdr1Codec.h"
+namespace dds::cdr {
+enum class Extensibility { FINAL, APPENDABLE, MUTABLE };
+using BodyCodec=bool (*)(CdrBuffer&,void*);
+// HANDLED_APPENDABLE opts into skipping a bounded XCDR1 APPENDABLE tail.
+// XCDR2 accepts it only when the member was consumed exactly.
+enum class MemberResult { HANDLED, UNKNOWN, ERROR, HANDLED_APPENDABLE };
+enum class Xcdr1MemberTail { EXACT, APPENDABLE };
+// Opt-in only; never negotiate from untrusted sample bytes. Legacy padding
+// applies solely to known, fully decoded XCDR1 mutable structure members.
+enum class Xcdr1MutableProfile { STRICT, OPENDDS_LEGACY_USER_TYPE, PADDED_LENGTH };
+
+struct MutableUnionReadOptions {
+    Xcdr1MemberTail selected_tail=Xcdr1MemberTail::EXACT;
+    // Only when the writer schema confirms the discriminator had no active branch.
+    bool allow_missing_selected=false;
+};
+using MemberReader=MemberResult (*)(CdrBuffer&,uint32_t,void*);
+using BranchSelector=bool (*)(CdrBuffer&,void*,BodyCodec&);
+class AggregateCodec {
+public:
+    // Mutable bodies own member iteration, unknown-member policy and XCDR1 sentinel.
+    static bool write(CdrBuffer&,Extensibility,BodyCodec,void*);
+    static bool read(CdrBuffer&,Extensibility,BodyCodec,void*);
+    // Direction-specific transactional union bodies; callbacks publish external state separately.
+    static bool write_union_body(CdrBuffer&,BodyCodec,BodyCodec,void*);
+    static bool read_union_body(CdrBuffer&,BodyCodec,BodyCodec,void*);
+    static bool write_selected_union(CdrBuffer&,BranchSelector,void*);
+    static bool read_selected_union(CdrBuffer&,BranchSelector,void*);
+    // Legacy raw helpers require a caller-owned transaction.
+    // Discriminator callback selects the active branch in context.
+    static bool union_body(CdrBuffer&,BodyCodec discriminator,BodyCodec branch,void*);
+    // XCDR2 plain/delimited optional presence, not mutable member omission.
+    static bool write_mutable_member(CdrBuffer&,uint32_t id,bool mu,uint32_t length,BodyCodec,void*);
+    // Explicit opt-in for schema-known fixed-size members; same length contract.
+    // XCDR2 uses LC0..3 when possible; XCDR1 is unchanged.
+    static bool write_mutable_member_compact(CdrBuffer&,uint32_t id,bool mu,uint32_t length,BodyCodec,void*);
+    // Single-pass variable body: XCDR1 extended PID, XCDR2 LC4.
+    // Body is called once; patch actual length after successful encoding.
+    // XCDR1 always uses the extended header, even for small members.
+    // Size parity: CdrSizeCalculator::sized_member_header(id), then body
+    // with a member-local ScopedOrigin for XCDR1.
+    static bool write_mutable_member_sized(CdrBuffer&,uint32_t id,bool mu,BodyCodec,void*);
+    // XCDR2 only: schema-selected LC5/6/7, reusing the body's first
+    // uint32 as NEXTINT. Verify exact encoded length before commit.
+    static bool write_mutable_member_reused_length(CdrBuffer&,uint32_t id,bool mu,uint8_t lc,BodyCodec,void*);
+    // Discriminator id is zero. Selector supplies the active branch id and codec.
+    using UnionSelector=bool (*)(void*,uint32_t&,BodyCodec&);
+    static bool write_mutable_union(CdrBuffer&,BodyCodec discriminator,uint32_t discriminator_length,UnionSelector,uint32_t branch_length,void*);
+    // Explicit branch MU from the selected writer-side schema; legacy overload uses false.
+    static bool write_mutable_union(CdrBuffer&,BodyCodec discriminator,uint32_t discriminator_length,UnionSelector,uint32_t branch_length,void*,bool branch_must_understand);
+    // Single-pass variable selected branch; fixed discriminator length is
+    // schema-known. XCDR2 discriminator uses compact header, branch uses sized
+    // LC4 (XCDR1 extended PID). Existing union overloads are unchanged.
+    static bool write_mutable_union_sized(CdrBuffer&,BodyCodec discriminator,uint32_t discriminator_length,UnionSelector,void*,bool branch_must_understand=false);
+    static bool read_mutable_union(CdrBuffer&,BodyCodec discriminator,UnionSelector,void*);
+    // On success, reports whether the selected reader branch was on the wire.
+    static bool read_mutable_union(CdrBuffer&,BodyCodec discriminator,UnionSelector,void*,
+                                   MutableUnionReadOptions,bool& branch_present);
+    static bool read_mutable(CdrBuffer&,MemberReader,void*,const uint32_t* required=nullptr,size_t required_count=0);
+    static bool read_mutable(CdrBuffer&,MemberReader,void*,const uint32_t*,size_t,Xcdr1MutableProfile);
+    static bool selected_union(CdrBuffer&,BranchSelector,void*);
+    static bool read_optional_xcdr1(CdrBuffer&,uint32_t id,bool& present,BodyCodec,void*);
+    static bool read_optional_xcdr1(CdrBuffer&,uint32_t id,bool& present,BodyCodec,void*,Xcdr1MemberTail);
+    static bool write_optional_xcdr1(CdrBuffer&,uint32_t id,bool present,uint32_t length,BodyCodec,void*);
+    static bool write_optional_xcdr1(CdrBuffer&,uint32_t id,bool present,uint32_t length,BodyCodec,void*,bool must_understand);
+    static bool write_optional(CdrBuffer&,bool present,BodyCodec,void*);
+    static bool read_optional(CdrBuffer&,bool& present,BodyCodec,void*);
+private:
+    static bool write_mutable_member_impl(CdrBuffer&,uint32_t,bool,uint32_t,BodyCodec,void*,bool compact);
+};
+}
+================ END SOURCE: include/dds/cdr/AggregateCodec.h ================
+
+================ SOURCE: include/dds/cdr/detail/MutableMemberTracker.h (blob a1abe5ee92d89a8f636334c86b7753736a438fe4) ================
+#pragma once
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <unordered_map>
+namespace dds::cdr::detail {
+// Store both duplicate-detection and handled state in one index. Up to 32
+// distinct members need no dynamic allocation. Keep overflow hashed so an
+// adversarially large mutable sample does not induce a quadratic full scan.
+// Entries are local to one aggregate read, not shared across nested callbacks.
+class MutableMemberTracker {
+    static constexpr std::size_t inline_capacity=32;
+    struct Entry {uint32_t id;bool handled;};
+    std::array<Entry,inline_capacity> local_;
+    std::size_t used_=0;
+    std::optional<std::unordered_map<uint32_t,bool>> extra_;
+    const bool* find(uint32_t id) const {
+        for(std::size_t i=0;i<used_;++i)
+            if(local_[i].id==id)return &local_[i].handled;
+        if(extra_){
+            const auto it=extra_->find(id);
+            if(it!=extra_->end())return &it->second;
+        }
+        return nullptr;
+    }
+public:
+    // nullptr denotes duplicate, not an unhandled entry.
+    bool* insert(uint32_t id){
+        for(std::size_t i=0;i<used_;++i)if(local_[i].id==id)return nullptr;
+        if(used_<inline_capacity){
+            local_[used_]={id,false};
+            return &local_[used_++].handled;
+        }
+        if(!extra_)extra_.emplace();
+        const auto entry=extra_->emplace(id,false);
+        return entry.second?&entry.first->second:nullptr;
+    }
+    bool complete(const uint32_t* required,std::size_t count) const {
+        for(std::size_t i=0;i<count;++i){
+            const auto* entry=find(required[i]);
+            if(!entry||!*entry)return false;
+        }
+        return true;
+    }
+};
+}
+================ END SOURCE: include/dds/cdr/detail/MutableMemberTracker.h ================
+
+================ SOURCE: include/dds/cdr/Xcdr1Codec.h (blob 1b77d6a39b963f769c1e61313177fd51650fdcdb) ================
+#pragma once
+#include "CdrBuffer.h"
+namespace dds::cdr {
+// Explicitly selected for a trusted, identified legacy user-type writer.
+enum class Xcdr1ParameterProfile { STRICT, OPENDDS_LEGACY_USER_TYPE };
+struct ParameterHeader { uint32_t id=0; bool must_understand=false; bool sentinel=false; size_t end=0; };
+class Xcdr1Codec {
+public:
+    static bool write_parameter_header(CdrBuffer&,uint32_t id,bool mu,uint32_t length);
+    static bool write_sentinel(CdrBuffer&);
+    // Skip PID_IGNORE and unknown non-MU implementation/OMG-reserved short
+    // parameters (or implementation-specific extended members), charging each
+    // skipped header to the decode budget. Unknown required extensions fail.
+    // Built-in discovery PID=1 and unspecified extended flag bits are not enabled.
+    static bool read_parameter_header(CdrBuffer&,ParameterHeader&);
+    static bool read_parameter_header(CdrBuffer&,ParameterHeader&,Xcdr1ParameterProfile);
+    static bool write_plain_header(CdrBuffer&,Endianness);
+    static bool read_plain_header(CdrBuffer&,Endianness&);
+    static bool read_plain_header(CdrBuffer&,Endianness&,RtpsOptionsPolicy);
+};
+}
+================ END SOURCE: include/dds/cdr/Xcdr1Codec.h ================
+
+================ SOURCE: include/dds/cdr/Xcdr2Codec.h (blob 39e677cfba07a8c754c7cd54d562691f66ae7b2d) ================
+#pragma once
+#include "CdrBuffer.h"
+namespace dds::cdr {
+struct MemberHeader { uint32_t id=0; bool must_understand=false; uint8_t length_code=0; size_t end=0; };
+class Xcdr2Codec {
+public:
+    static bool begin_delimited(CdrBuffer&,size_t& marker);
+    static bool end_delimited(CdrBuffer&,size_t marker);
+    static bool read_delimited(CdrBuffer&,size_t& end);
+    static constexpr uint8_t compact_length_code(uint32_t length) noexcept {
+        return length==1?0:length==2?1:length==4?2:length==8?3:4;
+    }
+    static bool write_member_header(CdrBuffer&,uint32_t id,bool must_understand,uint8_t lc,uint32_t length=0);
+    static bool read_member_header(CdrBuffer&,MemberHeader&);
+private:
+    friend class AggregateCodec;
+    friend class CollectionCodec;
+    // Caller owns the active read transaction and must roll back on failure.
+    // Used only for an internal DHEADER, not a nested schema operation.
+    static bool read_delimited_body(CdrBuffer&,size_t& end);
+};
+}
+================ END SOURCE: include/dds/cdr/Xcdr2Codec.h ================
+
+================ SOURCE: include/dds/cdr/ValueCodec.h (blob 870a7f8384ca26bcfe550b5c86bda384c1ea03bc) ================
+#pragma once
+#include "CdrBuffer.h"
+#include <string>
+#include <array>
+namespace dds::cdr {
+class ValueCodec {
+public:
+    // Canonical IEEE binary128 bits, most significant byte first.
+    using Float128=std::array<uint8_t,16>;
+    using AliasBody=bool (*)(CdrBuffer&,void*);
+    static bool write_float128(CdrBuffer&,const Float128&);
+    static bool read_float128(CdrBuffer&,Float128&);
+    // Arrays of canonical MSB-first IEEE binary128 values; no length prefix.
+    // Same alignment and alias/bounds contract as the primitive array engine.
+    static bool write_float128_array(CdrBuffer&,const Float128*,size_t count);
+    static bool read_float128_array(CdrBuffer&,Float128*,size_t count);
+    static bool write_enum(CdrBuffer&,int32_t,unsigned bit_bound);
+    static bool read_enum(CdrBuffer&,int32_t&,unsigned bit_bound);
+    // Encode rejects out-of-bound API values; decode ignores unused wire bits.
+    static bool write_bitmask(CdrBuffer&,uint64_t,unsigned bit_bound);
+    static bool read_bitmask(CdrBuffer&,uint64_t&,unsigned bit_bound);
+    static bool write_alias(CdrBuffer&,AliasBody,void*);
+    static bool read_alias(CdrBuffer&,AliasBody,void*);
+    static bool write_bool(CdrBuffer&,bool);
+    static bool read_bool(CdrBuffer&,bool&);
+    // Standard string codecs require valid UTF-8/UTF-16. Narrow bound is
+    // bytes, wide bound is UTF-16 code units (adapter owns IDL bound policy).
+    // Wide strings reject leading FEFF/FFFE and trailing NUL as wire markers;
+    // interior NUL/FEFF are data. Narrow strings reject embedded NUL.
+    static bool write_wstring(CdrBuffer&,const std::u16string&,size_t bound);
+    static bool read_wstring(CdrBuffer&,std::u16string&,size_t bound);
+    static bool write_string(CdrBuffer&,const std::string&,size_t bound);
+    static bool read_string(CdrBuffer&,std::string&,size_t bound);
+    // Explicit legacy XCDR1/Classic CDR octet-string compatibility.
+    // Byte bound, required final NUL, no embedded NUL; no transcoding.
+    // Not an OMG XTypes UTF-8 codec. XCDR2 rejects this opt-in.
+    static bool write_raw_string(CdrBuffer&,const std::string&,size_t bound);
+    static bool read_raw_string(CdrBuffer&,std::string&,size_t bound);
+    // Raw primitive array/sequence elements are host-endian byte representations,
+    // including width=16. Use the typed Float128 APIs for canonical MSB-first bits.
+    static bool write_primitive_array(CdrBuffer&,const void*,size_t count,size_t width);
+    static bool read_primitive_array(CdrBuffer&,void*,size_t count,size_t width);
+    static bool write_primitive_sequence(CdrBuffer&,const void*,size_t count,size_t width,size_t bound);
+    // Reuse destination capacity after complete validation; growth is staged.
+    // Failure leaves destination unchanged. Outer transaction rollback does not
+    // undo publication to caller-owned output; use decode_atomic staging.
+    static bool read_primitive_sequence(CdrBuffer&,std::vector<uint8_t>&,size_t width,size_t bound);
+private:
+    static bool write_string_impl(CdrBuffer&,const std::string&,size_t,bool utf8);
+    static bool read_string_impl(CdrBuffer&,std::string&,size_t,bool utf8);
+};
+}
+================ END SOURCE: include/dds/cdr/ValueCodec.h ================
+
+================ SOURCE: include/dds/cdr/CdrBuffer.h (blob 583923baaa547ab6be26c28b8e1a4de8a3923a0e) ================
+#pragma once
+#include <cstdint>
+#include <cstddef>
+#include <vector>
+#include <array>
+#include <cassert>
+#include <type_traits>
+#include <utility>
+#include <memory>
+#include "detail/DecodeBudget.h"
+namespace dds::cdr {
+enum class Endianness : uint8_t { LITTLE, BIG };
+enum class CdrVersion : uint8_t { XCDR1, XCDR2 };
+enum class WireContext : uint8_t;
+enum class Encoding : uint8_t;
+enum class RtpsOptionsPolicy : uint8_t;
+struct Encapsulation;
+class CdrBuffer {
+public:
+    explicit CdrBuffer(CdrVersion version, Endianness endian, size_t limit = 64u*1024u*1024u);
+    CdrBuffer(const CdrBuffer&)=delete;
+    CdrBuffer& operator=(const CdrBuffer&)=delete;
+    bool idle() const noexcept {return !read_depth_&&!write_depth_&&!origin_depth_&&limits_.empty();}
+    // Idle only; shrink the active sample boundary, never expand it until reset/rebind.
+    bool set_payload_end(size_t end) noexcept;
+    // Depth limits active transactions and read-limit scopes independently;
+    // not an IDL schema-depth limit. Internal DHEADER parsing shares its
+    // containing transaction. Adapters enforce schema depth separately.
+    // Legacy shared element budget (including primitive sequence counts).
+    bool configure_decode_limits(size_t max_elements,size_t max_depth) noexcept;
+    // Independent callback/member count and dynamic payload byte budgets.
+    // Strings charge encoded payload bytes (narrow includes terminator).
+    // Legacy shared mode preserves element counting and uses the buffer byte
+    // limit for cumulative string bytes, independent of primitive counts.
+    bool configure_decode_budgets(size_t callback_elements,size_t bulk_bytes,size_t max_depth) noexcept;
+    bool depth_valid() const noexcept {return !write_depth_&&read_depth_<=max_depth_;}
+    bool consume_elements(size_t n) noexcept;
+    // Array source/destination must not alias the internal buffer.
+    bool write_array(const void*,size_t count,size_t width);
+    bool read_array(void*,size_t count,size_t width);
+    // Scalar source/destination must not alias internal storage, including spare capacity.
+    bool write_scalar(const void* value, size_t width);
+    bool read_scalar(void* value, size_t width);
+    bool write_bytes(const uint8_t* value, size_t count);
+    bool read_bytes(uint8_t* value, size_t count);
+    // Copy input into owned storage; retain capacity for reuse. Valid self-subranges supported.
+    bool load(const uint8_t* value, size_t count);
+    // Non-owning, read-only sample. Caller must keep the entire input alive and
+    // immutable until replaced/reset or this buffer is destroyed. No copy.
+    // Rejects overlap with owned storage; nullptr is allowed only at size zero.
+    bool borrow_input(const uint8_t* value,size_t count) noexcept;
+    bool is_borrowed() const noexcept {return borrowed_;}
+    // Active sample storage (owned or borrowed), including encapsulation.
+    // Pointers are valid only under the storage lifetime contract.
+    const uint8_t* input_data() const noexcept {return borrowed_?borrowed_data_:data_.data();}
+    size_t input_size() const noexcept {return borrowed_?borrowed_size_:data_.size();}
+    // Reserve total output capacity (not additional bytes); idle append position only.
+    // These operations may throw on allocation failure, like write_bytes.
+    bool reserve_output(size_t capacity);
+    // Exchange a completed owned sample with a caller vector, then clear the
+    // incoming storage and reset sample state. On an empty buffer, this adopts
+    // the caller's reusable capacity. Caller receives the previous sample.
+    // No byte copy/allocation. Idle append position only; borrowed mode denied.
+    // The caller's previous contents are discarded on success, not on failure.
+    bool exchange_output(std::vector<uint8_t>& output) noexcept;
+    // Reset all sample state; retain configured limits and storage capacity.
+    bool reset_output() noexcept;
+    // Reset sample state and release owned byte storage. Idle only.
+    bool release_storage() noexcept;
+    CdrVersion version() const noexcept { return version_; }
+    Endianness endianness() const noexcept { return endian_; }
+    // Idle-only raw reset; nested bodies must use ScopedOrigin. A raw reset
+    // during a transaction or scoped guard has no effect.
+    void reset_origin() noexcept;
+    // Owned bytes only. Empty in borrowed mode; use input_data/input_size for readers.
+    const std::vector<uint8_t>& bytes() const noexcept;
+    size_t position() const noexcept;
+    size_t remaining() const noexcept;
+    bool seek(size_t pos) noexcept;
+    bool push_read_limit(size_t end);
+    void pop_read_limit() noexcept;
+    bool patch_u32(size_t pos, uint32_t value);
+    // All guards must be destroyed in reverse construction order and before the buffer.
+    // Commit only after nested guards have been destroyed.
+    class ReadTransaction {
+    public:
+        explicit ReadTransaction(CdrBuffer& b) noexcept;
+        ~ReadTransaction();
+        bool commit(bool success) noexcept;
+        ReadTransaction(const ReadTransaction&)=delete;
+        ReadTransaction& operator=(const ReadTransaction&)=delete;
+    private:
+        CdrBuffer& b_; size_t pos_,origin_,payload_end_,floor_,depth_,origin_depth_,read_depth_; detail::DecodeBudget::Snapshot budget_; bool active_=true;
+    };
+    // Decode into an isolated staging object; publish only after buffer commit.
+    // Top-level only: an outer rollback cannot undo publication to destination.
+    // Decoder must not mutate external state. Use an owning, non-aliasing T.
+    // Direct object overlap is checked; indirect allocations owned by T must
+    // not overlap the input (the generic template cannot inspect ownership).
+    template<class T,class Decoder>
+    bool decode_atomic(T& destination,Decoder&& decoder) {
+        static_assert(std::is_nothrow_swappable_v<T>,"atomic publication requires noexcept swap");
+        if(!idle()||aliases(std::addressof(destination),sizeof(destination)))return false;
+        ReadTransaction tx(*this);
+        if(!depth_valid())return false;
+        T staging{};
+        if(!tx.commit(std::forward<Decoder>(decoder)(*this,staging)))return false;
+        using std::swap;
+        swap(destination,staging);
+        return true;
+    }
+    class ScopedOrigin {
+    public:
+        explicit ScopedOrigin(CdrBuffer& b) noexcept;
+        ~ScopedOrigin();
+        ScopedOrigin(const ScopedOrigin&)=delete;
+        ScopedOrigin& operator=(const ScopedOrigin&)=delete;
+    private:
+        CdrBuffer& b_; size_t origin_;
+    };
+    // Append-only transaction: callbacks must not patch earlier bytes or load a new buffer.
+    class WriteTransaction {
+    public:
+        explicit WriteTransaction(CdrBuffer& b) noexcept;
+        ~WriteTransaction();
+        bool valid() const noexcept;
+        bool commit(bool success) noexcept;
+        WriteTransaction(const WriteTransaction&)=delete;
+        WriteTransaction& operator=(const WriteTransaction&)=delete;
+    private:
+        CdrBuffer& b_; size_t pos_,origin_,floor_,origin_depth_,write_depth_; bool active_,valid_;
+    };
+    class ScopedReadLimit {
+    public:
+        ScopedReadLimit(CdrBuffer& b,size_t end);
+        ~ScopedReadLimit();
+        ScopedReadLimit(const ScopedReadLimit&)=delete;
+        ScopedReadLimit& operator=(const ScopedReadLimit&)=delete;
+        bool valid() const noexcept;
+    private:
+        CdrBuffer& b_;
+        bool active_;
+        size_t depth_,floor_;
+    };
+private:
+    struct Limit {size_t start,end;};
+    // Common shallow nesting needs no heap allocation. Overflow storage is retained
+    // across pops and loads. Only push_back may allocate.
+    class LimitStack {
+        static constexpr size_t inline_count=4;
+        std::array<Limit,inline_count> local_{};
+        std::vector<Limit> overflow_;
+        size_t size_=0;
+    public:
+        bool empty() const noexcept {return size_==0;}
+        size_t size() const noexcept {return size_;}
+        const Limit& back() const noexcept {
+            assert(size_);
+            return size_<=inline_count?local_[size_-1]:overflow_[size_-inline_count-1];
+        }
+        void push_back(Limit v){
+            if(size_<inline_count)local_[size_]=v;
+            else {
+                const size_t i=size_-inline_count;
+                if(i==overflow_.size())overflow_.push_back(v);
+                else overflow_[i]=v;
+            }
+            ++size_;
+        }
+        void resize(size_t n) noexcept {assert(n<=size_);size_=n;}
+        void pop_back() noexcept {assert(size_);--size_;}
+        void clear() noexcept {size_=0;}
+    };
+    LimitStack limits_;
+    size_t payload_end_=SIZE_MAX, patch_floor_=0, limit_floor_=0;
+    size_t read_depth_=0, write_depth_=0, origin_depth_=0;
+    size_t max_depth_=128;
+    detail::DecodeBudget budget_;
+    // Only framing may change the sample boundary within a read transaction.
+    friend bool write_encapsulation(CdrBuffer&,Encoding,WireContext);
+    friend bool read_encapsulation(CdrBuffer&,WireContext,Encapsulation&);
+    friend bool read_encapsulation(CdrBuffer&,WireContext,Encapsulation&,RtpsOptionsPolicy);
+    friend class AggregateCodec;
+    friend class Xcdr1Codec;
+    friend class Xcdr2Codec;
+    friend class CollectionCodec;
+    friend class ValueCodec; // Composite source validation and bulk sequence charging.
+    bool consume_bulk_sequence(size_t count,size_t bytes) noexcept;
+    bool consume_string_bytes(size_t bytes) noexcept;
+    bool aliases_owned(const void*,size_t) const noexcept;
+    bool aliases(const void*,size_t) const noexcept;
+    void reset_sample_state() noexcept;
+    bool padding(size_t width, size_t& pad) const noexcept;
+    bool swap_needed() const noexcept;
+    // Shared array engine; reverse each element iff the caller's representation
+    // differs from the wire order. Only typed codecs may override host order.
+    bool write_array_ordered(const void*,size_t count,size_t width,bool reverse);
+    bool read_array_ordered(void*,size_t count,size_t width,bool reverse);
+    // No-fail copy after full range/alias validation; count must be nonzero.
+    void copy_validated_array(void*,size_t count,size_t width,size_t pad,bool reverse) noexcept;
+    // Nonzero validated range, independent destination and sufficient capacity.
+    // No allocation or writes beyond live vector elements.
+    void publish_validated_sequence(std::vector<uint8_t>&,size_t count,size_t width,size_t pad);
+    // Fresh staging vector, nonzero count and prevalidated aligned wire range.
+    // Allocation may throw; caller owns transaction and publication.
+    void copy_validated_swapped_sequence(std::vector<uint8_t>&,size_t count,size_t width,size_t pad);
+    CdrVersion version_;
+    Endianness endian_;
+    size_t limit_, pos_=0, origin_=0;
+    std::vector<uint8_t> data_;
+    const uint8_t* borrowed_data_=nullptr;
+    size_t borrowed_size_=0;
+    bool borrowed_=false;
+};
+}
+================ END SOURCE: include/dds/cdr/CdrBuffer.h ================
+
+================ SOURCE: include/dds/cdr/detail/DecodeBudget.h (blob 60c8e28298c707011e8805b9683cd493ffccb9f6) ================
+#pragma once
+#include <cstddef>
+namespace dds::cdr::detail {
+// Policy only: no wire format, allocation, cursor, or product dependencies.
+// A snapshot is valid until the next configuration change. CdrBuffer prohibits
+// configuration changes during a transaction.
+class DecodeBudget {
+public:
+    struct Snapshot {std::size_t elements,bytes;};
+    explicit DecodeBudget(std::size_t byte_limit) noexcept
+        :max_bytes_(byte_limit),bytes_(byte_limit){}
+    void configure_shared(std::size_t elements,std::size_t bytes) noexcept {
+        shared_=true;max_elements_=elements;max_bytes_=bytes;reset();
+    }
+    void configure_split(std::size_t elements,std::size_t bytes) noexcept {
+        shared_=false;max_elements_=elements;max_bytes_=bytes;reset();
+    }
+    void reset() noexcept {elements_=max_elements_;bytes_=max_bytes_;}
+    Snapshot snapshot() const noexcept {return {elements_,bytes_};}
+    void restore(Snapshot s) noexcept {elements_=s.elements;bytes_=s.bytes;}
+    bool consume_elements(std::size_t n) noexcept {
+        if(n>elements_)return false;
+        elements_-=n;return true;
+    }
+    bool consume_bulk(std::size_t count,std::size_t bytes) noexcept {
+        if(shared_)return consume_elements(count);
+        return consume_bytes(bytes);
+    }
+    // Strings charge encoded bytes even in legacy shared-element mode.
+    bool consume_bytes(std::size_t bytes) noexcept {
+        if(bytes>bytes_)return false;
+        bytes_-=bytes;return true;
+    }
+private:
+    std::size_t max_elements_=1000000;
+    std::size_t max_bytes_;
+    std::size_t elements_=1000000;
+    std::size_t bytes_;
+    bool shared_=false;
+};
+}
+================ END SOURCE: include/dds/cdr/detail/DecodeBudget.h ================
