@@ -240,7 +240,8 @@ bool CdrBuffer::read_bytes(uint8_t* v,size_t n){
     if(n) std::memmove(v,input_data()+pos_,n);
     pos_+=n; return true;
 }
-void CdrBuffer::reset_origin() noexcept {if(idle())origin_=pos_;}
+void CdrBuffer::reset_origin() noexcept {(void)try_reset_origin();}
+bool CdrBuffer::try_reset_origin() noexcept {if(!idle())return false;origin_=pos_;return true;}
 const std::vector<uint8_t>& CdrBuffer::bytes() const noexcept {return data_;}
 size_t CdrBuffer::position() const noexcept {return pos_;}
 size_t CdrBuffer::remaining() const noexcept {

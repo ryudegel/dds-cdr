@@ -146,6 +146,10 @@ if(DDS_CDR_BUILD_TESTS)
   target_link_libraries(test_xcdr1_compat_options PRIVATE dds_cdr)
   add_test(NAME cdr_xcdr1_compat_options COMMAND test_xcdr1_compat_options)
   set_tests_properties(cdr_xcdr1_compat_options PROPERTIES LABELS "xcdr1;review;integration")
+  add_executable(test_finalize_origin tests/test_finalize_origin.cpp)
+  target_link_libraries(test_finalize_origin PRIVATE dds_cdr)
+  add_test(NAME cdr_finalize_origin COMMAND test_finalize_origin)
+  set_tests_properties(cdr_finalize_origin PROPERTIES LABELS "review;integration")
   # Apply one strict policy to every standalone test and benchmark executable,
   # without exporting warning flags into downstream product targets.
   get_property(cdr_local_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)

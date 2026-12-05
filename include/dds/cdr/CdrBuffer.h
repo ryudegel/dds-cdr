@@ -72,6 +72,8 @@ public:
     // Idle-only raw reset; nested bodies must use ScopedOrigin. A raw reset
     // during a transaction or scoped guard has no effect.
     void reset_origin() noexcept;
+    // Same idle-only operation, with explicit success/failure reporting.
+    bool try_reset_origin() noexcept;
     // Owned bytes only. Empty in borrowed mode; use input_data/input_size for readers.
     const std::vector<uint8_t>& bytes() const noexcept;
     size_t position() const noexcept;

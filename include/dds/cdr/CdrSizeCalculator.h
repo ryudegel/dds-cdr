@@ -11,7 +11,9 @@ public:
     bool wstring(size_t length);
     bool sequence(size_t count,size_t width);
     bool encapsulation();
-    // Requires a successful prior encapsulation(); false leaves size unchanged.
+    // Requires prior encapsulation(). Match the writer: a successful
+    // nonzero RTPS padding finalization cannot be repeated; zero padding
+    // may be finalized again. Failure leaves size/state unchanged.
     bool finish_rtps_encapsulation();
     bool sentinel();
     bool enum_value(unsigned bit_bound);
