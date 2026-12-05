@@ -1,0 +1,659 @@
+# Gemini 분할 독립 코드 리뷰 01/04 — CdrBuffer / Storage / DecodeBudget
+원본 SHA: f3ab31ef81dc86513ce0d9da9c8d8fd88d51b704
+C++17, Linux/Windows x64, OMG DDS-XTypes 1.3 CDR 코어. 이번 TXT만 검토하고 전체 ZIP이나 다른 파일을 요구하지 마세요. 분할 정적 리뷰이므로 실행하지 않은 시험을 통과로 기록하지 마세요. 다른 리뷰어의 결론은 제공하지 않습니다.
+중점: alignment/origin, integer overflow, memory ownership, borrowed input, aliasing, write/read transaction, rollback, exception safety, decode budget, output exchange, allocation/copy performance. 특히 정상적인 API 계약과 실제 위반을 구별하세요.
+결과: 최대 8개 중요한 발견, ID G01-xx, P0/P1/P2/P3, 원본 파일·함수·줄번호, 원인, 최소 재현 조건, 기대/실제, 표준/계약 근거, 수정안, 확신도. 근거가 부족하면 확인 필요로 표시. 정상 코드 설명은 생략. 미검토 범위와 실제 실행 여부를 마지막에 표시. 소스 수정·외부 게시 금지. 표준은 직접 확인 가능한 경우에만 확정 인용. 다른 분할 결과는 GPT가 통합합니다.
+
+================ SOURCE: src/CdrBuffer.cpp (blob 201ba5f20fa175f9287920432749501405985781) ================
+#include "dds/cdr/CdrBuffer.h"
+#include <algorithm>
+#include <cstring>
+#include <limits>
+#include <functional>
+#ifdef _MSC_VER
+#include <intrin.h>
+#endif
+namespace dds::cdr {
+CdrBuffer::CdrBuffer(CdrVersion v, Endianness e, size_t limit):budget_(limit),version_(v),endian_(e),limit_(limit){}
+bool CdrBuffer::padding(size_t w,size_t& p) const noexcept {
+    if(pos_<origin_)return false;
+    if(w!=1 && w!=2 && w!=4 && w!=8 && w!=16) return false;
+    const size_t a=std::min(w,version_==CdrVersion::XCDR2?size_t(4):size_t(8));
+    p=(size_t(0)-(pos_-origin_))&(a-1);
+    return true;
+}
+bool CdrBuffer::swap_needed() const noexcept {
+    const uint16_t one=1;
+    return (*reinterpret_cast<const uint8_t*>(&one)==1)!=(endian_==Endianness::LITTLE);
+}
+namespace {
+inline uint16_t reverse_bits_by_byte(uint16_t v) noexcept {
+#if defined(_MSC_VER)
+    return _byteswap_ushort(v);
+#else
+    return static_cast<uint16_t>((v>>8)|(v<<8));
+#endif
+}
+inline uint32_t reverse_bits_by_byte(uint32_t v) noexcept {
+#if defined(_MSC_VER)
+    return _byteswap_ulong(v);
+#elif defined(__GNUC__) || defined(__clang__)
+    return __builtin_bswap32(v);
+#else
+    return (v>>24)|((v>>8)&0x0000ff00u)|((v<<8)&0x00ff0000u)|(v<<24);
+#endif
+}
+inline uint64_t reverse_bits_by_byte(uint64_t v) noexcept {
+#if defined(_MSC_VER)
+    return _byteswap_uint64(v);
+#elif defined(__GNUC__) || defined(__clang__)
+    return __builtin_bswap64(v);
+#else
+    return (uint64_t{reverse_bits_by_byte(static_cast<uint32_t>(v))}<<32)
+         | reverse_bits_by_byte(static_cast<uint32_t>(v>>32));
+#endif
+}
+template<class UInt>
+void copy_swapped(uint8_t* dst,const uint8_t* src,size_t n) noexcept {
+    for(size_t i=0;i<n;++i){
+        UInt x;
+        std::memcpy(&x,src+i*sizeof(UInt),sizeof(UInt));
+        x=reverse_bits_by_byte(x);
+        std::memcpy(dst+i*sizeof(UInt),&x,sizeof(UInt));
+    }
+}
+// memcpy loads/stores accept unaligned caller and wire addresses. Aliasing,
+// bounds and the remaining cursor contract are enforced at each caller.
+void copy_endian_array(uint8_t* dst,const uint8_t* src,size_t n,size_t width) noexcept {
+    switch(width){
+    case 2: copy_swapped<uint16_t>(dst,src,n);break;
+    case 4: {
+        // Reverse each 4-byte unit without reversing the order of adjacent units.
+        const size_t pairs=n/2;
+        for(size_t i=0;i<pairs;++i){
+            uint64_t x;
+            std::memcpy(&x,src+8*i,8);
+            x=reverse_bits_by_byte(x);
+            x=(x>>32)|(x<<32);
+            std::memcpy(dst+8*i,&x,8);
+        }
+        if(n%2)copy_swapped<uint32_t>(dst+8*pairs,src+8*pairs,1);
+        break;
+    }
+    case 8: copy_swapped<uint64_t>(dst,src,n);break;
+    case 16:
+        for(size_t i=0;i<n;++i){
+            uint64_t lo,hi;
+            std::memcpy(&lo,src+16*i,8);
+            std::memcpy(&hi,src+16*i+8,8);
+            lo=reverse_bits_by_byte(lo);
+            hi=reverse_bits_by_byte(hi);
+            std::memcpy(dst+16*i,&hi,8);
+            std::memcpy(dst+16*i+8,&lo,8);
+        }
+        break;
+    }
+}
+// Keep the large scratch frame out of the hot small-array writer. This is a
+// compiler hint only; semantics and portability do not depend on inlining.
+#if defined(_MSC_VER)
+__declspec(noinline)
+#elif defined(__GNUC__) || defined(__clang__)
+__attribute__((noinline))
+#endif
+void append_large_array(std::vector<uint8_t>& data,const uint8_t* src,size_t n,size_t w,size_t p,bool native,size_t limit){
+    const size_t pos=data.size(),end=pos+p+n*w;
+    if(end>data.capacity()){
+        const size_t cap=std::min(limit,data.max_size());
+        const size_t growth=pos>cap-pos?cap:pos*2;
+        data.reserve(std::max(end,growth));
+    }
+    data.resize(pos+p,0);
+    if(native){data.insert(data.end(),src,src+n*w);return;}
+    constexpr size_t chunk_bytes=4096;
+    std::array<uint8_t,chunk_bytes> chunk;
+    const size_t per_chunk=chunk_bytes/w;
+    for(size_t done=0;done<n;){
+        const size_t count=std::min(per_chunk,n-done);
+        copy_endian_array(chunk.data(),src+done*w,count,w);
+        data.insert(data.end(),chunk.data(),chunk.data()+count*w);
+        done+=count;
+    }
+}
+}
+bool CdrBuffer::write_array(const void* v,size_t n,size_t w){
+    return write_array_ordered(v,n,w,swap_needed());
+}
+bool CdrBuffer::write_array_ordered(const void* v,size_t n,size_t w,bool reverse){
+    size_t p=0;
+    if(borrowed_||!padding(w,p)||(!v&&n)||(read_depth_||payload_end_!=SIZE_MAX||!limits_.empty())||pos_!=data_.size()||pos_>limit_)return false;
+    if(!n)return true;
+    if(p>limit_-pos_||n>(limit_-pos_-p)/w)return false;
+    const size_t len=n*w;
+    const auto* src=static_cast<const uint8_t*>(v);
+    if(aliases(v,len))return false;
+    const bool native=!reverse||w==1;
+    // No alignment gap: append directly instead of zero-initializing the
+    // entire payload and immediately overwriting it. insert on byte storage
+    // preserves the old sample on allocation failure; aliasing checked above.
+    if(native&&p==0){
+        data_.insert(data_.end(),src,src+len);
+        pos_+=len;return true;
+    }
+    // Keep native reserved padding optimization separate from the swapped
+    // path. Both small paths use a single resize; large growth delegates to
+    // the existing chunk helper. This is a branch-layout experiment only.
+    if(native){
+        if(p+len<=data_.capacity()-pos_){
+            data_.resize(pos_+p,0);
+            data_.insert(data_.end(),src,src+len);
+        }else if(len>=16384){
+            if(pos_+p+len>data_.max_size())return false;
+            append_large_array(data_,src,n,w,p,true,limit_);
+        }else{
+            data_.resize(pos_+p+len,0);
+            std::memcpy(data_.data()+pos_+p,src,len);
+        }
+    }else{
+        if(len>=16384){
+            if(pos_+p+len>data_.max_size())return false;
+            append_large_array(data_,src,n,w,p,false,limit_);
+        }else{
+            data_.resize(pos_+p+len,0);
+            copy_endian_array(data_.data()+pos_+p,src,n,w);
+        }
+    }
+    pos_+=p+len;return true;
+}
+bool CdrBuffer::read_array(void* v,size_t n,size_t w){
+    return read_array_ordered(v,n,w,swap_needed());
+}
+bool CdrBuffer::read_array_ordered(void* v,size_t n,size_t w,bool reverse){
+    size_t p=0;
+    if(!depth_valid()||!padding(w,p)||(!v&&n))return false;
+    if(!n)return true;
+    if(p>remaining()||n>(remaining()-p)/w)return false;
+    if(aliases(v,n*w))return false;
+    copy_validated_array(v,n,w,p,reverse);return true;
+}
+void CdrBuffer::copy_validated_array(void* v,size_t n,size_t w,size_t p,bool reverse) noexcept {
+    const size_t len=n*w;
+    const auto* src=input_data()+pos_+p;
+    auto* dst=static_cast<uint8_t*>(v);
+    if(!reverse||w==1)std::memcpy(dst,src,len);
+    else copy_endian_array(dst,src,n,w);
+    pos_+=p+len;
+}
+void CdrBuffer::publish_validated_sequence(std::vector<uint8_t>& out,size_t n,size_t w,size_t p){
+    const size_t len=n*w;
+    assert(n&&len<=out.capacity());
+    const bool native=w==1||!swap_needed();
+    if(len<=out.size()){
+        out.resize(len);
+        copy_validated_array(out.data(),n,w,p,!native);
+    }else if(native){
+        const auto* first=input_data()+pos_+p;
+        // C++17 insert constructs live uint8_t elements; capacity suffices.
+        out.clear();
+        out.insert(out.end(),first,first+len);
+        pos_+=p+len;
+    }else if(len>=16384){
+        out.clear();
+        append_large_array(out,input_data()+pos_+p,n,w,0,false,len);
+        pos_+=p+len;
+    }else{
+        out.resize(len);
+        copy_validated_array(out.data(),n,w,p,true);
+    }
+}
+void CdrBuffer::copy_validated_swapped_sequence(std::vector<uint8_t>& out,size_t n,size_t w,size_t p){
+    assert(out.empty());
+    const size_t len=n*w;
+    if(len>=16384){
+        // Same bounded chunk conversion as the large writer, but no padding
+        // in the host-order result. All size and alias checks precede this.
+        append_large_array(out,input_data()+pos_+p,n,w,0,false,len);
+        pos_+=p+len;
+    }else{
+        out.resize(len);
+        copy_validated_array(out.data(),n,w,p,true);
+    }
+}
+bool CdrBuffer::write_scalar(const void* v,size_t w){
+    size_t p;
+    if(borrowed_ || !v || !padding(w,p) || (read_depth_||payload_end_!=SIZE_MAX||!limits_.empty()) || pos_!=data_.size() || pos_>limit_ || p>limit_-pos_ || w>limit_-pos_-p) return false;
+    if(aliases(v,w))return false;
+    data_.resize(pos_+p+w,0);
+    auto* dst=data_.data()+pos_+p;
+    if(w==1||!swap_needed())std::memcpy(dst,v,w);
+    else copy_endian_array(dst,static_cast<const uint8_t*>(v),1,w);
+    pos_+=p+w;return true;
+}
+bool CdrBuffer::read_scalar(void* v,size_t w){
+    size_t p;
+    if(!depth_valid() || !v || aliases(v,w) || !padding(w,p) || p>remaining() || w>remaining()-p) return false;
+    const auto* src=input_data()+pos_+p;
+    if(w==1||!swap_needed())std::memcpy(v,src,w);
+    else copy_endian_array(static_cast<uint8_t*>(v),src,1,w);
+    pos_+=p+w;return true;
+}
+bool CdrBuffer::write_bytes(const uint8_t* v,size_t n){
+    if(borrowed_||(read_depth_||payload_end_!=SIZE_MAX||!limits_.empty()) || pos_!=data_.size() || pos_>limit_ || n>limit_-pos_ || (!v && n)) return false;
+    if(n){ if(aliases(v,n)){const auto q=reinterpret_cast<uintptr_t>(v),base=reinterpret_cast<uintptr_t>(data_.data());if(q<base||q-base>data_.size()||n>data_.size()-(q-base))return false;std::vector<uint8_t> tmp(v,v+n); data_.insert(data_.end(),tmp.begin(),tmp.end());}else data_.insert(data_.end(),v,v+n); }
+    pos_+=n; return true;
+}
+bool CdrBuffer::read_bytes(uint8_t* v,size_t n){
+    if(!depth_valid() || n>remaining() || (!v && n) || aliases(v,n)) return false;
+    if(n) std::memmove(v,input_data()+pos_,n);
+    pos_+=n; return true;
+}
+void CdrBuffer::reset_origin() noexcept {if(idle())origin_=pos_;}
+const std::vector<uint8_t>& CdrBuffer::bytes() const noexcept {return data_;}
+size_t CdrBuffer::position() const noexcept {return pos_;}
+size_t CdrBuffer::remaining() const noexcept {
+    const size_t end=limits_.empty()?std::min(input_size(),payload_end_):limits_.back().end;
+    return pos_<=end?end-pos_:0;
+}
+bool CdrBuffer::seek(size_t p) noexcept {
+    const size_t end=limits_.empty()?std::min(input_size(),payload_end_):limits_.back().end;
+    if(p<origin_ || p>end || (write_depth_&&p!=data_.size()) || (!limits_.empty()&&p<limits_.back().start)) return false;
+    pos_=p; return true;
+}
+bool CdrBuffer::push_read_limit(size_t end){
+    if(!depth_valid()||limits_.size()>=max_depth_||end<pos_ || end-pos_>remaining()) return false;
+    limits_.push_back({pos_,end}); return true;
+}
+void CdrBuffer::pop_read_limit() noexcept {if(limits_.size()>limit_floor_) limits_.pop_back();}
+bool CdrBuffer::patch_u32(size_t p,uint32_t v){
+    if(borrowed_||read_depth_||payload_end_!=SIZE_MAX||p<patch_floor_||!limits_.empty() || p>data_.size() || data_.size()-p<4) return false;
+    if(swap_needed())v=reverse_bits_by_byte(v);
+    std::memcpy(data_.data()+p,&v,4); return true;
+}
+namespace {
+bool ranges_overlap(const void* p,size_t n,const void* storage,size_t size) noexcept {
+    if(!n||!p||!size||!storage)return false;
+    const auto q=reinterpret_cast<uintptr_t>(p);
+    const auto base=reinterpret_cast<uintptr_t>(storage);
+    return q>=base ? q-base<size : base-q<n;
+}
+}
+bool CdrBuffer::aliases_owned(const void* p,size_t n) const noexcept {
+    return ranges_overlap(p,n,data_.data(),data_.capacity());
+}
+bool CdrBuffer::aliases(const void* p,size_t n) const noexcept {
+    return aliases_owned(p,n)||(borrowed_&&ranges_overlap(p,n,borrowed_data_,borrowed_size_));
+}
+bool CdrBuffer::set_payload_end(size_t end) noexcept {
+    if(read_depth_||write_depth_||origin_depth_||!limits_.empty()||end<pos_||end>std::min(input_size(),payload_end_))return false;
+    payload_end_=end;return true;
+}
+bool CdrBuffer::configure_decode_limits(size_t elements,size_t depth) noexcept {
+    if(!idle()||!depth||depth>128)return false;
+    budget_.configure_shared(elements,limit_);max_depth_=depth;return true;
+}
+bool CdrBuffer::configure_decode_budgets(size_t elements,size_t bytes,size_t depth) noexcept {
+    if(!idle()||!depth||depth>128)return false;
+    budget_.configure_split(elements,bytes);max_depth_=depth;return true;
+}
+bool CdrBuffer::consume_elements(size_t n) noexcept {
+    return depth_valid()&&budget_.consume_elements(n);
+}
+bool CdrBuffer::consume_bulk_sequence(size_t count,size_t bytes) noexcept {
+    return depth_valid()&&budget_.consume_bulk(count,bytes);
+}
+bool CdrBuffer::consume_string_bytes(size_t bytes) noexcept {
+    return depth_valid()&&budget_.consume_bytes(bytes);
+}
+CdrBuffer::ReadTransaction::ReadTransaction(CdrBuffer& b) noexcept:b_(b),pos_(b.pos_),origin_(b.origin_),payload_end_(b.payload_end_),floor_(b.limit_floor_),depth_(b.limits_.size()),origin_depth_(b.origin_depth_),read_depth_(b.read_depth_),budget_(b.budget_.snapshot()){
+    ++b_.read_depth_;b_.limit_floor_=depth_;
+}
+CdrBuffer::ReadTransaction::~ReadTransaction(){
+    if(active_){b_.pos_=pos_;b_.origin_=origin_;b_.payload_end_=payload_end_;b_.limits_.resize(depth_);b_.budget_.restore(budget_);}
+    b_.limit_floor_=floor_;--b_.read_depth_;
+}
+bool CdrBuffer::ReadTransaction::commit(bool success) noexcept{
+    if(success&&active_&&b_.depth_valid()&&b_.limits_.size()==depth_&&b_.origin_depth_==origin_depth_&&b_.read_depth_==read_depth_+1){active_=false;return true;}return false;
+}
+CdrBuffer::ScopedOrigin::ScopedOrigin(CdrBuffer& b) noexcept:b_(b),origin_(b.origin_){++b_.origin_depth_;b_.origin_=b_.pos_;}
+CdrBuffer::ScopedOrigin::~ScopedOrigin(){b_.origin_=origin_;--b_.origin_depth_;}
+CdrBuffer::WriteTransaction::WriteTransaction(CdrBuffer& b) noexcept:b_(b),pos_(b.pos_),origin_(b.origin_),floor_(b.patch_floor_),origin_depth_(b.origin_depth_),write_depth_(b.write_depth_),active_(!b.borrowed_&&!b.read_depth_&&b.payload_end_==SIZE_MAX&&b.limits_.empty()&&b.pos_==b.data_.size()&&b.write_depth_<b.max_depth_),valid_(active_){
+    if(valid_){++b_.write_depth_;b_.patch_floor_=pos_;}
+}
+CdrBuffer::WriteTransaction::~WriteTransaction(){
+    if(valid_){if(active_){b_.data_.resize(pos_);b_.pos_=pos_;b_.origin_=origin_;}b_.patch_floor_=floor_;--b_.write_depth_;}
+}
+bool CdrBuffer::WriteTransaction::valid() const noexcept{return valid_;}
+bool CdrBuffer::WriteTransaction::commit(bool success) noexcept{
+    if(success&&valid_&&active_&&b_.pos_==b_.data_.size()&&b_.origin_depth_==origin_depth_&&b_.write_depth_==write_depth_+1){active_=false;return true;}return false;
+}
+CdrBuffer::ScopedReadLimit::ScopedReadLimit(CdrBuffer& b,size_t end):b_(b),active_(b.push_read_limit(end)),depth_(b.limits_.size()),floor_(b.limit_floor_){if(active_)b_.limit_floor_=depth_;}
+CdrBuffer::ScopedReadLimit::~ScopedReadLimit(){if(active_){b_.limits_.resize(depth_-1);b_.limit_floor_=floor_;}}
+bool CdrBuffer::ScopedReadLimit::valid() const noexcept{return active_;}
+}
+================ END SOURCE: src/CdrBuffer.cpp ================
+
+================ SOURCE: src/CdrBufferStorage.cpp (blob 785e8fa001a7a5ae994a19812f58d2c0102de24d) ================
+#include "dds/cdr/CdrBuffer.h"
+#include <cstring>
+namespace dds::cdr {
+void CdrBuffer::reset_sample_state() noexcept {
+    // Idle is a precondition: no guard can retain old sample offsets.
+    pos_=origin_=patch_floor_=limit_floor_=0;
+    payload_end_=SIZE_MAX;
+    budget_.reset();
+    limits_.clear();
+    borrowed_=false;borrowed_data_=nullptr;borrowed_size_=0;
+}
+bool CdrBuffer::reserve_output(size_t capacity){
+    if(borrowed_||!idle()||payload_end_!=SIZE_MAX||pos_!=data_.size()||capacity>limit_)return false;
+    data_.reserve(capacity);
+    return true;
+}
+bool CdrBuffer::exchange_output(std::vector<uint8_t>& output) noexcept {
+    if(&output==&data_||borrowed_||!idle()||payload_end_!=SIZE_MAX||pos_!=data_.size())return false;
+    data_.swap(output);
+    data_.clear();
+    reset_sample_state();
+    return true;
+}
+bool CdrBuffer::reset_output() noexcept {
+    if(!idle())return false;
+    data_.clear();
+    reset_sample_state();
+    return true;
+}
+bool CdrBuffer::release_storage() noexcept {
+    if(!idle())return false;
+    std::vector<uint8_t>().swap(data_);
+    reset_sample_state();
+    return true;
+}
+bool CdrBuffer::load(const uint8_t* v,size_t n){
+    if(!idle()||n>limit_||(!v&&n))return false;
+    if(!n)return reset_output();
+    if(aliases_owned(v,n)){
+        // Verify the whole source is live before moving overlapping bytes.
+        const auto q=reinterpret_cast<uintptr_t>(v);
+        const auto base=reinterpret_cast<uintptr_t>(data_.data());
+        if(q<base||q-base>data_.size()||n>data_.size()-(q-base))return false;
+        std::memmove(data_.data(),v,n);
+        data_.resize(n);
+    }else{
+        // Non-overlapping input. assign reuses capacity where sufficient and
+        // uint8_t element operations cannot throw. No extra temporary vector.
+        data_.assign(v,v+n);
+    }
+    reset_sample_state();
+    return true;
+}
+bool CdrBuffer::borrow_input(const uint8_t* v,size_t n) noexcept {
+    if(!idle()||n>limit_||(!v&&n)||aliases_owned(v,n))return false;
+    data_.clear(); // keep owned capacity; borrowed storage is never freed here
+    reset_sample_state();
+    borrowed_=true;borrowed_data_=n?v:nullptr;borrowed_size_=n;
+    return true;
+}
+}
+================ END SOURCE: src/CdrBufferStorage.cpp ================
+
+================ SOURCE: include/dds/cdr/CdrBuffer.h (blob 583923baaa547ab6be26c28b8e1a4de8a3923a0e) ================
+#pragma once
+#include <cstdint>
+#include <cstddef>
+#include <vector>
+#include <array>
+#include <cassert>
+#include <type_traits>
+#include <utility>
+#include <memory>
+#include "detail/DecodeBudget.h"
+namespace dds::cdr {
+enum class Endianness : uint8_t { LITTLE, BIG };
+enum class CdrVersion : uint8_t { XCDR1, XCDR2 };
+enum class WireContext : uint8_t;
+enum class Encoding : uint8_t;
+enum class RtpsOptionsPolicy : uint8_t;
+struct Encapsulation;
+class CdrBuffer {
+public:
+    explicit CdrBuffer(CdrVersion version, Endianness endian, size_t limit = 64u*1024u*1024u);
+    CdrBuffer(const CdrBuffer&)=delete;
+    CdrBuffer& operator=(const CdrBuffer&)=delete;
+    bool idle() const noexcept {return !read_depth_&&!write_depth_&&!origin_depth_&&limits_.empty();}
+    // Idle only; shrink the active sample boundary, never expand it until reset/rebind.
+    bool set_payload_end(size_t end) noexcept;
+    // Depth limits active transactions and read-limit scopes independently;
+    // not an IDL schema-depth limit. Internal DHEADER parsing shares its
+    // containing transaction. Adapters enforce schema depth separately.
+    // Legacy shared element budget (including primitive sequence counts).
+    bool configure_decode_limits(size_t max_elements,size_t max_depth) noexcept;
+    // Independent callback/member count and dynamic payload byte budgets.
+    // Strings charge encoded payload bytes (narrow includes terminator).
+    // Legacy shared mode preserves element counting and uses the buffer byte
+    // limit for cumulative string bytes, independent of primitive counts.
+    bool configure_decode_budgets(size_t callback_elements,size_t bulk_bytes,size_t max_depth) noexcept;
+    bool depth_valid() const noexcept {return !write_depth_&&read_depth_<=max_depth_;}
+    bool consume_elements(size_t n) noexcept;
+    // Array source/destination must not alias the internal buffer.
+    bool write_array(const void*,size_t count,size_t width);
+    bool read_array(void*,size_t count,size_t width);
+    // Scalar source/destination must not alias internal storage, including spare capacity.
+    bool write_scalar(const void* value, size_t width);
+    bool read_scalar(void* value, size_t width);
+    bool write_bytes(const uint8_t* value, size_t count);
+    bool read_bytes(uint8_t* value, size_t count);
+    // Copy input into owned storage; retain capacity for reuse. Valid self-subranges supported.
+    bool load(const uint8_t* value, size_t count);
+    // Non-owning, read-only sample. Caller must keep the entire input alive and
+    // immutable until replaced/reset or this buffer is destroyed. No copy.
+    // Rejects overlap with owned storage; nullptr is allowed only at size zero.
+    bool borrow_input(const uint8_t* value,size_t count) noexcept;
+    bool is_borrowed() const noexcept {return borrowed_;}
+    // Active sample storage (owned or borrowed), including encapsulation.
+    // Pointers are valid only under the storage lifetime contract.
+    const uint8_t* input_data() const noexcept {return borrowed_?borrowed_data_:data_.data();}
+    size_t input_size() const noexcept {return borrowed_?borrowed_size_:data_.size();}
+    // Reserve total output capacity (not additional bytes); idle append position only.
+    // These operations may throw on allocation failure, like write_bytes.
+    bool reserve_output(size_t capacity);
+    // Exchange a completed owned sample with a caller vector, then clear the
+    // incoming storage and reset sample state. On an empty buffer, this adopts
+    // the caller's reusable capacity. Caller receives the previous sample.
+    // No byte copy/allocation. Idle append position only; borrowed mode denied.
+    // The caller's previous contents are discarded on success, not on failure.
+    bool exchange_output(std::vector<uint8_t>& output) noexcept;
+    // Reset all sample state; retain configured limits and storage capacity.
+    bool reset_output() noexcept;
+    // Reset sample state and release owned byte storage. Idle only.
+    bool release_storage() noexcept;
+    CdrVersion version() const noexcept { return version_; }
+    Endianness endianness() const noexcept { return endian_; }
+    // Idle-only raw reset; nested bodies must use ScopedOrigin. A raw reset
+    // during a transaction or scoped guard has no effect.
+    void reset_origin() noexcept;
+    // Owned bytes only. Empty in borrowed mode; use input_data/input_size for readers.
+    const std::vector<uint8_t>& bytes() const noexcept;
+    size_t position() const noexcept;
+    size_t remaining() const noexcept;
+    bool seek(size_t pos) noexcept;
+    bool push_read_limit(size_t end);
+    void pop_read_limit() noexcept;
+    bool patch_u32(size_t pos, uint32_t value);
+    // All guards must be destroyed in reverse construction order and before the buffer.
+    // Commit only after nested guards have been destroyed.
+    class ReadTransaction {
+    public:
+        explicit ReadTransaction(CdrBuffer& b) noexcept;
+        ~ReadTransaction();
+        bool commit(bool success) noexcept;
+        ReadTransaction(const ReadTransaction&)=delete;
+        ReadTransaction& operator=(const ReadTransaction&)=delete;
+    private:
+        CdrBuffer& b_; size_t pos_,origin_,payload_end_,floor_,depth_,origin_depth_,read_depth_; detail::DecodeBudget::Snapshot budget_; bool active_=true;
+    };
+    // Decode into an isolated staging object; publish only after buffer commit.
+    // Top-level only: an outer rollback cannot undo publication to destination.
+    // Decoder must not mutate external state. Use an owning, non-aliasing T.
+    // Direct object overlap is checked; indirect allocations owned by T must
+    // not overlap the input (the generic template cannot inspect ownership).
+    template<class T,class Decoder>
+    bool decode_atomic(T& destination,Decoder&& decoder) {
+        static_assert(std::is_nothrow_swappable_v<T>,"atomic publication requires noexcept swap");
+        if(!idle()||aliases(std::addressof(destination),sizeof(destination)))return false;
+        ReadTransaction tx(*this);
+        if(!depth_valid())return false;
+        T staging{};
+        if(!tx.commit(std::forward<Decoder>(decoder)(*this,staging)))return false;
+        using std::swap;
+        swap(destination,staging);
+        return true;
+    }
+    class ScopedOrigin {
+    public:
+        explicit ScopedOrigin(CdrBuffer& b) noexcept;
+        ~ScopedOrigin();
+        ScopedOrigin(const ScopedOrigin&)=delete;
+        ScopedOrigin& operator=(const ScopedOrigin&)=delete;
+    private:
+        CdrBuffer& b_; size_t origin_;
+    };
+    // Append-only transaction: callbacks must not patch earlier bytes or load a new buffer.
+    class WriteTransaction {
+    public:
+        explicit WriteTransaction(CdrBuffer& b) noexcept;
+        ~WriteTransaction();
+        bool valid() const noexcept;
+        bool commit(bool success) noexcept;
+        WriteTransaction(const WriteTransaction&)=delete;
+        WriteTransaction& operator=(const WriteTransaction&)=delete;
+    private:
+        CdrBuffer& b_; size_t pos_,origin_,floor_,origin_depth_,write_depth_; bool active_,valid_;
+    };
+    class ScopedReadLimit {
+    public:
+        ScopedReadLimit(CdrBuffer& b,size_t end);
+        ~ScopedReadLimit();
+        ScopedReadLimit(const ScopedReadLimit&)=delete;
+        ScopedReadLimit& operator=(const ScopedReadLimit&)=delete;
+        bool valid() const noexcept;
+    private:
+        CdrBuffer& b_;
+        bool active_;
+        size_t depth_,floor_;
+    };
+private:
+    struct Limit {size_t start,end;};
+    // Common shallow nesting needs no heap allocation. Overflow storage is retained
+    // across pops and loads. Only push_back may allocate.
+    class LimitStack {
+        static constexpr size_t inline_count=4;
+        std::array<Limit,inline_count> local_{};
+        std::vector<Limit> overflow_;
+        size_t size_=0;
+    public:
+        bool empty() const noexcept {return size_==0;}
+        size_t size() const noexcept {return size_;}
+        const Limit& back() const noexcept {
+            assert(size_);
+            return size_<=inline_count?local_[size_-1]:overflow_[size_-inline_count-1];
+        }
+        void push_back(Limit v){
+            if(size_<inline_count)local_[size_]=v;
+            else {
+                const size_t i=size_-inline_count;
+                if(i==overflow_.size())overflow_.push_back(v);
+                else overflow_[i]=v;
+            }
+            ++size_;
+        }
+        void resize(size_t n) noexcept {assert(n<=size_);size_=n;}
+        void pop_back() noexcept {assert(size_);--size_;}
+        void clear() noexcept {size_=0;}
+    };
+    LimitStack limits_;
+    size_t payload_end_=SIZE_MAX, patch_floor_=0, limit_floor_=0;
+    size_t read_depth_=0, write_depth_=0, origin_depth_=0;
+    size_t max_depth_=128;
+    detail::DecodeBudget budget_;
+    // Only framing may change the sample boundary within a read transaction.
+    friend bool write_encapsulation(CdrBuffer&,Encoding,WireContext);
+    friend bool read_encapsulation(CdrBuffer&,WireContext,Encapsulation&);
+    friend bool read_encapsulation(CdrBuffer&,WireContext,Encapsulation&,RtpsOptionsPolicy);
+    friend class AggregateCodec;
+    friend class Xcdr1Codec;
+    friend class Xcdr2Codec;
+    friend class CollectionCodec;
+    friend class ValueCodec; // Composite source validation and bulk sequence charging.
+    bool consume_bulk_sequence(size_t count,size_t bytes) noexcept;
+    bool consume_string_bytes(size_t bytes) noexcept;
+    bool aliases_owned(const void*,size_t) const noexcept;
+    bool aliases(const void*,size_t) const noexcept;
+    void reset_sample_state() noexcept;
+    bool padding(size_t width, size_t& pad) const noexcept;
+    bool swap_needed() const noexcept;
+    // Shared array engine; reverse each element iff the caller's representation
+    // differs from the wire order. Only typed codecs may override host order.
+    bool write_array_ordered(const void*,size_t count,size_t width,bool reverse);
+    bool read_array_ordered(void*,size_t count,size_t width,bool reverse);
+    // No-fail copy after full range/alias validation; count must be nonzero.
+    void copy_validated_array(void*,size_t count,size_t width,size_t pad,bool reverse) noexcept;
+    // Nonzero validated range, independent destination and sufficient capacity.
+    // No allocation or writes beyond live vector elements.
+    void publish_validated_sequence(std::vector<uint8_t>&,size_t count,size_t width,size_t pad);
+    // Fresh staging vector, nonzero count and prevalidated aligned wire range.
+    // Allocation may throw; caller owns transaction and publication.
+    void copy_validated_swapped_sequence(std::vector<uint8_t>&,size_t count,size_t width,size_t pad);
+    CdrVersion version_;
+    Endianness endian_;
+    size_t limit_, pos_=0, origin_=0;
+    std::vector<uint8_t> data_;
+    const uint8_t* borrowed_data_=nullptr;
+    size_t borrowed_size_=0;
+    bool borrowed_=false;
+};
+}
+================ END SOURCE: include/dds/cdr/CdrBuffer.h ================
+
+================ SOURCE: include/dds/cdr/detail/DecodeBudget.h (blob 60c8e28298c707011e8805b9683cd493ffccb9f6) ================
+#pragma once
+#include <cstddef>
+namespace dds::cdr::detail {
+// Policy only: no wire format, allocation, cursor, or product dependencies.
+// A snapshot is valid until the next configuration change. CdrBuffer prohibits
+// configuration changes during a transaction.
+class DecodeBudget {
+public:
+    struct Snapshot {std::size_t elements,bytes;};
+    explicit DecodeBudget(std::size_t byte_limit) noexcept
+        :max_bytes_(byte_limit),bytes_(byte_limit){}
+    void configure_shared(std::size_t elements,std::size_t bytes) noexcept {
+        shared_=true;max_elements_=elements;max_bytes_=bytes;reset();
+    }
+    void configure_split(std::size_t elements,std::size_t bytes) noexcept {
+        shared_=false;max_elements_=elements;max_bytes_=bytes;reset();
+    }
+    void reset() noexcept {elements_=max_elements_;bytes_=max_bytes_;}
+    Snapshot snapshot() const noexcept {return {elements_,bytes_};}
+    void restore(Snapshot s) noexcept {elements_=s.elements;bytes_=s.bytes;}
+    bool consume_elements(std::size_t n) noexcept {
+        if(n>elements_)return false;
+        elements_-=n;return true;
+    }
+    bool consume_bulk(std::size_t count,std::size_t bytes) noexcept {
+        if(shared_)return consume_elements(count);
+        return consume_bytes(bytes);
+    }
+    // Strings charge encoded bytes even in legacy shared-element mode.
+    bool consume_bytes(std::size_t bytes) noexcept {
+        if(bytes>bytes_)return false;
+        bytes_-=bytes;return true;
+    }
+private:
+    std::size_t max_elements_=1000000;
+    std::size_t max_bytes_;
+    std::size_t elements_=1000000;
+    std::size_t bytes_;
+    bool shared_=false;
+};
+}
+================ END SOURCE: include/dds/cdr/detail/DecodeBudget.h ================
