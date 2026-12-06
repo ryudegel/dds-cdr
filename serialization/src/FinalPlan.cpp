@@ -6,7 +6,6 @@
 namespace dds::serialization {
 using namespace cdr;
 namespace {
-using Octets = std::vector<uint8_t>;
 bool valid(const Options& o) {
     return (o.version == CdrVersion::XCDR1 || o.version == CdrVersion::XCDR2) &&
            (o.endian == Endianness::LITTLE || o.endian == Endianness::BIG) &&
@@ -50,52 +49,113 @@ bool field_size(CdrSizeCalculator& s, const Member& m, const void* p) {
     return false;
 }
 }
-FinalPlan::FinalPlan(std::vector<Member> members) : members_(std::move(members)) {
+FinalSchema::FinalSchema(std::vector<Member> members, Representations allowed)
+    : members_(std::move(members)), allowed_(allowed) {
+    if (!allowed_.xcdr1 && !allowed_.xcdr2) throw std::invalid_argument("no representation");
     std::unordered_set<uint32_t> ids;
     for (const auto& m : members_) {
+        if (m.id > 0x0fffffffu) throw std::invalid_argument("member id outside 28-bit range");
         if (!ids.insert(m.id).second) throw std::invalid_argument("duplicate member id");
         switch (m.kind) {
-        case Kind::U32: case Kind::U64: case Kind::String: case Kind::Octets: break;
+        case Kind::U32: case Kind::U64:
+            if (m.bound != 0) throw std::invalid_argument("primitive bound");
+            break;
+        case Kind::String: case Kind::Octets: break;
         default: throw std::invalid_argument("unsupported kind");
         }
     }
 }
-bool FinalPlan::serialize(const void* sample, Access a, const Options& o, std::vector<uint8_t>& out) const {
-    if (!sample || !a.get || !valid(o)) return false;
+FinalPlan::FinalPlan(std::vector<Member> members) : schema_(std::move(members)) {}
+FinalPlan::FinalPlan(FinalSchema schema) : schema_(std::move(schema)) {}
+namespace {
+template<class P, class V> P field_pointer(const V& v) noexcept {
+    const auto* ptr = std::get_if<P>(&v);
+    return ptr ? *ptr : nullptr;
+}
+}
+const void* FinalPlan::checked(const ReadField& v, Kind k) noexcept {
+    switch (k) {
+    case Kind::U32: return field_pointer<const uint32_t*>(v);
+    case Kind::U64: return field_pointer<const uint64_t*>(v);
+    case Kind::String: return field_pointer<const std::string*>(v);
+    case Kind::Octets: return field_pointer<const Octets*>(v);
+    }
+    return nullptr;
+}
+void* FinalPlan::checked(const WriteField& v, Kind k) noexcept {
+    switch (k) {
+    case Kind::U32: return field_pointer<uint32_t*>(v);
+    case Kind::U64: return field_pointer<uint64_t*>(v);
+    case Kind::String: return field_pointer<std::string*>(v);
+    case Kind::Octets: return field_pointer<Octets*>(v);
+    }
+    return nullptr;
+}
+namespace {
+struct RawRead { const void* sample; Access access; };
+struct RawWrite { void* sample; Access access; };
+const void* raw_get(const void* p, const Member& m) {
+    const auto& ctx = *static_cast<const RawRead*>(p);
+    return ctx.access.get(ctx.sample, m.id);
+}
+void* raw_edit(void* p, const Member& m) {
+    auto& ctx = *static_cast<RawWrite*>(p);
+    return ctx.access.edit(ctx.sample, m.id);
+}
+}
+bool FinalPlan::serialize(const void* sample, Access a, const Options& o, Octets& out) const {
+    if (!sample || !a.get) return false;
+    const RawRead ctx{sample, a};
+    return serialize_impl({&ctx, &raw_get}, o, out);
+}
+bool FinalPlan::serialized_size(const void* sample, Access a, const Options& o, size_t& out) const {
+    if (!sample || !a.get) return false;
+    const RawRead ctx{sample, a};
+    return size_impl({&ctx, &raw_get}, o, out);
+}
+bool FinalPlan::decode_stage(void* stage, Access a, const Options& o, Trust trust,
+                             const uint8_t* input, size_t size) const {
+    if (!stage || !a.edit) return false;
+    RawWrite ctx{stage, a};
+    return decode_impl({&ctx, &raw_edit}, o, trust, input, size);
+}
+bool FinalPlan::serialize_impl(ReadAccess a, const Options& o, Octets& out) const {
+    if (!valid(o) || !schema_.allows(o.version)) return false;
     CdrBuffer b(o.version, o.endian, o.sample_limit);
     if (!write_encapsulation(b, Encoding::PLAIN, WireContext::RTPS)) return false;
-    for (const auto& m : members_) {
-        const auto* p = a.get(sample, m.id);
+    for (const auto& m : schema_.members()) {
+        const auto* p = a.get(a.context, m);
         if (!p || !field_write(b, m, p)) return false;
     }
     return finish_rtps_encapsulation(b) && b.exchange_output(out);
 }
-bool FinalPlan::serialized_size(const void* sample, Access a, const Options& o, size_t& out) const {
-    if (!sample || !a.get || !valid(o)) return false;
+bool FinalPlan::size_impl(ReadAccess a, const Options& o, size_t& out) const {
+    if (!valid(o) || !schema_.allows(o.version)) return false;
     CdrSizeCalculator s(o.version, o.sample_limit);
     if (!s.encapsulation()) return false;
-    for (const auto& m : members_) {
-        const auto* p = a.get(sample, m.id);
+    for (const auto& m : schema_.members()) {
+        const auto* p = a.get(a.context, m);
         if (!p || !field_size(s, m, p)) return false;
     }
     if (!s.finish_rtps_encapsulation()) return false;
     out = s.size();
     return true;
 }
-bool FinalPlan::decode_stage(void* stage, Access a, const Options& o, Trust trust,
+bool FinalPlan::decode_impl(WriteAccess a, const Options& o, Trust trust,
                              const uint8_t* input, size_t size) const {
-    if (!stage || !a.edit || !valid(o) || size > o.sample_limit ||
+    if (!valid(o) || size > o.sample_limit ||
         (trust != Trust::Local && trust != Trust::Untrusted)) return false;
     Encapsulation e;
-    if (!inspect_encapsulation(input, size, WireContext::RTPS, e) || e.encoding != Encoding::PLAIN) return false;
+    if (!inspect_encapsulation(input, size, WireContext::RTPS, e) ||
+        e.encoding != Encoding::PLAIN || !schema_.allows(e.version)) return false;
     CdrBuffer b(e.version, e.endian, o.sample_limit);
     if (!b.configure_decode_budgets(o.work_budget, o.byte_budget, o.depth) ||
         !b.set_string_validation(trust == Trust::Untrusted ? StringValidation::Strict : StringValidation::Basic) ||
         !b.borrow_input(input, size) || !read_encapsulation(b, WireContext::RTPS, e)) return false;
     CdrBuffer::ReadTransaction tx(b);
-    for (const auto& m : members_) {
+    for (const auto& m : schema_.members()) {
         if (!b.consume_elements(1)) return false;
-        auto* p = a.edit(stage, m.id);
+        auto* p = a.edit(a.context, m);
         if (!p || !field_read(b, m, p)) return false;
     }
     return tx.commit(b.remaining() == 0);

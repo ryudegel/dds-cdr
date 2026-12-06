@@ -5,18 +5,49 @@
 #include <vector>
 #include <utility>
 #include <type_traits>
+#include <variant>
+#include <stdexcept>
 
 namespace dds::serialization {
-// Initial FINAL-only plan. Accessors are trusted, typed by the consumer.
+// FINAL-only schema subset, not the complete OMG TypeDescriptor model.
 enum class Kind { U32, U64, String, Octets };
 struct Member {
     uint32_t id;
     Kind kind;
     size_t bound; // String bytes (excluding NUL), Octets elements.
 };
+struct Representations {
+    bool xcdr1 = true;
+    bool xcdr2 = true;
+    bool allows(cdr::CdrVersion version) const noexcept {
+        switch (version) {
+        case cdr::CdrVersion::XCDR1: return xcdr1;
+        case cdr::CdrVersion::XCDR2: return xcdr2;
+        }
+        return false;
+    }
+};
+class FinalSchema {
+public:
+    explicit FinalSchema(std::vector<Member> members, Representations allowed = {});
+    const std::vector<Member>& members() const noexcept { return members_; }
+    bool allows(cdr::CdrVersion version) const noexcept { return allowed_.allows(version); }
+private:
+    std::vector<Member> members_;
+    Representations allowed_;
+};
+// Legacy trusted access (prototype only). Prefer TypedFinalPlan.
 struct Access {
     const void* (*get)(const void*, uint32_t);
     void* (*edit)(void*, uint32_t);
+};
+using Octets = std::vector<uint8_t>;
+using ReadField = std::variant<std::monostate, const uint32_t*, const uint64_t*,
+                               const std::string*, const Octets*>;
+using WriteField = std::variant<std::monostate, uint32_t*, uint64_t*, std::string*, Octets*>;
+template<class T> struct TypedAccess {
+    ReadField (*get)(const T&, uint32_t);
+    WriteField (*edit)(T&, uint32_t);
 };
 struct Options {
     cdr::CdrVersion version = cdr::CdrVersion::XCDR1;
@@ -27,9 +58,11 @@ struct Options {
     size_t depth = 128;
 };
 enum class Trust { Local, Untrusted };
+template<class T> class TypedFinalPlan;
 class FinalPlan {
 public:
     explicit FinalPlan(std::vector<Member> members);
+    explicit FinalPlan(FinalSchema schema);
     bool serialize(const void* sample, Access access, const Options& options,
                    std::vector<uint8_t>& output) const;
     // Exact structural size for valid data; not a Unicode validation API.
@@ -50,6 +83,62 @@ public:
         return true;
     }
 private:
-    std::vector<Member> members_;
+    template<class> friend class TypedFinalPlan;
+    struct ReadAccess {
+        const void* context;
+        const void* (*get)(const void*, const Member&);
+    };
+    struct WriteAccess {
+        void* context;
+        void* (*edit)(void*, const Member&);
+    };
+    bool serialize_impl(ReadAccess, const Options&, Octets&) const;
+    bool size_impl(ReadAccess, const Options&, size_t&) const;
+    bool decode_impl(WriteAccess, const Options&, Trust, const uint8_t*, size_t) const;
+    static const void* checked(const ReadField&, Kind) noexcept;
+    static void* checked(const WriteField&, Kind) noexcept;
+    FinalSchema schema_;
+};
+// A schema/access binding for one consumer C++ type. No per-sample DynamicData
+// conversion. Callbacks must return live, correctly owned fields for the ID;
+// the framework rejects missing or wrong-kind views before dereferencing them.
+template<class T> class TypedFinalPlan {
+public:
+    TypedFinalPlan(FinalSchema schema, TypedAccess<T> access)
+        : plan_(std::move(schema)), access_(access) {
+        if (!access_.get || !access_.edit) throw std::invalid_argument("missing accessor");
+    }
+    bool serialize(const T& sample, const Options& o, Octets& out) const {
+        const ReadContext ctx{sample, access_};
+        return plan_.serialize_impl({&ctx, &get}, o, out);
+    }
+    bool serialized_size(const T& sample, const Options& o, size_t& out) const {
+        const ReadContext ctx{sample, access_};
+        return plan_.size_impl({&ctx, &get}, o, out);
+    }
+    template<class Factory>
+    bool deserialize(T& destination, const Options& o, Trust trust,
+                     const uint8_t* input, size_t size, Factory make_stage) const {
+        static_assert(std::is_nothrow_swappable_v<T>, "publication must not throw");
+        T stage = make_stage(); // Consumer guarantees independent storage.
+        WriteContext ctx{stage, access_};
+        if (!plan_.decode_impl({&ctx, &edit}, o, trust, input, size)) return false;
+        using std::swap;
+        swap(destination, stage);
+        return true;
+    }
+private:
+    struct ReadContext { const T& sample; TypedAccess<T> access; };
+    struct WriteContext { T& sample; TypedAccess<T> access; };
+    static const void* get(const void* p, const Member& m) {
+        const auto& ctx = *static_cast<const ReadContext*>(p);
+        return FinalPlan::checked(ctx.access.get(ctx.sample, m.id), m.kind);
+    }
+    static void* edit(void* p, const Member& m) {
+        auto& ctx = *static_cast<WriteContext*>(p);
+        return FinalPlan::checked(ctx.access.edit(ctx.sample, m.id), m.kind);
+    }
+    FinalPlan plan_;
+    TypedAccess<T> access_;
 };
 }
