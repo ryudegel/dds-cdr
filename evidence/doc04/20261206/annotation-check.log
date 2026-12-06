@@ -1,0 +1,7 @@
+include/dds/cdr/Encapsulation.h 15 comment lines; reversible exact PASS
+include/dds/cdr/Xcdr1Codec.h 12 comment lines; reversible exact PASS
+include/dds/cdr/Xcdr2Codec.h 13 comment lines; reversible exact PASS
+include/dds/cdr/detail/Xcdr1Compat.h 14 comment lines; reversible exact PASS
+src/Encapsulation.cpp 32 comment lines; reversible exact PASS
+src/Xcdr1Codec.cpp 36 comment lines; reversible exact PASS
+src/Xcdr2Codec.cpp 30 comment lines; reversible exact PASS

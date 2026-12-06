@@ -1,0 +1,10 @@
+AggregateCodec.cpp PASS
+CdrBuffer.cpp PASS
+CdrBufferStorage.cpp PASS
+CdrSizeCalculator.cpp PASS
+CollectionCodec.cpp PASS
+Encapsulation.cpp PASS
+MutableUnionReader.cpp PASS
+ValueCodec.cpp PASS
+Xcdr1Codec.cpp PASS
+Xcdr2Codec.cpp PASS

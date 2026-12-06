@@ -1,0 +1,3 @@
+cd candidate
+g++ -std=c++17 -O2 -Wall -Wextra -Werror -Iinclude docs/manual/examples/framing.cpp src/*.cpp -o ../framing
+../framing
