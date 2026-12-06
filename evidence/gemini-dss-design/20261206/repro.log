@@ -1,0 +1,7 @@
+g++ (Debian 14.2.0-19) 14.2.0
++ g++ -std=c++17 -O2 -Wall -Wextra -Werror repro.cpp -o repro
++ ./repro
+array dimensions 65536 x 65536: legacy=0 mathematical=4294967296
+primitive sequence count=4294967295 remaining=8 element_size=8 guard_rejects=1
++ echo exit=0
+exit=0
