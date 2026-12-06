@@ -15,31 +15,85 @@ bool valid(const Options& o) {
            (o.endian == Endianness::LITTLE || o.endian == Endianness::BIG) &&
            o.depth > 0 && o.depth <= 128;
 }
+// Only native fixed-width scalars use the generic raw scalar codec.
+static_assert(sizeof(float) == 4 && std::numeric_limits<float>::is_iec559 &&
+              sizeof(double) == 8 && std::numeric_limits<double>::is_iec559,
+              "binary32/binary64 representation required");
+static_assert(sizeof(char16_t) == 2, "16-bit code unit required");
+size_t scalar_width(Kind k) noexcept {
+    switch (k) {
+    case Kind::I8: case Kind::U8: case Kind::Char8: return 1;
+    case Kind::I16: case Kind::U16: case Kind::Char16: return 2;
+    case Kind::I32: case Kind::U32: case Kind::F32: return 4;
+    case Kind::I64: case Kind::U64: case Kind::F64: return 8;
+    default: return 0;
+    }
+}
+bool legacy_kind(Kind k) noexcept {
+    return k == Kind::U32 || k == Kind::U64 || k == Kind::String || k == Kind::Octets;
+}
+bool enum_fits(int32_t v, unsigned bits) noexcept {
+    return bits <= 8 ? (v >= -128 && v <= 127) :
+           bits <= 16 ? (v >= -32768 && v <= 32767) : true;
+}
 bool field_write(CdrBuffer& b, const Member& m, const void* p) {
+    if (m.kind == Kind::U32) return b.write_scalar(p, 4 );
+    if (m.kind == Kind::U64) return b.write_scalar(p, 8 );
     switch (m.kind) {
-    case Kind::U32: return b.write_scalar(p, 4);
-    case Kind::U64: return b.write_scalar(p, 8);
+    case Kind::U32: case Kind::I32: case Kind::F32: return b.write_scalar(p, 4);
+    case Kind::U64: case Kind::I64: case Kind::F64: return b.write_scalar(p, 8);
+    case Kind::I8: case Kind::U8: case Kind::Char8: return b.write_scalar(p, 1);
+    case Kind::I16: case Kind::U16: case Kind::Char16: return b.write_scalar(p, 2);
+    case Kind::Bool: return ValueCodec::write_bool(b, *static_cast<const bool*>(p));
+    case Kind::F128: return ValueCodec::write_float128(b, *static_cast<const Float128*>(p));
+    case Kind::Enum: return ValueCodec::write_enum(b, *static_cast<const int32_t*>(p), m.bit_bound);
+    case Kind::Bitmask: return ValueCodec::write_bitmask(b, *static_cast<const uint64_t*>(p), m.bit_bound);
+    case Kind::WString: return ValueCodec::write_wstring(b, *static_cast<const std::u16string*>(p), m.bound);
     case Kind::String: return ValueCodec::write_string(b, *static_cast<const std::string*>(p), m.bound);
     case Kind::Octets: {
         const auto& v = *static_cast<const Octets*>(p);
         return ValueCodec::write_primitive_sequence(b, v.data(), v.size(), 1, m.bound);
     }
+    default: return false;
     }
-    return false;
 }
 bool field_read(CdrBuffer& b, const Member& m, void* p) {
+    if (m.kind == Kind::U32) return b.read_scalar(p, 4 );
+    if (m.kind == Kind::U64) return b.read_scalar(p, 8 );
     switch (m.kind) {
-    case Kind::U32: return b.read_scalar(p, 4);
-    case Kind::U64: return b.read_scalar(p, 8);
+    case Kind::U32: case Kind::I32: case Kind::F32: return b.read_scalar(p, 4);
+    case Kind::U64: case Kind::I64: case Kind::F64: return b.read_scalar(p, 8);
+    case Kind::I8: case Kind::U8: case Kind::Char8: return b.read_scalar(p, 1);
+    case Kind::I16: case Kind::U16: case Kind::Char16: return b.read_scalar(p, 2);
+    case Kind::Bool: return ValueCodec::read_bool(b, *static_cast<bool*>(p));
+    case Kind::F128: return ValueCodec::read_float128(b, *static_cast<Float128*>(p));
+    case Kind::Enum: return ValueCodec::read_enum(b, *static_cast<int32_t*>(p), m.bit_bound);
+    case Kind::Bitmask: return ValueCodec::read_bitmask(b, *static_cast<uint64_t*>(p), m.bit_bound);
+    case Kind::WString: return ValueCodec::read_wstring(b, *static_cast<std::u16string*>(p), m.bound);
     case Kind::String: return ValueCodec::read_string(b, *static_cast<std::string*>(p), m.bound);
     case Kind::Octets: return ValueCodec::read_primitive_sequence(b, *static_cast<Octets*>(p), 1, m.bound);
+    default: return false;
     }
-    return false;
 }
 bool field_size(CdrSizeCalculator& s, const Member& m, const void* p) {
+    if (m.kind == Kind::U32) return s.scalar(4);
+    if (m.kind == Kind::U64) return s.scalar(8);
     switch (m.kind) {
-    case Kind::U32: return s.scalar(4);
-    case Kind::U64: return s.scalar(8);
+    case Kind::U32: case Kind::I32: case Kind::F32: return s.scalar(4);
+    case Kind::U64: case Kind::I64: case Kind::F64: return s.scalar(8);
+    case Kind::I8: case Kind::U8: case Kind::Char8: return s.scalar(1);
+    case Kind::I16: case Kind::U16: case Kind::Char16: return s.scalar(2);
+    case Kind::Bool: return s.scalar(1);
+    case Kind::F128: return s.scalar(16);
+    case Kind::Enum: return enum_fits(*static_cast<const int32_t*>(p), m.bit_bound) && s.enum_value(m.bit_bound);
+    case Kind::Bitmask: return (m.bit_bound == 64 || !(*static_cast<const uint64_t*>(p) >> m.bit_bound)) && s.bitmask_value(m.bit_bound);
+    case Kind::WString: {
+        const auto& v = *static_cast<const std::u16string*>(p);
+        // Structural checks match the core Basic string contract; full Unicode
+        // validation is not part of the size calculation.
+        return v.size() <= m.bound && v.size() <= UINT32_MAX / 2u &&
+               (v.empty() || (v.front() != 0xfeff && v.front() != 0xfffe && v.back() != 0)) && s.wstring(v.size());
+    }
     case Kind::String: {
         const auto& v = *static_cast<const std::string*>(p);
         return v.size() <= m.bound && v.size() < UINT32_MAX &&
@@ -49,8 +103,8 @@ bool field_size(CdrSizeCalculator& s, const Member& m, const void* p) {
         const auto& v = *static_cast<const Octets*>(p);
         return v.size() <= m.bound && v.size() <= UINT32_MAX && s.sequence(v.size(), 1);
     }
+    default: return false;
     }
-    return false;
 }
 }
 FinalSchema::FinalSchema(std::vector<Member> members, Representations allowed)
@@ -60,12 +114,16 @@ FinalSchema::FinalSchema(std::vector<Member> members, Representations allowed)
     for (const auto& m : members_) {
         if (m.id > 0x0fffffffu) throw std::invalid_argument("member id outside 28-bit range");
         if (!ids.insert(m.id).second) throw std::invalid_argument("duplicate member id");
-        switch (m.kind) {
-        case Kind::U32: case Kind::U64:
-            if (m.bound != 0) throw std::invalid_argument("primitive bound");
-            break;
-        case Kind::String: case Kind::Octets: break;
-        default: throw std::invalid_argument("unsupported kind");
+        if (m.kind == Kind::Enum || m.kind == Kind::Bitmask) {
+            if (m.bound || !m.bit_bound || m.bit_bound > (m.kind == Kind::Enum ? 32u : 64u))
+                throw std::invalid_argument("invalid enum/bitmask bound");
+        } else {
+            if (m.bit_bound) throw std::invalid_argument("unexpected bit bound");
+            if (scalar_width(m.kind) || m.kind == Kind::Bool || m.kind == Kind::F128) {
+                if (m.bound) throw std::invalid_argument("primitive bound");
+            } else if (m.kind != Kind::String && m.kind != Kind::Octets && m.kind != Kind::WString) {
+                throw std::invalid_argument("unsupported kind");
+            }
         }
     }
 }
@@ -78,20 +136,54 @@ template<class P, class V> P field_pointer(const V& v) noexcept {
 }
 }
 const void* FinalPlan::checked(const ReadField& v, Kind k) noexcept {
+    if (k == Kind::U32) return field_pointer<const uint32_t*>(v);
+    if (k == Kind::U64) return field_pointer<const uint64_t*>(v);
     switch (k) {
     case Kind::U32: return field_pointer<const uint32_t*>(v);
     case Kind::U64: return field_pointer<const uint64_t*>(v);
     case Kind::String: return field_pointer<const std::string*>(v);
     case Kind::Octets: return field_pointer<const Octets*>(v);
+    case Kind::Bool: return field_pointer<const bool*>(v);
+    case Kind::I8: return field_pointer<const int8_t*>(v);
+    case Kind::U8: return field_pointer<const uint8_t*>(v);
+    case Kind::Char8: return field_pointer<const uint8_t*>(v);
+    case Kind::I16: return field_pointer<const int16_t*>(v);
+    case Kind::U16: return field_pointer<const uint16_t*>(v);
+    case Kind::I32: return field_pointer<const int32_t*>(v);
+    case Kind::Enum: return field_pointer<const int32_t*>(v);
+    case Kind::I64: return field_pointer<const int64_t*>(v);
+    case Kind::F32: return field_pointer<const float*>(v);
+    case Kind::F64: return field_pointer<const double*>(v);
+    case Kind::F128: return field_pointer<const Float128*>(v);
+    case Kind::Char16: return field_pointer<const char16_t*>(v);
+    case Kind::Bitmask: return field_pointer<const uint64_t*>(v);
+    case Kind::WString: return field_pointer<const std::u16string*>(v);
     }
     return nullptr;
 }
 void* FinalPlan::checked(const WriteField& v, Kind k) noexcept {
+    if (k == Kind::U32) return field_pointer<uint32_t*>(v);
+    if (k == Kind::U64) return field_pointer<uint64_t*>(v);
     switch (k) {
     case Kind::U32: return field_pointer<uint32_t*>(v);
     case Kind::U64: return field_pointer<uint64_t*>(v);
     case Kind::String: return field_pointer<std::string*>(v);
     case Kind::Octets: return field_pointer<Octets*>(v);
+    case Kind::Bool: return field_pointer<bool*>(v);
+    case Kind::I8: return field_pointer<int8_t*>(v);
+    case Kind::U8: return field_pointer<uint8_t*>(v);
+    case Kind::Char8: return field_pointer<uint8_t*>(v);
+    case Kind::I16: return field_pointer<int16_t*>(v);
+    case Kind::U16: return field_pointer<uint16_t*>(v);
+    case Kind::I32: return field_pointer<int32_t*>(v);
+    case Kind::Enum: return field_pointer<int32_t*>(v);
+    case Kind::I64: return field_pointer<int64_t*>(v);
+    case Kind::F32: return field_pointer<float*>(v);
+    case Kind::F64: return field_pointer<double*>(v);
+    case Kind::F128: return field_pointer<Float128*>(v);
+    case Kind::Char16: return field_pointer<char16_t*>(v);
+    case Kind::Bitmask: return field_pointer<uint64_t*>(v);
+    case Kind::WString: return field_pointer<std::u16string*>(v);
     }
     return nullptr;
 }
@@ -100,11 +192,11 @@ struct RawRead { const void* sample; Access access; };
 struct RawWrite { void* sample; Access access; };
 const void* raw_get(const void* p, const Member& m) {
     const auto& ctx = *static_cast<const RawRead*>(p);
-    return ctx.access.get(ctx.sample, m.id);
+    return legacy_kind(m.kind) ? ctx.access.get(ctx.sample, m.id) : nullptr;
 }
 void* raw_edit(void* p, const Member& m) {
     auto& ctx = *static_cast<RawWrite*>(p);
-    return ctx.access.edit(ctx.sample, m.id);
+    return legacy_kind(m.kind) ? ctx.access.edit(ctx.sample, m.id) : nullptr;
 }
 }
 bool FinalPlan::serialize(const void* sample, Access a, const Options& o, Octets& out) const {

@@ -1,5 +1,6 @@
 #pragma once
 #include <dds/cdr/CdrBuffer.h> // Public representation enums.
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -11,11 +12,13 @@
 
 namespace dds::serialization {
 // FINAL-only schema subset, not the complete OMG TypeDescriptor model.
-enum class Kind { U32, U64, String, Octets };
+enum class Kind { U32, U64, String, Octets, Bool, I8, U8, I16, U16, I32, I64,
+                  F32, F64, F128, Char8, Char16, Enum, Bitmask, WString };
 struct Member {
     uint32_t id;
     Kind kind;
-    size_t bound; // String bytes (excluding NUL), Octets elements.
+    size_t bound; // String bytes, WString UTF-16 units, Octets elements; 0 for scalars.
+    unsigned bit_bound = 0; // Enum 1..32, Bitmask 1..64; otherwise 0.
 };
 struct Representations {
     bool xcdr1 = true;
@@ -37,15 +40,23 @@ private:
     std::vector<Member> members_;
     Representations allowed_;
 };
-// Legacy trusted access (prototype only). Prefer TypedFinalPlan.
+// Legacy trusted access (original four kinds only). Prefer TypedFinalPlan.
 struct Access {
     const void* (*get)(const void*, uint32_t);
     void* (*edit)(void*, uint32_t);
 };
 using Octets = std::vector<uint8_t>;
+// Canonical MSB-first binary128 bits, not the platform long double ABI.
+using Float128 = std::array<uint8_t, 16>;
+// Enum uses int32_t, Bitmask uint64_t, Char8 uint8_t, Char16 char16_t.
+// Semantic identity and valid declared enumerators remain schema-binding contracts.
 using ReadField = std::variant<std::monostate, const uint32_t*, const uint64_t*,
-                               const std::string*, const Octets*>;
-using WriteField = std::variant<std::monostate, uint32_t*, uint64_t*, std::string*, Octets*>;
+    const std::string*, const Octets*, const bool*, const int8_t*, const uint8_t*,
+    const int16_t*, const uint16_t*, const int32_t*, const int64_t*, const float*,
+    const double*, const Float128*, const char16_t*, const std::u16string*>;
+using WriteField = std::variant<std::monostate, uint32_t*, uint64_t*,
+    std::string*, Octets*, bool*, int8_t*, uint8_t*, int16_t*, uint16_t*, int32_t*,
+    int64_t*, float*, double*, Float128*, char16_t*, std::u16string*>;
 template<class T> struct TypedAccess {
     ReadField (*get)(const T&, uint32_t);
     WriteField (*edit)(T&, uint32_t);
