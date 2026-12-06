@@ -3,7 +3,7 @@ project(dds_serialization LANGUAGES CXX)
 if(NOT TARGET dds_cdr)
   add_subdirectory(.. cdr-core)
 endif()
-add_library(dds_serialization STATIC src/FinalPlan.cpp)
+add_library(dds_serialization STATIC src/SerializationPlan.cpp)
 # Public representation enums require the core usage requirements.
 # The OBJECT dependency is archived by this STATIC target; transitive
 # usage alone does not insert a second set of objects into a consumer.

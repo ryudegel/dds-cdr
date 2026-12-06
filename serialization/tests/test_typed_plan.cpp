@@ -1,4 +1,4 @@
-#include <dds/serialization/FinalPlan.h>
+#include <dds/serialization/SerializationPlan.h>
 #include <dds/cdr/Encapsulation.h>
 #include <dds/cdr/ValueCodec.h>
 #include <map>
@@ -28,16 +28,16 @@ bool same(const Sample& a,const Sample& b) {return a.id==b.id && a.stamp==b.stam
 template<class F> void invalid(F f) {bool caught=false;try{f();}catch(const std::invalid_argument&){caught=true;}CHECK(caught);}
 int main() {
     const std::vector<Member> fields{{1,Kind::U32,0},{2,Kind::U64,0},{3,Kind::String,128},{4,Kind::Octets,16u*1024u*1024u}};
-    invalid([]{FinalSchema s({{1,Kind::U32,0},{1,Kind::U64,0}});});
-    invalid([]{FinalSchema s({{0x10000000,Kind::U32,0}});});
-    invalid([]{FinalSchema s({{1,Kind::U32,1}});});
-    invalid([]{FinalSchema s({{1,static_cast<Kind>(99),0}});});
-    invalid([&]{FinalSchema s(fields,{false,false});});
-    invalid([&]{TypedFinalPlan<Sample> p(FinalSchema(fields),{nullptr,edit});});
-    const TypedFinalPlan<Sample> stat(FinalSchema(fields),{get,edit});
-    const TypedFinalPlan<Dynamic> dyn(FinalSchema(fields),{dynamic_get,dynamic_edit});
-    const TypedFinalPlan<Sample> only1(FinalSchema(fields,{true,false}),{get,edit});
-    const TypedFinalPlan<Sample> only2(FinalSchema(fields,{false,true}),{get,edit});
+    invalid([]{SerializationSchema s({{1,Kind::U32,0},{1,Kind::U64,0}});});
+    invalid([]{SerializationSchema s({{0x10000000,Kind::U32,0}});});
+    invalid([]{SerializationSchema s({{1,Kind::U32,1}});});
+    invalid([]{SerializationSchema s({{1,static_cast<Kind>(99),0}});});
+    invalid([&]{SerializationSchema s(fields,{false,false});});
+    invalid([&]{TypedSerializationPlan<Sample> p(SerializationSchema(fields),{nullptr,edit});});
+    const TypedSerializationPlan<Sample> stat(SerializationSchema(fields),{get,edit});
+    const TypedSerializationPlan<Dynamic> dyn(SerializationSchema(fields),{dynamic_get,dynamic_edit});
+    const TypedSerializationPlan<Sample> only1(SerializationSchema(fields,{true,false}),{get,edit});
+    const TypedSerializationPlan<Sample> only2(SerializationSchema(fields,{false,true}),{get,edit});
     for(auto v:{CdrVersion::XCDR1,CdrVersion::XCDR2}) for(auto e:{Endianness::LITTLE,Endianness::BIG}) {
         Options o;o.version=v;o.endian=e;
         auto& allowed=v==CdrVersion::XCDR1?only1:only2;
@@ -70,12 +70,12 @@ int main() {
         }
         Sample sample{1,2,"text",{3}},out{7,8,"keep",{9}}; Octets wire;
         CHECK(stat.serialize(sample,o,wire));
-        const TypedFinalPlan<Sample> nullplan(FinalSchema(fields),{
+        const TypedSerializationPlan<Sample> nullplan(SerializationSchema(fields),{
             [](const Sample& s,uint32_t id)->ReadField{if(id==3)return static_cast<const std::string*>(nullptr);return get(s,id);},
             [](Sample& s,uint32_t id)->WriteField{if(id==3)return static_cast<std::string*>(nullptr);return edit(s,id);}});
         Octets keep{9};CHECK(!nullplan.serialize(sample,o,keep));CHECK(keep==Octets{9});
         CHECK(!nullplan.deserialize(out,o,Trust::Untrusted,wire.data(),wire.size(),[]{return Sample{};}));CHECK(out.text=="keep" && out.id==7);
-        const TypedFinalPlan<Sample> throwing(FinalSchema(fields),{
+        const TypedSerializationPlan<Sample> throwing(SerializationSchema(fields),{
             [](const Sample& s,uint32_t id)->ReadField{if(id==3)throw std::bad_alloc();return get(s,id);},
             [](Sample& s,uint32_t id)->WriteField{if(id==3)throw std::bad_alloc();return edit(s,id);}});
         bool caught=false;try{throwing.serialize(sample,o,keep);}catch(const std::bad_alloc&){caught=true;}CHECK(caught&&keep==Octets{9});

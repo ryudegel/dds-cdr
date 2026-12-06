@@ -1,5 +1,5 @@
 #pragma once
-#include <dds/serialization/FinalPlan.h>
+#include <dds/serialization/SerializationPlan.h>
 #include <cstring>
 #include <limits>
 

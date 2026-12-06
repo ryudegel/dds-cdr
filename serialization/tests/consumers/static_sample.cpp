@@ -1,10 +1,10 @@
-#include <dds/serialization/SlotFinalPlan.h>
+#include <dds/serialization/SlotSerializationPlan.h>
 #include <array>
 
 bool serialization_check() {
     using namespace dds::serialization;
     struct Sample { uint32_t value = 0; };
-    const SlotFinalPlan plan{FinalSchema({{7,Kind::U32,0}}),{{7,Kind::U32}}};
+    const SlotSerializationPlan plan{SerializationSchema({{7,Kind::U32,0}}),{{7,Kind::U32}}};
     const Sample src{0x01020304u};
     const std::array<ReadField,1> slots{&src.value};
     Octets wire;

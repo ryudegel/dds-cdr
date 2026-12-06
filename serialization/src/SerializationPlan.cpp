@@ -1,4 +1,4 @@
-#include <dds/serialization/SlotFinalPlan.h>
+#include <dds/serialization/SlotSerializationPlan.h>
 #include <dds/serialization/PrimitiveCollection.h>
 #include <dds/cdr/CdrSizeCalculator.h>
 #include <dds/cdr/Encapsulation.h>
@@ -134,7 +134,7 @@ bool field_size(CdrSizeCalculator& s, const Member& m, const void* p) {
     }
 }
 }
-FinalSchema::FinalSchema(std::vector<Member> members, Representations allowed)
+SerializationSchema::SerializationSchema(std::vector<Member> members, Representations allowed)
     : members_(std::move(members)), allowed_(allowed) {
     if (!allowed_.xcdr1 && !allowed_.xcdr2) throw std::invalid_argument("no representation");
     std::unordered_set<uint32_t> ids;
@@ -161,15 +161,15 @@ FinalSchema::FinalSchema(std::vector<Member> members, Representations allowed)
         }
     }
 }
-FinalPlan::FinalPlan(std::vector<Member> members) : schema_(std::move(members)) {}
-FinalPlan::FinalPlan(FinalSchema schema) : schema_(std::move(schema)) {}
+SerializationPlan::SerializationPlan(std::vector<Member> members) : schema_(std::move(members)) {}
+SerializationPlan::SerializationPlan(SerializationSchema schema) : schema_(std::move(schema)) {}
 namespace {
 template<class P, class V> P field_pointer(const V& v) noexcept {
     const auto* ptr = std::get_if<P>(&v);
     return ptr ? *ptr : nullptr;
 }
 }
-const void* FinalPlan::checked(const ReadField& v, Kind k) noexcept {
+const void* SerializationPlan::checked(const ReadField& v, Kind k) noexcept {
     if (k == Kind::U32) return field_pointer<const uint32_t*>(v);
     if (k == Kind::U64) return field_pointer<const uint64_t*>(v);
     switch (k) {
@@ -196,7 +196,7 @@ const void* FinalPlan::checked(const ReadField& v, Kind k) noexcept {
     }
     return nullptr;
 }
-void* FinalPlan::checked(const WriteField& v, Kind k) noexcept {
+void* SerializationPlan::checked(const WriteField& v, Kind k) noexcept {
     if (k == Kind::U32) return field_pointer<uint32_t*>(v);
     if (k == Kind::U64) return field_pointer<uint64_t*>(v);
     switch (k) {
@@ -235,24 +235,24 @@ void* raw_edit(void* p, const Member& m) {
     return legacy_kind(m.kind) ? ctx.access.edit(ctx.sample, m.id) : nullptr;
 }
 }
-bool FinalPlan::serialize(const void* sample, Access a, const Options& o, Octets& out) const {
+bool SerializationPlan::serialize(const void* sample, Access a, const Options& o, Octets& out) const {
     if (!sample || !a.get) return false;
     const RawRead ctx{sample, a};
     return serialize_impl({&ctx, &raw_get}, o, out);
 }
-bool FinalPlan::serialized_size(const void* sample, Access a, const Options& o, size_t& out) const {
+bool SerializationPlan::serialized_size(const void* sample, Access a, const Options& o, size_t& out) const {
     if (!sample || !a.get) return false;
     const RawRead ctx{sample, a};
     return size_impl({&ctx, &raw_get}, o, out);
 }
-bool FinalPlan::decode_stage(void* stage, Access a, const Options& o, Trust trust,
+bool SerializationPlan::decode_stage(void* stage, Access a, const Options& o, Trust trust,
                              const uint8_t* input, size_t size) const {
     if (!stage || !a.edit) return false;
     RawWrite ctx{stage, a};
     return decode_impl({&ctx, &raw_edit}, o, trust, input, size);
 }
 template<class Get>
-bool FinalPlan::serialize_fields(Get get, const Options& o, Octets& out) const {
+bool SerializationPlan::serialize_fields(Get get, const Options& o, Octets& out) const {
     if (!valid(o) || !schema_.allows(o.version)) return false;
     CdrBuffer b(o.version, o.endian, o.sample_limit);
     if (!write_encapsulation(b, Encoding::PLAIN, WireContext::RTPS)) return false;
@@ -264,7 +264,7 @@ bool FinalPlan::serialize_fields(Get get, const Options& o, Octets& out) const {
     return finish_rtps_encapsulation(b) && b.exchange_output(out);
 }
 template<class Get>
-bool FinalPlan::size_fields(Get get, const Options& o, size_t& out) const {
+bool SerializationPlan::size_fields(Get get, const Options& o, size_t& out) const {
     if (!valid(o) || !schema_.allows(o.version)) return false;
     CdrSizeCalculator s(o.version, o.sample_limit);
     if (!s.encapsulation()) return false;
@@ -278,7 +278,7 @@ bool FinalPlan::size_fields(Get get, const Options& o, size_t& out) const {
     return true;
 }
 template<class Edit>
-bool FinalPlan::decode_fields(Edit edit, const Options& o, Trust trust,
+bool SerializationPlan::decode_fields(Edit edit, const Options& o, Trust trust,
                              const uint8_t* input, size_t size) const {
     if (!valid(o) || size > o.sample_limit ||
         (trust != Trust::Local && trust != Trust::Untrusted)) return false;
@@ -298,17 +298,17 @@ bool FinalPlan::decode_fields(Edit edit, const Options& o, Trust trust,
     }
     return tx.commit(b.remaining() == 0);
 }
-bool FinalPlan::serialize_impl(ReadAccess a, const Options& o, Octets& out) const {
+bool SerializationPlan::serialize_impl(ReadAccess a, const Options& o, Octets& out) const {
     return serialize_fields([&](size_t, const Member& m) { return a.get(a.context, m); }, o, out);
 }
-bool FinalPlan::size_impl(ReadAccess a, const Options& o, size_t& out) const {
+bool SerializationPlan::size_impl(ReadAccess a, const Options& o, size_t& out) const {
     return size_fields([&](size_t, const Member& m) { return a.get(a.context, m); }, o, out);
 }
-bool FinalPlan::decode_impl(WriteAccess a, const Options& o, Trust trust,
+bool SerializationPlan::decode_impl(WriteAccess a, const Options& o, Trust trust,
                             const uint8_t* input, size_t size) const {
     return decode_fields([&](size_t, const Member& m) { return a.edit(a.context, m); }, o, trust, input, size);
 }
-SlotFinalPlan::SlotFinalPlan(FinalSchema schema, std::vector<SlotDescriptor> layout)
+SlotSerializationPlan::SlotSerializationPlan(SerializationSchema schema, std::vector<SlotDescriptor> layout)
     : plan_(std::move(schema)), slot_count_(layout.size()) {
     const auto& members = plan_.schema_.members();
     if (members.size() != slot_count_) throw std::invalid_argument("slot count mismatch");
@@ -324,23 +324,23 @@ SlotFinalPlan::SlotFinalPlan(FinalSchema schema, std::vector<SlotDescriptor> lay
         wire_to_slot_.push_back(it->second);
     }
 }
-bool SlotFinalPlan::serialize(const ReadField* slots, size_t count, const Options& o, Octets& out) const {
+bool SlotSerializationPlan::serialize(const ReadField* slots, size_t count, const Options& o, Octets& out) const {
     if (count != slot_count_ || (count && !slots)) return false;
     return plan_.serialize_fields([&](size_t i, const Member& m) {
-        return FinalPlan::checked(slots[wire_to_slot_[i]], m.kind);
+        return SerializationPlan::checked(slots[wire_to_slot_[i]], m.kind);
     }, o, out);
 }
-bool SlotFinalPlan::serialized_size(const ReadField* slots, size_t count, const Options& o, size_t& out) const {
+bool SlotSerializationPlan::serialized_size(const ReadField* slots, size_t count, const Options& o, size_t& out) const {
     if (count != slot_count_ || (count && !slots)) return false;
     return plan_.size_fields([&](size_t i, const Member& m) {
-        return FinalPlan::checked(slots[wire_to_slot_[i]], m.kind);
+        return SerializationPlan::checked(slots[wire_to_slot_[i]], m.kind);
     }, o, out);
 }
-bool SlotFinalPlan::decode_stage(const WriteField* slots, size_t count, const Options& o, Trust trust,
+bool SlotSerializationPlan::decode_stage(const WriteField* slots, size_t count, const Options& o, Trust trust,
                                  const uint8_t* input, size_t size) const {
     if (count != slot_count_ || (count && !slots)) return false;
     return plan_.decode_fields([&](size_t i, const Member& m) {
-        return FinalPlan::checked(slots[wire_to_slot_[i]], m.kind);
+        return SerializationPlan::checked(slots[wire_to_slot_[i]], m.kind);
     }, o, trust, input, size);
 }
 }

@@ -1,4 +1,4 @@
-#include <dds/serialization/SlotFinalPlan.h>
+#include <dds/serialization/SlotSerializationPlan.h>
 #include <array>
 #include <chrono>
 #include <iostream>
@@ -19,9 +19,9 @@ Views bind(const Dynamic& d) {Views v;for(size_t i=0;i<N;++i)v[i]=&d.at(static_c
 int main() {
     std::vector<Member> fields;std::vector<SlotDescriptor> layout;Static s{};Dynamic d;
     for(uint32_t i=0;i<N;++i){fields.push_back({i,Kind::U32,0});layout.push_back({i,Kind::U32});s[i]=i*17;d[i]=s[i];}
-    const TypedFinalPlan<Static> sp(FinalSchema(fields),{sg,se});
-    const TypedFinalPlan<Dynamic> dp(FinalSchema(fields),{dg,de});
-    const SlotFinalPlan slots{FinalSchema(fields),layout};const auto sv=bind(s),dv=bind(d);
+    const TypedSerializationPlan<Static> sp(SerializationSchema(fields),{sg,se});
+    const TypedSerializationPlan<Dynamic> dp(SerializationSchema(fields),{dg,de});
+    const SlotSerializationPlan slots{SerializationSchema(fields),layout};const auto sv=bind(s),dv=bind(d);
     Options o;Octets reference,out;size_t expected=0,size=0;CHECK(sp.serialize(s,o,reference));CHECK(dp.serialize(d,o,out));CHECK(out==reference);CHECK(slots.serialize(sv.data(),sv.size(),o,out));CHECK(out==reference);CHECK(slots.serialize(dv.data(),dv.size(),o,out));CHECK(out==reference);CHECK(sp.serialized_size(s,o,expected));CHECK(expected==reference.size());
     const char* names[]={"static_callback","static_prebound","static_bind_each","map_callback","map_prebound","map_bind_each"};
     std::cout<<"run,operation,path,iterations,ns_per_op,checksum\n";

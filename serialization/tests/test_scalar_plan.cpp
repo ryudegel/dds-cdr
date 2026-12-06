@@ -1,4 +1,4 @@
-#include <dds/serialization/SlotFinalPlan.h>
+#include <dds/serialization/SlotSerializationPlan.h>
 #include <dds/cdr/Encapsulation.h>
 #include <dds/cdr/ValueCodec.h>
 #include <array>
@@ -16,8 +16,8 @@ template<class T> bool equal(const T& a,const T& b) {
 }
 template<class T,class Encode>
 void check_value(Member m,const T& value,const Options& o,Encode encode) {
-    const SlotFinalPlan slots{FinalSchema({m}),{{m.id,m.kind}}};
-    const TypedFinalPlan<T> typed{FinalSchema({m}),{get<T>,edit<T>}};
+    const SlotSerializationPlan slots{SerializationSchema({m}),{{m.id,m.kind}}};
+    const TypedSerializationPlan<T> typed{SerializationSchema({m}),{get<T>,edit<T>}};
     Octets a,b;size_t n=0;
     const ReadField r=&value;
     CHECK(slots.serialize(&r,1,o,a));CHECK(typed.serialize(value,o,b));CHECK(a==b);
@@ -36,12 +36,12 @@ template<class T> void scalar(Kind kind,T value,const Options& o) {
     check_value({17,kind,0},value,o,[](CdrBuffer& b,const T& x){return b.write_scalar(&x,sizeof(T));});
 }
 template<class T> void reject_value(Member m,const T& value,const Options& o) {
-    const SlotFinalPlan p{FinalSchema({m}),{{m.id,m.kind}}};const ReadField r=&value;
+    const SlotSerializationPlan p{SerializationSchema({m}),{{m.id,m.kind}}};const ReadField r=&value;
     Octets keep{0xab};size_t n=99;
     CHECK(!p.serialize(&r,1,o,keep)&&keep==Octets{0xab});CHECK(!p.serialized_size(&r,1,o,n)&&n==99);
 }
 void reject_schema(Member m) {
-    bool rejected=false;try{FinalSchema p({m});}catch(const std::invalid_argument&){rejected=true;}CHECK(rejected);
+    bool rejected=false;try{SerializationSchema p({m});}catch(const std::invalid_argument&){rejected=true;}CHECK(rejected);
 }
 int main(){
     reject_schema({1,Kind::Enum,0,0});reject_schema({1,Kind::Enum,0,33});reject_schema({1,Kind::Enum,1,8});
@@ -75,25 +75,25 @@ int main(){
         reject_value({1,Kind::Bitmask,0,9},uint64_t(512),o);reject_value({1,Kind::WString,1},std::u16string(u"AB"),o);
         reject_value({1,Kind::WString,64},std::u16string(1,0xfeff),o);reject_value({1,Kind::WString,64},std::u16string(1,0),o);
         // Independent single-scalar framing golden and malformed bool decode.
-        const SlotFinalPlan bp{FinalSchema({{1,Kind::Bool,0}}),{{1,Kind::Bool}}};
+        const SlotSerializationPlan bp{SerializationSchema({{1,Kind::Bool,0}}),{{1,Kind::Bool}}};
         const bool yes=true;ReadField r=&yes;Octets wire;CHECK(bp.serialize(&r,1,o,wire));
         const uint8_t enc=uint8_t((v==CdrVersion::XCDR1?0:6)+(e==Endianness::LITTLE?1:0));
         CHECK(wire==(Octets{0,enc,0,3,1,0,0,0}));wire[4]=2;
         bool out=true;CHECK(!bp.deserialize(out,o,Trust::Untrusted,wire.data(),wire.size(),[]{return false;},[](bool& x){return std::array<WriteField,1>{&x};})&&out);
         // Combined mixed-width alignment; ordered differently in consumer slots.
-        const SlotFinalPlan mixed{FinalSchema({{1,Kind::Bool,0},{2,Kind::F128,0},{3,Kind::Enum,0,16},{4,Kind::WString,64}}),{{4,Kind::WString},{2,Kind::F128},{1,Kind::Bool},{3,Kind::Enum}}};
+        const SlotSerializationPlan mixed{SerializationSchema({{1,Kind::Bool,0},{2,Kind::F128,0},{3,Kind::Enum,0,16},{4,Kind::WString,64}}),{{4,Kind::WString},{2,Kind::F128},{1,Kind::Bool},{3,Kind::Enum}}};
         const std::u16string text=u"\ud55c\uae00";const int32_t enumval=-3;
         const std::array<ReadField,4> r4{&text,&quad,&yes,&enumval};size_t n=0;
         CHECK(mixed.serialize(r4.data(),r4.size(),o,wire));CHECK(mixed.serialized_size(r4.data(),r4.size(),o,n)&&n==wire.size());
         CdrBuffer ref(v,e);CHECK(write_encapsulation(ref,Encoding::PLAIN,WireContext::RTPS));
         CHECK(ValueCodec::write_bool(ref,yes)&&ValueCodec::write_float128(ref,quad)&&ValueCodec::write_enum(ref,enumval,16)&&ValueCodec::write_wstring(ref,text,64)&&finish_rtps_encapsulation(ref));CHECK(ref.bytes()==wire);
         // Basic permits lone surrogate by caller contract, Strict rejects it.
-        const SlotFinalPlan wp{FinalSchema({{1,Kind::WString,64}}),{{1,Kind::WString}}};
+        const SlotSerializationPlan wp{SerializationSchema({{1,Kind::WString,64}}),{{1,Kind::WString}}};
         const std::u16string bad(1,0xd800);r=&bad;CHECK(wp.serialize(&r,1,o,wire));
         std::u16string dst=u"keep";auto bind=[](std::u16string& x){return std::array<WriteField,1>{&x};};
         CHECK(!wp.deserialize(dst,o,Trust::Untrusted,wire.data(),wire.size(),[]{return std::u16string{};},bind)&&dst==u"keep");
         CHECK(wp.deserialize(dst,o,Trust::Local,wire.data(),wire.size(),[]{return std::u16string{};},bind)&&dst==bad);
-        const FinalPlan old({{1,Kind::Bool,0}});Octets keep{9};
+        const SerializationPlan old({{1,Kind::Bool,0}});Octets keep{9};
         const Access access{[](const void* p,uint32_t){return p;},[](void* p,uint32_t){return p;}};
         CHECK(!old.serialize(&yes,access,o,keep)&&keep==Octets{9});
         std::cout<<"PASS extended scalar kinds version="<<int(v)<<" endian="<<int(e)<<'\n';

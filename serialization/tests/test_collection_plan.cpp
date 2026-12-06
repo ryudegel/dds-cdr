@@ -1,4 +1,4 @@
-#include <dds/serialization/SlotFinalPlan.h>
+#include <dds/serialization/SlotSerializationPlan.h>
 #include <dds/serialization/PrimitiveCollection.h>
 #include <dds/cdr/Encapsulation.h>
 #include <dds/cdr/ValueCodec.h>
@@ -11,7 +11,7 @@ template<class T> struct Static { uint8_t id=0; std::array<T,3> a{}; std::vector
 template<class T> struct Runtime { uint8_t id=0; std::vector<T> a,s; };
 template<class T> void run(const Options& o,size_t count) {
     const Kind k=dds::serialization::detail::primitive_kind<T>();
-    const SlotFinalPlan p{FinalSchema({{1,Kind::U8,0},{2,Kind::PrimitiveArray,3,0,k},{3,Kind::PrimitiveSequence,4u*1024u*1024u,0,k}}),{{3,Kind::PrimitiveSequence},{1,Kind::U8},{2,Kind::PrimitiveArray}}};
+    const SlotSerializationPlan p{SerializationSchema({{1,Kind::U8,0},{2,Kind::PrimitiveArray,3,0,k},{3,Kind::PrimitiveSequence,4u*1024u*1024u,0,k}}),{{3,Kind::PrimitiveSequence},{1,Kind::U8},{2,Kind::PrimitiveArray}}};
     Static<T> src{42,{T(1),T(2),T(3)},std::vector<T>(count,T(5))};
     Runtime<T> dyn{src.id,{src.a.begin(),src.a.end()},src.s};
     auto a=PrimitiveReadView::array(src.a),s=PrimitiveReadView::sequence(src.s);
@@ -49,12 +49,12 @@ template<class T> void run(const Options& o,size_t count) {
     CHECK(!p.serialized_size(bad.data(),bad.size(),o,old)&&old==99);
     std::array<T,2> short_array{};auto wrong=PrimitiveReadView::array(short_array);bad[2]=&wrong;
     CHECK(!p.serialize(bad.data(),bad.size(),o,keep)&&keep==Octets{9});
-    const SlotFinalPlan bounded{FinalSchema({{3,Kind::PrimitiveSequence,0,0,k}}),{{3,Kind::PrimitiveSequence}}};
+    const SlotSerializationPlan bounded{SerializationSchema({{3,Kind::PrimitiveSequence,0,0,k}}),{{3,Kind::PrimitiveSequence}}};
     const ReadField v=&s;
     if(count) CHECK(!bounded.serialize(&v,1,o,keep)&&keep==Octets{9});
     if(count) CHECK(!bounded.serialized_size(&v,1,o,old)&&old==99);
 }
-void reject(Member m){bool ok=false;try{FinalSchema s({m});}catch(const std::invalid_argument&){ok=true;}CHECK(ok);}
+void reject(Member m){bool ok=false;try{SerializationSchema s({m});}catch(const std::invalid_argument&){ok=true;}CHECK(ok);}
 int main(){
     reject({1,Kind::PrimitiveArray,0,0,Kind::U32});reject({1,Kind::PrimitiveArray,SIZE_MAX,0,Kind::U32});
     reject({1,Kind::PrimitiveSequence,4,0,Kind::Bool});reject({1,Kind::PrimitiveSequence,4,1,Kind::U32});
@@ -65,7 +65,7 @@ int main(){
         run<int32_t>(o,4);run<uint32_t>(o,4);run<int64_t>(o,4);run<uint64_t>(o,4);
         run<float>(o,4);run<double>(o,4);run<char16_t>(o,4);run<uint32_t>(o,0);
         for(size_t n:{size_t(16384),size_t(262144),size_t(2621440)})run<uint32_t>(o,n);
-        const SlotFinalPlan p{FinalSchema({{1,Kind::PrimitiveArray,2,0,Kind::U16}}),{{1,Kind::PrimitiveArray}}};
+        const SlotSerializationPlan p{SerializationSchema({{1,Kind::PrimitiveArray,2,0,Kind::U16}}),{{1,Kind::PrimitiveArray}}};
         uint16_t values[2]={0x0102,0x0304};auto a=PrimitiveReadView::array(values);ReadField r=&a;Octets wire;
         CHECK(p.serialize(&r,1,o,wire));const uint8_t enc=uint8_t((v==CdrVersion::XCDR1?0:6)+(e==Endianness::LITTLE?1:0));
         CHECK(wire==(e==Endianness::LITTLE?Octets{0,enc,0,0,2,1,4,3}:Octets{0,enc,0,0,1,2,3,4}));
@@ -74,7 +74,7 @@ int main(){
         std::array<uint16_t,1> short_array{};auto wrong=PrimitiveWriteView::array(short_array);w=&wrong;
         CHECK(!p.decode_stage(&w,1,o,Trust::Untrusted,wire.data(),wire.size()));
         // Sequence stage must not own the borrowed input range.
-        const SlotFinalPlan seq{FinalSchema({{1,Kind::PrimitiveSequence,64,0,Kind::U8}}),{{1,Kind::PrimitiveSequence}}};
+        const SlotSerializationPlan seq{SerializationSchema({{1,Kind::PrimitiveSequence,64,0,Kind::U8}}),{{1,Kind::PrimitiveSequence}}};
         const Octets payload{1,2,3};auto sr=PrimitiveReadView::sequence(payload);ReadField rf=&sr;
         CHECK(seq.serialize(&rf,1,o,wire));const auto saved=wire;
         auto alias=PrimitiveWriteView::sequence(wire);WriteField wf=&alias;
