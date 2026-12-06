@@ -1,0 +1,165 @@
+++ dirname evidence/run-examples.sh
++ cd evidence/..
++ mkdir -p examples-bin
++ for kind in release san portable
++ cxx=g++
++ flags=(-std=c++17 -O2 -Wall -Wextra -Werror)
++ [[ release == san ]]
++ [[ release == portable ]]
++ for f in candidate/docs/manual/examples/*.cpp
++ name=aggregates.cpp
++ name=aggregates
++ g++ -std=c++17 -O2 -Wall -Wextra -Werror -Icandidate/include candidate/docs/manual/examples/aggregates.cpp build-release/CMakeFiles/dds_cdr.dir/src/AggregateCodec.cpp.o build-release/CMakeFiles/dds_cdr.dir/src/CdrBuffer.cpp.o build-release/CMakeFiles/dds_cdr.dir/src/CdrBufferStorage.cpp.o build-release/CMakeFiles/dds_cdr.dir/src/CdrSizeCalculator.cpp.o build-release/CMakeFiles/dds_cdr.dir/src/CollectionCodec.cpp.o build-release/CMakeFiles/dds_cdr.dir/src/Encapsulation.cpp.o build-release/CMakeFiles/dds_cdr.dir/src/MutableUnionReader.cpp.o build-release/CMakeFiles/dds_cdr.dir/src/ValueCodec.cpp.o build-release/CMakeFiles/dds_cdr.dir/src/Xcdr1Codec.cpp.o build-release/CMakeFiles/dds_cdr.dir/src/Xcdr2Codec.cpp.o -o examples-bin/aggregates-release
++ ASAN_OPTIONS=halt_on_error=1:detect_leaks=1
++ UBSAN_OPTIONS=halt_on_error=1
++ examples-bin/aggregates-release
+aggregates PASS cases=32
++ for f in candidate/docs/manual/examples/*.cpp
++ name=framing.cpp
++ name=framing
++ g++ -std=c++17 -O2 -Wall -Wextra -Werror -Icandidate/include candidate/docs/manual/examples/framing.cpp build-release/CMakeFiles/dds_cdr.dir/src/AggregateCodec.cpp.o build-release/CMakeFiles/dds_cdr.dir/src/CdrBuffer.cpp.o build-release/CMakeFiles/dds_cdr.dir/src/CdrBufferStorage.cpp.o build-release/CMakeFiles/dds_cdr.dir/src/CdrSizeCalculator.cpp.o build-release/CMakeFiles/dds_cdr.dir/src/CollectionCodec.cpp.o build-release/CMakeFiles/dds_cdr.dir/src/Encapsulation.cpp.o build-release/CMakeFiles/dds_cdr.dir/src/MutableUnionReader.cpp.o build-release/CMakeFiles/dds_cdr.dir/src/ValueCodec.cpp.o build-release/CMakeFiles/dds_cdr.dir/src/Xcdr1Codec.cpp.o build-release/CMakeFiles/dds_cdr.dir/src/Xcdr2Codec.cpp.o -o examples-bin/framing-release
++ ASAN_OPTIONS=halt_on_error=1:detect_leaks=1
++ UBSAN_OPTIONS=halt_on_error=1
++ examples-bin/framing-release
+framing PASS frames=20 parameters=4 members=16
++ for f in candidate/docs/manual/examples/*.cpp
++ name=sizes.cpp
++ name=sizes
++ g++ -std=c++17 -O2 -Wall -Wextra -Werror -Icandidate/include candidate/docs/manual/examples/sizes.cpp build-release/CMakeFiles/dds_cdr.dir/src/AggregateCodec.cpp.o build-release/CMakeFiles/dds_cdr.dir/src/CdrBuffer.cpp.o build-release/CMakeFiles/dds_cdr.dir/src/CdrBufferStorage.cpp.o build-release/CMakeFiles/dds_cdr.dir/src/CdrSizeCalculator.cpp.o build-release/CMakeFiles/dds_cdr.dir/src/CollectionCodec.cpp.o build-release/CMakeFiles/dds_cdr.dir/src/Encapsulation.cpp.o build-release/CMakeFiles/dds_cdr.dir/src/MutableUnionReader.cpp.o build-release/CMakeFiles/dds_cdr.dir/src/ValueCodec.cpp.o build-release/CMakeFiles/dds_cdr.dir/src/Xcdr1Codec.cpp.o build-release/CMakeFiles/dds_cdr.dir/src/Xcdr2Codec.cpp.o -o examples-bin/sizes-release
++ ASAN_OPTIONS=halt_on_error=1:detect_leaks=1
++ UBSAN_OPTIONS=halt_on_error=1
++ examples-bin/sizes-release
+sizes PASS cases=4
++ for f in candidate/docs/manual/examples/*.cpp
++ name=storage_budget.cpp
++ name=storage_budget
++ g++ -std=c++17 -O2 -Wall -Wextra -Werror -Icandidate/include candidate/docs/manual/examples/storage_budget.cpp build-release/CMakeFiles/dds_cdr.dir/src/AggregateCodec.cpp.o build-release/CMakeFiles/dds_cdr.dir/src/CdrBuffer.cpp.o build-release/CMakeFiles/dds_cdr.dir/src/CdrBufferStorage.cpp.o build-release/CMakeFiles/dds_cdr.dir/src/CdrSizeCalculator.cpp.o build-release/CMakeFiles/dds_cdr.dir/src/CollectionCodec.cpp.o build-release/CMakeFiles/dds_cdr.dir/src/Encapsulation.cpp.o build-release/CMakeFiles/dds_cdr.dir/src/MutableUnionReader.cpp.o build-release/CMakeFiles/dds_cdr.dir/src/ValueCodec.cpp.o build-release/CMakeFiles/dds_cdr.dir/src/Xcdr1Codec.cpp.o build-release/CMakeFiles/dds_cdr.dir/src/Xcdr2Codec.cpp.o -o examples-bin/storage_budget-release
++ ASAN_OPTIONS=halt_on_error=1:detect_leaks=1
++ UBSAN_OPTIONS=halt_on_error=1
++ examples-bin/storage_budget-release
+storage_budget PASS
++ for f in candidate/docs/manual/examples/*.cpp
++ name=transactions.cpp
++ name=transactions
++ g++ -std=c++17 -O2 -Wall -Wextra -Werror -Icandidate/include candidate/docs/manual/examples/transactions.cpp build-release/CMakeFiles/dds_cdr.dir/src/AggregateCodec.cpp.o build-release/CMakeFiles/dds_cdr.dir/src/CdrBuffer.cpp.o build-release/CMakeFiles/dds_cdr.dir/src/CdrBufferStorage.cpp.o build-release/CMakeFiles/dds_cdr.dir/src/CdrSizeCalculator.cpp.o build-release/CMakeFiles/dds_cdr.dir/src/CollectionCodec.cpp.o build-release/CMakeFiles/dds_cdr.dir/src/Encapsulation.cpp.o build-release/CMakeFiles/dds_cdr.dir/src/MutableUnionReader.cpp.o build-release/CMakeFiles/dds_cdr.dir/src/ValueCodec.cpp.o build-release/CMakeFiles/dds_cdr.dir/src/Xcdr1Codec.cpp.o build-release/CMakeFiles/dds_cdr.dir/src/Xcdr2Codec.cpp.o -o examples-bin/transactions-release
++ ASAN_OPTIONS=halt_on_error=1:detect_leaks=1
++ UBSAN_OPTIONS=halt_on_error=1
++ examples-bin/transactions-release
+transactions PASS (4 configurations)
++ for f in candidate/docs/manual/examples/*.cpp
++ name=values.cpp
++ name=values
++ g++ -std=c++17 -O2 -Wall -Wextra -Werror -Icandidate/include candidate/docs/manual/examples/values.cpp build-release/CMakeFiles/dds_cdr.dir/src/AggregateCodec.cpp.o build-release/CMakeFiles/dds_cdr.dir/src/CdrBuffer.cpp.o build-release/CMakeFiles/dds_cdr.dir/src/CdrBufferStorage.cpp.o build-release/CMakeFiles/dds_cdr.dir/src/CdrSizeCalculator.cpp.o build-release/CMakeFiles/dds_cdr.dir/src/CollectionCodec.cpp.o build-release/CMakeFiles/dds_cdr.dir/src/Encapsulation.cpp.o build-release/CMakeFiles/dds_cdr.dir/src/MutableUnionReader.cpp.o build-release/CMakeFiles/dds_cdr.dir/src/ValueCodec.cpp.o build-release/CMakeFiles/dds_cdr.dir/src/Xcdr1Codec.cpp.o build-release/CMakeFiles/dds_cdr.dir/src/Xcdr2Codec.cpp.o -o examples-bin/values-release
++ ASAN_OPTIONS=halt_on_error=1:detect_leaks=1
++ UBSAN_OPTIONS=halt_on_error=1
++ examples-bin/values-release
+values: 4 configurations PASS
++ for kind in release san portable
++ cxx=g++
++ flags=(-std=c++17 -O2 -Wall -Wextra -Werror)
++ [[ san == san ]]
++ cxx=clang++
++ flags+=(-g -fsanitize=address,undefined -fno-omit-frame-pointer)
++ for f in candidate/docs/manual/examples/*.cpp
++ name=aggregates.cpp
++ name=aggregates
++ clang++ -std=c++17 -O2 -Wall -Wextra -Werror -g -fsanitize=address,undefined -fno-omit-frame-pointer -Icandidate/include candidate/docs/manual/examples/aggregates.cpp build-san/CMakeFiles/dds_cdr.dir/src/AggregateCodec.cpp.o build-san/CMakeFiles/dds_cdr.dir/src/CdrBuffer.cpp.o build-san/CMakeFiles/dds_cdr.dir/src/CdrBufferStorage.cpp.o build-san/CMakeFiles/dds_cdr.dir/src/CdrSizeCalculator.cpp.o build-san/CMakeFiles/dds_cdr.dir/src/CollectionCodec.cpp.o build-san/CMakeFiles/dds_cdr.dir/src/Encapsulation.cpp.o build-san/CMakeFiles/dds_cdr.dir/src/MutableUnionReader.cpp.o build-san/CMakeFiles/dds_cdr.dir/src/ValueCodec.cpp.o build-san/CMakeFiles/dds_cdr.dir/src/Xcdr1Codec.cpp.o build-san/CMakeFiles/dds_cdr.dir/src/Xcdr2Codec.cpp.o -o examples-bin/aggregates-san
++ ASAN_OPTIONS=halt_on_error=1:detect_leaks=1
++ UBSAN_OPTIONS=halt_on_error=1
++ examples-bin/aggregates-san
+aggregates PASS cases=32
++ for f in candidate/docs/manual/examples/*.cpp
++ name=framing.cpp
++ name=framing
++ clang++ -std=c++17 -O2 -Wall -Wextra -Werror -g -fsanitize=address,undefined -fno-omit-frame-pointer -Icandidate/include candidate/docs/manual/examples/framing.cpp build-san/CMakeFiles/dds_cdr.dir/src/AggregateCodec.cpp.o build-san/CMakeFiles/dds_cdr.dir/src/CdrBuffer.cpp.o build-san/CMakeFiles/dds_cdr.dir/src/CdrBufferStorage.cpp.o build-san/CMakeFiles/dds_cdr.dir/src/CdrSizeCalculator.cpp.o build-san/CMakeFiles/dds_cdr.dir/src/CollectionCodec.cpp.o build-san/CMakeFiles/dds_cdr.dir/src/Encapsulation.cpp.o build-san/CMakeFiles/dds_cdr.dir/src/MutableUnionReader.cpp.o build-san/CMakeFiles/dds_cdr.dir/src/ValueCodec.cpp.o build-san/CMakeFiles/dds_cdr.dir/src/Xcdr1Codec.cpp.o build-san/CMakeFiles/dds_cdr.dir/src/Xcdr2Codec.cpp.o -o examples-bin/framing-san
++ ASAN_OPTIONS=halt_on_error=1:detect_leaks=1
++ UBSAN_OPTIONS=halt_on_error=1
++ examples-bin/framing-san
+framing PASS frames=20 parameters=4 members=16
++ for f in candidate/docs/manual/examples/*.cpp
++ name=sizes.cpp
++ name=sizes
++ clang++ -std=c++17 -O2 -Wall -Wextra -Werror -g -fsanitize=address,undefined -fno-omit-frame-pointer -Icandidate/include candidate/docs/manual/examples/sizes.cpp build-san/CMakeFiles/dds_cdr.dir/src/AggregateCodec.cpp.o build-san/CMakeFiles/dds_cdr.dir/src/CdrBuffer.cpp.o build-san/CMakeFiles/dds_cdr.dir/src/CdrBufferStorage.cpp.o build-san/CMakeFiles/dds_cdr.dir/src/CdrSizeCalculator.cpp.o build-san/CMakeFiles/dds_cdr.dir/src/CollectionCodec.cpp.o build-san/CMakeFiles/dds_cdr.dir/src/Encapsulation.cpp.o build-san/CMakeFiles/dds_cdr.dir/src/MutableUnionReader.cpp.o build-san/CMakeFiles/dds_cdr.dir/src/ValueCodec.cpp.o build-san/CMakeFiles/dds_cdr.dir/src/Xcdr1Codec.cpp.o build-san/CMakeFiles/dds_cdr.dir/src/Xcdr2Codec.cpp.o -o examples-bin/sizes-san
++ ASAN_OPTIONS=halt_on_error=1:detect_leaks=1
++ UBSAN_OPTIONS=halt_on_error=1
++ examples-bin/sizes-san
+sizes PASS cases=4
++ for f in candidate/docs/manual/examples/*.cpp
++ name=storage_budget.cpp
++ name=storage_budget
++ clang++ -std=c++17 -O2 -Wall -Wextra -Werror -g -fsanitize=address,undefined -fno-omit-frame-pointer -Icandidate/include candidate/docs/manual/examples/storage_budget.cpp build-san/CMakeFiles/dds_cdr.dir/src/AggregateCodec.cpp.o build-san/CMakeFiles/dds_cdr.dir/src/CdrBuffer.cpp.o build-san/CMakeFiles/dds_cdr.dir/src/CdrBufferStorage.cpp.o build-san/CMakeFiles/dds_cdr.dir/src/CdrSizeCalculator.cpp.o build-san/CMakeFiles/dds_cdr.dir/src/CollectionCodec.cpp.o build-san/CMakeFiles/dds_cdr.dir/src/Encapsulation.cpp.o build-san/CMakeFiles/dds_cdr.dir/src/MutableUnionReader.cpp.o build-san/CMakeFiles/dds_cdr.dir/src/ValueCodec.cpp.o build-san/CMakeFiles/dds_cdr.dir/src/Xcdr1Codec.cpp.o build-san/CMakeFiles/dds_cdr.dir/src/Xcdr2Codec.cpp.o -o examples-bin/storage_budget-san
++ ASAN_OPTIONS=halt_on_error=1:detect_leaks=1
++ UBSAN_OPTIONS=halt_on_error=1
++ examples-bin/storage_budget-san
+storage_budget PASS
++ for f in candidate/docs/manual/examples/*.cpp
++ name=transactions.cpp
++ name=transactions
++ clang++ -std=c++17 -O2 -Wall -Wextra -Werror -g -fsanitize=address,undefined -fno-omit-frame-pointer -Icandidate/include candidate/docs/manual/examples/transactions.cpp build-san/CMakeFiles/dds_cdr.dir/src/AggregateCodec.cpp.o build-san/CMakeFiles/dds_cdr.dir/src/CdrBuffer.cpp.o build-san/CMakeFiles/dds_cdr.dir/src/CdrBufferStorage.cpp.o build-san/CMakeFiles/dds_cdr.dir/src/CdrSizeCalculator.cpp.o build-san/CMakeFiles/dds_cdr.dir/src/CollectionCodec.cpp.o build-san/CMakeFiles/dds_cdr.dir/src/Encapsulation.cpp.o build-san/CMakeFiles/dds_cdr.dir/src/MutableUnionReader.cpp.o build-san/CMakeFiles/dds_cdr.dir/src/ValueCodec.cpp.o build-san/CMakeFiles/dds_cdr.dir/src/Xcdr1Codec.cpp.o build-san/CMakeFiles/dds_cdr.dir/src/Xcdr2Codec.cpp.o -o examples-bin/transactions-san
++ ASAN_OPTIONS=halt_on_error=1:detect_leaks=1
++ UBSAN_OPTIONS=halt_on_error=1
++ examples-bin/transactions-san
+transactions PASS (4 configurations)
++ for f in candidate/docs/manual/examples/*.cpp
++ name=values.cpp
++ name=values
++ clang++ -std=c++17 -O2 -Wall -Wextra -Werror -g -fsanitize=address,undefined -fno-omit-frame-pointer -Icandidate/include candidate/docs/manual/examples/values.cpp build-san/CMakeFiles/dds_cdr.dir/src/AggregateCodec.cpp.o build-san/CMakeFiles/dds_cdr.dir/src/CdrBuffer.cpp.o build-san/CMakeFiles/dds_cdr.dir/src/CdrBufferStorage.cpp.o build-san/CMakeFiles/dds_cdr.dir/src/CdrSizeCalculator.cpp.o build-san/CMakeFiles/dds_cdr.dir/src/CollectionCodec.cpp.o build-san/CMakeFiles/dds_cdr.dir/src/Encapsulation.cpp.o build-san/CMakeFiles/dds_cdr.dir/src/MutableUnionReader.cpp.o build-san/CMakeFiles/dds_cdr.dir/src/ValueCodec.cpp.o build-san/CMakeFiles/dds_cdr.dir/src/Xcdr1Codec.cpp.o build-san/CMakeFiles/dds_cdr.dir/src/Xcdr2Codec.cpp.o -o examples-bin/values-san
++ ASAN_OPTIONS=halt_on_error=1:detect_leaks=1
++ UBSAN_OPTIONS=halt_on_error=1
++ examples-bin/values-san
+values: 4 configurations PASS
++ for kind in release san portable
++ cxx=g++
++ flags=(-std=c++17 -O2 -Wall -Wextra -Werror)
++ [[ portable == san ]]
++ [[ portable == portable ]]
++ cxx=clang++
++ flags+=(-U__SSE2__)
++ for f in candidate/docs/manual/examples/*.cpp
++ name=aggregates.cpp
++ name=aggregates
++ clang++ -std=c++17 -O2 -Wall -Wextra -Werror -U__SSE2__ -Icandidate/include candidate/docs/manual/examples/aggregates.cpp build-portable/CMakeFiles/dds_cdr.dir/src/AggregateCodec.cpp.o build-portable/CMakeFiles/dds_cdr.dir/src/CdrBuffer.cpp.o build-portable/CMakeFiles/dds_cdr.dir/src/CdrBufferStorage.cpp.o build-portable/CMakeFiles/dds_cdr.dir/src/CdrSizeCalculator.cpp.o build-portable/CMakeFiles/dds_cdr.dir/src/CollectionCodec.cpp.o build-portable/CMakeFiles/dds_cdr.dir/src/Encapsulation.cpp.o build-portable/CMakeFiles/dds_cdr.dir/src/MutableUnionReader.cpp.o build-portable/CMakeFiles/dds_cdr.dir/src/ValueCodec.cpp.o build-portable/CMakeFiles/dds_cdr.dir/src/Xcdr1Codec.cpp.o build-portable/CMakeFiles/dds_cdr.dir/src/Xcdr2Codec.cpp.o -o examples-bin/aggregates-portable
++ ASAN_OPTIONS=halt_on_error=1:detect_leaks=1
++ UBSAN_OPTIONS=halt_on_error=1
++ examples-bin/aggregates-portable
+aggregates PASS cases=32
++ for f in candidate/docs/manual/examples/*.cpp
++ name=framing.cpp
++ name=framing
++ clang++ -std=c++17 -O2 -Wall -Wextra -Werror -U__SSE2__ -Icandidate/include candidate/docs/manual/examples/framing.cpp build-portable/CMakeFiles/dds_cdr.dir/src/AggregateCodec.cpp.o build-portable/CMakeFiles/dds_cdr.dir/src/CdrBuffer.cpp.o build-portable/CMakeFiles/dds_cdr.dir/src/CdrBufferStorage.cpp.o build-portable/CMakeFiles/dds_cdr.dir/src/CdrSizeCalculator.cpp.o build-portable/CMakeFiles/dds_cdr.dir/src/CollectionCodec.cpp.o build-portable/CMakeFiles/dds_cdr.dir/src/Encapsulation.cpp.o build-portable/CMakeFiles/dds_cdr.dir/src/MutableUnionReader.cpp.o build-portable/CMakeFiles/dds_cdr.dir/src/ValueCodec.cpp.o build-portable/CMakeFiles/dds_cdr.dir/src/Xcdr1Codec.cpp.o build-portable/CMakeFiles/dds_cdr.dir/src/Xcdr2Codec.cpp.o -o examples-bin/framing-portable
++ ASAN_OPTIONS=halt_on_error=1:detect_leaks=1
++ UBSAN_OPTIONS=halt_on_error=1
++ examples-bin/framing-portable
+framing PASS frames=20 parameters=4 members=16
++ for f in candidate/docs/manual/examples/*.cpp
++ name=sizes.cpp
++ name=sizes
++ clang++ -std=c++17 -O2 -Wall -Wextra -Werror -U__SSE2__ -Icandidate/include candidate/docs/manual/examples/sizes.cpp build-portable/CMakeFiles/dds_cdr.dir/src/AggregateCodec.cpp.o build-portable/CMakeFiles/dds_cdr.dir/src/CdrBuffer.cpp.o build-portable/CMakeFiles/dds_cdr.dir/src/CdrBufferStorage.cpp.o build-portable/CMakeFiles/dds_cdr.dir/src/CdrSizeCalculator.cpp.o build-portable/CMakeFiles/dds_cdr.dir/src/CollectionCodec.cpp.o build-portable/CMakeFiles/dds_cdr.dir/src/Encapsulation.cpp.o build-portable/CMakeFiles/dds_cdr.dir/src/MutableUnionReader.cpp.o build-portable/CMakeFiles/dds_cdr.dir/src/ValueCodec.cpp.o build-portable/CMakeFiles/dds_cdr.dir/src/Xcdr1Codec.cpp.o build-portable/CMakeFiles/dds_cdr.dir/src/Xcdr2Codec.cpp.o -o examples-bin/sizes-portable
++ ASAN_OPTIONS=halt_on_error=1:detect_leaks=1
++ UBSAN_OPTIONS=halt_on_error=1
++ examples-bin/sizes-portable
+sizes PASS cases=4
++ for f in candidate/docs/manual/examples/*.cpp
++ name=storage_budget.cpp
++ name=storage_budget
++ clang++ -std=c++17 -O2 -Wall -Wextra -Werror -U__SSE2__ -Icandidate/include candidate/docs/manual/examples/storage_budget.cpp build-portable/CMakeFiles/dds_cdr.dir/src/AggregateCodec.cpp.o build-portable/CMakeFiles/dds_cdr.dir/src/CdrBuffer.cpp.o build-portable/CMakeFiles/dds_cdr.dir/src/CdrBufferStorage.cpp.o build-portable/CMakeFiles/dds_cdr.dir/src/CdrSizeCalculator.cpp.o build-portable/CMakeFiles/dds_cdr.dir/src/CollectionCodec.cpp.o build-portable/CMakeFiles/dds_cdr.dir/src/Encapsulation.cpp.o build-portable/CMakeFiles/dds_cdr.dir/src/MutableUnionReader.cpp.o build-portable/CMakeFiles/dds_cdr.dir/src/ValueCodec.cpp.o build-portable/CMakeFiles/dds_cdr.dir/src/Xcdr1Codec.cpp.o build-portable/CMakeFiles/dds_cdr.dir/src/Xcdr2Codec.cpp.o -o examples-bin/storage_budget-portable
++ ASAN_OPTIONS=halt_on_error=1:detect_leaks=1
++ UBSAN_OPTIONS=halt_on_error=1
++ examples-bin/storage_budget-portable
+storage_budget PASS
++ for f in candidate/docs/manual/examples/*.cpp
++ name=transactions.cpp
++ name=transactions
++ clang++ -std=c++17 -O2 -Wall -Wextra -Werror -U__SSE2__ -Icandidate/include candidate/docs/manual/examples/transactions.cpp build-portable/CMakeFiles/dds_cdr.dir/src/AggregateCodec.cpp.o build-portable/CMakeFiles/dds_cdr.dir/src/CdrBuffer.cpp.o build-portable/CMakeFiles/dds_cdr.dir/src/CdrBufferStorage.cpp.o build-portable/CMakeFiles/dds_cdr.dir/src/CdrSizeCalculator.cpp.o build-portable/CMakeFiles/dds_cdr.dir/src/CollectionCodec.cpp.o build-portable/CMakeFiles/dds_cdr.dir/src/Encapsulation.cpp.o build-portable/CMakeFiles/dds_cdr.dir/src/MutableUnionReader.cpp.o build-portable/CMakeFiles/dds_cdr.dir/src/ValueCodec.cpp.o build-portable/CMakeFiles/dds_cdr.dir/src/Xcdr1Codec.cpp.o build-portable/CMakeFiles/dds_cdr.dir/src/Xcdr2Codec.cpp.o -o examples-bin/transactions-portable
++ ASAN_OPTIONS=halt_on_error=1:detect_leaks=1
++ UBSAN_OPTIONS=halt_on_error=1
++ examples-bin/transactions-portable
+transactions PASS (4 configurations)
++ for f in candidate/docs/manual/examples/*.cpp
++ name=values.cpp
++ name=values
++ clang++ -std=c++17 -O2 -Wall -Wextra -Werror -U__SSE2__ -Icandidate/include candidate/docs/manual/examples/values.cpp build-portable/CMakeFiles/dds_cdr.dir/src/AggregateCodec.cpp.o build-portable/CMakeFiles/dds_cdr.dir/src/CdrBuffer.cpp.o build-portable/CMakeFiles/dds_cdr.dir/src/CdrBufferStorage.cpp.o build-portable/CMakeFiles/dds_cdr.dir/src/CdrSizeCalculator.cpp.o build-portable/CMakeFiles/dds_cdr.dir/src/CollectionCodec.cpp.o build-portable/CMakeFiles/dds_cdr.dir/src/Encapsulation.cpp.o build-portable/CMakeFiles/dds_cdr.dir/src/MutableUnionReader.cpp.o build-portable/CMakeFiles/dds_cdr.dir/src/ValueCodec.cpp.o build-portable/CMakeFiles/dds_cdr.dir/src/Xcdr1Codec.cpp.o build-portable/CMakeFiles/dds_cdr.dir/src/Xcdr2Codec.cpp.o -o examples-bin/values-portable
++ ASAN_OPTIONS=halt_on_error=1:detect_leaks=1
++ UBSAN_OPTIONS=halt_on_error=1
++ examples-bin/values-portable
+values: 4 configurations PASS

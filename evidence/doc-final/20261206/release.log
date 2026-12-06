@@ -1,0 +1,218 @@
+++ dirname evidence/run-full.sh
++ cd evidence/..
++ kind=release
++ [[ release == release ]]
++ cmake -G Ninja -S candidate -B build-release -DCMAKE_BUILD_TYPE=Release -DDDS_CDR_BUILD_TESTS=ON -DCMAKE_CXX_COMPILER=g++
+-- Configuring done (0.0s)
+-- Generating done (0.1s)
+-- Build files have been written to: /mnt/data/cdr-doc-finish/build-release
++ cmake --build build-release --parallel 2
+[1/100] Building CXX object CMakeFiles/dds_cdr.dir/src/CdrBufferStorage.cpp.o
+[2/100] Building CXX object CMakeFiles/dds_cdr.dir/src/Xcdr1Codec.cpp.o
+[3/100] Building CXX object CMakeFiles/dds_cdr.dir/src/Xcdr2Codec.cpp.o
+[4/100] Building CXX object CMakeFiles/dds_cdr.dir/src/Encapsulation.cpp.o
+[5/100] Building CXX object CMakeFiles/dds_cdr.dir/src/CdrBuffer.cpp.o
+[6/100] Building CXX object CMakeFiles/dds_cdr.dir/src/CollectionCodec.cpp.o
+[7/100] Building CXX object CMakeFiles/dds_cdr.dir/src/ValueCodec.cpp.o
+[8/100] Building CXX object CMakeFiles/dds_cdr.dir/src/AggregateCodec.cpp.o
+[9/100] Building CXX object CMakeFiles/dds_cdr.dir/src/CdrSizeCalculator.cpp.o
+[10/100] Building CXX object CMakeFiles/dds_cdr.dir/src/MutableUnionReader.cpp.o
+[11/100] Building CXX object CMakeFiles/test_buffer.dir/tests/test_buffer.cpp.o
+[12/100] Building CXX object CMakeFiles/bench_transaction.dir/tests/bench_transaction.cpp.o
+[13/100] Building CXX object CMakeFiles/test_storage.dir/tests/test_storage.cpp.o
+[14/100] Building CXX object CMakeFiles/test_borrowed_input.dir/tests/test_borrowed_input.cpp.o
+[15/100] Building CXX object CMakeFiles/bench_storage.dir/tests/bench_storage.cpp.o
+[16/100] Building CXX object CMakeFiles/test_decode_budget.dir/tests/test_decode_budget.cpp.o
+[17/100] Building CXX object CMakeFiles/test_classic_cdr.dir/tests/test_classic_cdr.cpp.o
+[18/100] Building CXX object CMakeFiles/test_output_exchange.dir/tests/test_output_exchange.cpp.o
+[19/100] Building CXX object CMakeFiles/bench_endian_array.dir/tests/bench_endian_array.cpp.o
+[20/100] Building CXX object CMakeFiles/bench_bulk_growth.dir/tests/bench_bulk_growth.cpp.o
+[21/100] Building CXX object CMakeFiles/test_unicode.dir/tests/test_unicode.cpp.o
+[22/100] Building CXX object CMakeFiles/test_value.dir/tests/test_value.cpp.o
+[23/100] Building CXX object CMakeFiles/test_bulk_append.dir/tests/test_bulk_append.cpp.o
+[24/100] Building CXX object CMakeFiles/test_map_profile.dir/tests/test_map_profile.cpp.o
+[25/100] Building CXX object CMakeFiles/test_xcdr1_extensions.dir/tests/test_xcdr1_extensions.cpp.o
+[26/100] Building CXX object CMakeFiles/test_collection.dir/tests/test_collection.cpp.o
+[27/100] Building CXX object CMakeFiles/bench_bulk.dir/tests/bench_bulk.cpp.o
+[28/100] Building CXX object CMakeFiles/test_mutable_tracker.dir/tests/test_mutable_tracker.cpp.o
+[29/100] Building CXX object CMakeFiles/test_aggregate.dir/tests/test_aggregate.cpp.o
+[30/100] Building CXX object CMakeFiles/bench_mutable_struct.dir/tests/bench_mutable_struct.cpp.o
+[31/100] Building CXX object CMakeFiles/bench_mutable_union.dir/tests/bench_mutable_union.cpp.o
+[32/100] Building CXX object CMakeFiles/test_review_evolution.dir/tests/test_review_evolution.cpp.o
+[33/100] Building CXX object CMakeFiles/test_large_payload.dir/tests/test_large_payload.cpp.o
+[34/100] Building CXX object CMakeFiles/test_mutable_union.dir/tests/test_mutable_union.cpp.o
+[35/100] Building CXX object CMakeFiles/bench_string_reuse.dir/tests/bench_string_reuse.cpp.o
+[36/100] Building CXX object CMakeFiles/bench_scalar.dir/tests/bench_scalar.cpp.o
+[37/100] Building CXX object CMakeFiles/bench_sized_member.dir/tests/bench_sized_member.cpp.o
+[38/100] Building CXX object CMakeFiles/test_reused_length.dir/tests/test_reused_length.cpp.o
+[39/100] Building CXX object CMakeFiles/test_sized_member.dir/tests/test_sized_member.cpp.o
+[40/100] Building CXX object CMakeFiles/test_compact_member.dir/tests/test_compact_member.cpp.o
+[41/100] Building CXX object CMakeFiles/test_size.dir/tests/test_size.cpp.o
+[42/100] Building CXX object CMakeFiles/test_frame_boundary.dir/tests/test_frame_boundary.cpp.o
+[43/100] Building CXX object CMakeFiles/test_rtps_options.dir/tests/test_rtps_options.cpp.o
+[44/100] Building CXX object CMakeFiles/test_fuzz.dir/tests/test_fuzz.cpp.o
+[45/100] Building CXX object CMakeFiles/test_depth_contract.dir/tests/test_depth_contract.cpp.o
+[46/100] Building CXX object CMakeFiles/test_stability.dir/tests/test_stability.cpp.o
+[47/100] Building CXX object CMakeFiles/test_output_alias.dir/tests/test_output_alias.cpp.o
+[48/100] Building CXX object CMakeFiles/test_special.dir/tests/test_special.cpp.o
+[49/100] Building CXX object CMakeFiles/test_float128_array.dir/tests/test_float128_array.cpp.o
+[50/100] Building CXX object CMakeFiles/test_review_followup.dir/tests/test_review_followup.cpp.o
+[51/100] Building CXX object CMakeFiles/test_xcdr1_compat_options.dir/tests/test_xcdr1_compat_options.cpp.o
+[52/100] Building CXX object CMakeFiles/test_finalize_origin.dir/tests/test_finalize_origin.cpp.o
+[53/100] Building CXX object CMakeFiles/test_composite_budget.dir/tests/test_composite_budget.cpp.o
+[54/100] Linking CXX executable bench_transaction
+[55/100] Linking CXX executable test_buffer
+[56/100] Linking CXX executable test_storage
+[57/100] Linking CXX executable test_borrowed_input
+[58/100] Linking CXX executable bench_storage
+[59/100] Linking CXX executable test_decode_budget
+[60/100] Linking CXX executable test_classic_cdr
+[61/100] Linking CXX executable test_output_exchange
+[62/100] Linking CXX executable bench_bulk_growth
+[63/100] Linking CXX executable bench_endian_array
+[64/100] Linking CXX executable test_bulk_append
+[65/100] Linking CXX executable test_unicode
+[66/100] Linking CXX executable test_value
+[67/100] Linking CXX executable test_map_profile
+[68/100] Linking CXX executable test_xcdr1_extensions
+[69/100] Linking CXX executable test_collection
+[70/100] Linking CXX executable bench_bulk
+[71/100] Building CXX object CMakeFiles/test_allocation_rollback.dir/tests/test_allocation_rollback.cpp.o
+[72/100] Linking CXX executable test_mutable_tracker
+[73/100] Linking CXX executable bench_mutable_struct
+[74/100] Linking CXX executable test_aggregate
+[75/100] Linking CXX executable bench_mutable_union
+[76/100] Linking CXX executable test_review_evolution
+[77/100] Linking CXX executable test_mutable_union
+[78/100] Linking CXX executable test_large_payload
+[79/100] Linking CXX executable bench_string_reuse
+[80/100] Linking CXX executable bench_scalar
+[81/100] Linking CXX executable bench_sized_member
+[82/100] Linking CXX executable test_reused_length
+[83/100] Linking CXX executable test_sized_member
+[84/100] Linking CXX executable test_compact_member
+[85/100] Linking CXX executable test_size
+[86/100] Linking CXX executable test_fuzz
+[87/100] Linking CXX executable test_frame_boundary
+[88/100] Linking CXX executable test_rtps_options
+[89/100] Linking CXX executable test_depth_contract
+[90/100] Linking CXX executable test_stability
+[91/100] Linking CXX executable test_output_alias
+[92/100] Linking CXX executable test_float128_array
+[93/100] Linking CXX executable test_review_followup
+[94/100] Linking CXX executable test_xcdr1_compat_options
+[95/100] Linking CXX executable test_finalize_origin
+[96/100] Linking CXX executable test_special
+[97/100] Linking CXX executable test_composite_budget
+[98/100] Linking CXX executable test_utf16_scalar
+[99/100] Linking CXX executable test_utf8_scalar
+[100/100] Linking CXX executable test_allocation_rollback
+++ pwd
++ ASAN_OPTIONS=halt_on_error=1:detect_leaks=1
++ UBSAN_OPTIONS=halt_on_error=1
++ ctest --test-dir build-release --no-tests=error --output-on-failure --output-junit /mnt/data/cdr-doc-finish/evidence/release.xml
+Internal ctest changing into directory: /mnt/data/cdr-doc-finish/build-release
+Test project /mnt/data/cdr-doc-finish/build-release
+      Start  1: cdr_transaction_benchmark
+ 1/40 Test  #1: cdr_transaction_benchmark ........   Passed    5.93 sec
+      Start  2: cdr_buffer
+ 2/40 Test  #2: cdr_buffer .......................   Passed    0.00 sec
+      Start  3: cdr_storage
+ 3/40 Test  #3: cdr_storage ......................   Passed    0.01 sec
+      Start  4: cdr_borrowed_input
+ 4/40 Test  #4: cdr_borrowed_input ...............   Passed    0.05 sec
+      Start  5: cdr_storage_benchmark
+ 5/40 Test  #5: cdr_storage_benchmark ............   Passed   16.50 sec
+      Start  6: cdr_decode_budget
+ 6/40 Test  #6: cdr_decode_budget ................   Passed    0.13 sec
+      Start  7: cdr_classic
+ 7/40 Test  #7: cdr_classic ......................   Passed    0.01 sec
+      Start  8: cdr_output_exchange
+ 8/40 Test  #8: cdr_output_exchange ..............   Passed    0.01 sec
+      Start  9: cdr_bulk_append
+ 9/40 Test  #9: cdr_bulk_append ..................   Passed    0.05 sec
+      Start 10: cdr_unicode
+10/40 Test #10: cdr_unicode ......................   Passed    0.01 sec
+      Start 11: cdr_value
+11/40 Test #11: cdr_value ........................   Passed    0.02 sec
+      Start 12: cdr_map_profile
+12/40 Test #12: cdr_map_profile ..................   Passed    0.00 sec
+      Start 13: cdr_xcdr1_extensions
+13/40 Test #13: cdr_xcdr1_extensions .............   Passed    0.00 sec
+      Start 14: cdr_collection
+14/40 Test #14: cdr_collection ...................   Passed    0.00 sec
+      Start 15: cdr_bulk_benchmark
+15/40 Test #15: cdr_bulk_benchmark ...............   Passed    0.23 sec
+      Start 16: cdr_mutable_tracker
+16/40 Test #16: cdr_mutable_tracker ..............   Passed    0.01 sec
+      Start 17: cdr_aggregate
+17/40 Test #17: cdr_aggregate ....................   Passed    0.00 sec
+      Start 18: cdr_mutable_union_benchmark
+18/40 Test #18: cdr_mutable_union_benchmark ......   Passed    2.26 sec
+      Start 19: cdr_review_evolution
+19/40 Test #19: cdr_review_evolution .............   Passed    0.00 sec
+      Start 20: cdr_mutable_union
+20/40 Test #20: cdr_mutable_union ................   Passed    0.01 sec
+      Start 21: cdr_large_payload
+21/40 Test #21: cdr_large_payload ................   Passed    0.99 sec
+      Start 22: cdr_reused_length
+22/40 Test #22: cdr_reused_length ................   Passed    0.02 sec
+      Start 23: cdr_sized_member
+23/40 Test #23: cdr_sized_member .................   Passed    0.01 sec
+      Start 24: cdr_compact_member
+24/40 Test #24: cdr_compact_member ...............   Passed    0.00 sec
+      Start 25: cdr_size
+25/40 Test #25: cdr_size .........................   Passed    0.00 sec
+      Start 26: cdr_fuzz
+26/40 Test #26: cdr_fuzz .........................   Passed    1.02 sec
+      Start 27: cdr_frame_boundary
+27/40 Test #27: cdr_frame_boundary ...............   Passed    0.00 sec
+      Start 28: cdr_rtps_options
+28/40 Test #28: cdr_rtps_options .................   Passed    0.00 sec
+      Start 29: cdr_depth_contract
+29/40 Test #29: cdr_depth_contract ...............   Passed    0.00 sec
+      Start 30: cdr_output_alias
+30/40 Test #30: cdr_output_alias .................   Passed    0.00 sec
+      Start 31: cdr_stability
+31/40 Test #31: cdr_stability ....................   Passed    0.01 sec
+      Start 32: cdr_float128_array
+32/40 Test #32: cdr_float128_array ...............   Passed    0.01 sec
+      Start 33: cdr_special
+33/40 Test #33: cdr_special ......................   Passed    0.01 sec
+      Start 34: cdr_review_followup
+34/40 Test #34: cdr_review_followup ..............   Passed    0.02 sec
+      Start 35: cdr_xcdr1_compat_options
+35/40 Test #35: cdr_xcdr1_compat_options .........   Passed    0.01 sec
+      Start 36: cdr_finalize_origin
+36/40 Test #36: cdr_finalize_origin ..............   Passed    0.00 sec
+      Start 37: cdr_composite_budget
+37/40 Test #37: cdr_composite_budget .............   Passed    2.48 sec
+      Start 38: cdr_utf8_scalar
+38/40 Test #38: cdr_utf8_scalar ..................   Passed    1.00 sec
+      Start 39: cdr_utf16_scalar
+39/40 Test #39: cdr_utf16_scalar .................   Passed    0.66 sec
+      Start 40: cdr_allocation_rollback
+40/40 Test #40: cdr_allocation_rollback ..........   Passed    0.03 sec
+
+100% tests passed, 0 tests failed out of 40
+
+Label Time Summary:
+aggregate        =   2.27 sec*proc (2 tests)
+budget           =   2.61 sec*proc (2 tests)
+buffer           =   0.05 sec*proc (1 test)
+classic          =   0.01 sec*proc (1 test)
+collection       =   0.00 sec*proc (1 test)
+framing          =   0.00 sec*proc (1 test)
+integration      =   2.78 sec*proc (13 tests)
+interop          =   0.00 sec*proc (1 test)
+large            =   2.48 sec*proc (1 test)
+large-payload    =   0.99 sec*proc (1 test)
+performance      =  18.76 sec*proc (2 tests)
+review           =   1.72 sec*proc (6 tests)
+rollback         =   0.03 sec*proc (1 test)
+storage          =  16.61 sec*proc (5 tests)
+unicode          =   1.66 sec*proc (2 tests)
+value            =   1.01 sec*proc (3 tests)
+xcdr1            =   0.01 sec*proc (2 tests)
+
+Total Test time (real) =  31.56 sec

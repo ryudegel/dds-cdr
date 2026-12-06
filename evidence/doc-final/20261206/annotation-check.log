@@ -1,0 +1,8 @@
+include/dds/cdr/AggregateCodec.h 41 PASS original restored
+include/dds/cdr/CollectionCodec.h 10 PASS original restored
+include/dds/cdr/detail/MutableMemberTracker.h 13 PASS original restored
+src/CollectionCodec.cpp 25 PASS original restored
+src/AggregateCodec.cpp 85 PASS original restored
+src/MutableUnionReader.cpp 30 PASS original restored
+include/dds/cdr/CdrSizeCalculator.h 27 PASS original restored
+src/CdrSizeCalculator.cpp 30 PASS original restored

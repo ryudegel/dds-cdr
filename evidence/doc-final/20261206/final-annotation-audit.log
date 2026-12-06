@@ -1,0 +1,23 @@
+include/dds/cdr/AggregateCodec.h 41 PASS
+include/dds/cdr/CdrBuffer.h 105 PASS
+include/dds/cdr/CdrSizeCalculator.h 27 PASS
+include/dds/cdr/CollectionCodec.h 10 PASS
+include/dds/cdr/Encapsulation.h 15 PASS
+include/dds/cdr/ValueCodec.h 28 PASS
+include/dds/cdr/Xcdr1Codec.h 12 PASS
+include/dds/cdr/Xcdr2Codec.h 13 PASS
+include/dds/cdr/detail/DecodeBudget.h 25 PASS
+include/dds/cdr/detail/MutableMemberTracker.h 13 PASS
+include/dds/cdr/detail/UnicodeValidation.h 66 PASS
+include/dds/cdr/detail/Xcdr1Compat.h 14 PASS
+src/AggregateCodec.cpp 85 PASS
+src/CdrBuffer.cpp 106 PASS
+src/CdrBufferStorage.cpp 53 PASS
+src/CdrSizeCalculator.cpp 30 PASS
+src/CollectionCodec.cpp 25 PASS
+src/Encapsulation.cpp 32 PASS
+src/MutableUnionReader.cpp 30 PASS
+src/ValueCodec.cpp 82 PASS
+src/Xcdr1Codec.cpp 36 PASS
+src/Xcdr2Codec.cpp 30 PASS
+TOTAL 22 878 all original non-comment lines byte-identical; unchanged non-production files 50

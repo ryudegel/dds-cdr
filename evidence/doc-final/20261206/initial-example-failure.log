@@ -1,0 +1,32 @@
+++ dirname evidence/run-examples.sh
++ cd evidence/..
++ mkdir -p examples-bin
++ for kind in release san portable
++ cxx=g++
++ flags=(-std=c++17 -O2 -Wall -Wextra -Werror)
++ [[ release == san ]]
++ [[ release == portable ]]
++ for f in candidate/docs/manual/examples/*.cpp
++ name=aggregates.cpp
++ name=aggregates
++ g++ -std=c++17 -O2 -Wall -Wextra -Werror -Icandidate/include candidate/docs/manual/examples/aggregates.cpp build-release/CMakeFiles/dds_cdr.dir/src/AggregateCodec.cpp.o build-release/CMakeFiles/dds_cdr.dir/src/CdrBuffer.cpp.o build-release/CMakeFiles/dds_cdr.dir/src/CdrBufferStorage.cpp.o build-release/CMakeFiles/dds_cdr.dir/src/CdrSizeCalculator.cpp.o build-release/CMakeFiles/dds_cdr.dir/src/CollectionCodec.cpp.o build-release/CMakeFiles/dds_cdr.dir/src/Encapsulation.cpp.o build-release/CMakeFiles/dds_cdr.dir/src/MutableUnionReader.cpp.o build-release/CMakeFiles/dds_cdr.dir/src/ValueCodec.cpp.o build-release/CMakeFiles/dds_cdr.dir/src/Xcdr1Codec.cpp.o build-release/CMakeFiles/dds_cdr.dir/src/Xcdr2Codec.cpp.o -o examples-bin/aggregates-release
++ ASAN_OPTIONS=halt_on_error=1:detect_leaks=1
++ UBSAN_OPTIONS=halt_on_error=1
++ examples-bin/aggregates-release
+aggregates PASS cases=32
++ for f in candidate/docs/manual/examples/*.cpp
++ name=framing.cpp
++ name=framing
++ g++ -std=c++17 -O2 -Wall -Wextra -Werror -Icandidate/include candidate/docs/manual/examples/framing.cpp build-release/CMakeFiles/dds_cdr.dir/src/AggregateCodec.cpp.o build-release/CMakeFiles/dds_cdr.dir/src/CdrBuffer.cpp.o build-release/CMakeFiles/dds_cdr.dir/src/CdrBufferStorage.cpp.o build-release/CMakeFiles/dds_cdr.dir/src/CdrSizeCalculator.cpp.o build-release/CMakeFiles/dds_cdr.dir/src/CollectionCodec.cpp.o build-release/CMakeFiles/dds_cdr.dir/src/Encapsulation.cpp.o build-release/CMakeFiles/dds_cdr.dir/src/MutableUnionReader.cpp.o build-release/CMakeFiles/dds_cdr.dir/src/ValueCodec.cpp.o build-release/CMakeFiles/dds_cdr.dir/src/Xcdr1Codec.cpp.o build-release/CMakeFiles/dds_cdr.dir/src/Xcdr2Codec.cpp.o -o examples-bin/framing-release
++ ASAN_OPTIONS=halt_on_error=1:detect_leaks=1
++ UBSAN_OPTIONS=halt_on_error=1
++ examples-bin/framing-release
+framing PASS frames=20 parameters=4 members=16
++ for f in candidate/docs/manual/examples/*.cpp
++ name=sizes.cpp
++ name=sizes
++ g++ -std=c++17 -O2 -Wall -Wextra -Werror -Icandidate/include candidate/docs/manual/examples/sizes.cpp build-release/CMakeFiles/dds_cdr.dir/src/AggregateCodec.cpp.o build-release/CMakeFiles/dds_cdr.dir/src/CdrBuffer.cpp.o build-release/CMakeFiles/dds_cdr.dir/src/CdrBufferStorage.cpp.o build-release/CMakeFiles/dds_cdr.dir/src/CdrSizeCalculator.cpp.o build-release/CMakeFiles/dds_cdr.dir/src/CollectionCodec.cpp.o build-release/CMakeFiles/dds_cdr.dir/src/Encapsulation.cpp.o build-release/CMakeFiles/dds_cdr.dir/src/MutableUnionReader.cpp.o build-release/CMakeFiles/dds_cdr.dir/src/ValueCodec.cpp.o build-release/CMakeFiles/dds_cdr.dir/src/Xcdr1Codec.cpp.o build-release/CMakeFiles/dds_cdr.dir/src/Xcdr2Codec.cpp.o -o examples-bin/sizes-release
++ ASAN_OPTIONS=halt_on_error=1:detect_leaks=1
++ UBSAN_OPTIONS=halt_on_error=1
++ examples-bin/sizes-release
+evidence/run-examples.sh: line 8:  7855 Aborted                 ASAN_OPTIONS=halt_on_error=1:detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 "examples-bin/$name-$kind"

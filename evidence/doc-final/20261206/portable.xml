@@ -1,0 +1,292 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="(empty)"
+	tests="40"
+	failures="0"
+	disabled="0"
+	skipped="0"
+	hostname=""
+	time="33"
+	timestamp="2026-12-06T00:56:46"
+	>
+	<testcase name="cdr_transaction_benchmark" classname="cdr_transaction_benchmark" time="5.9182" status="run">
+		<properties/>
+		<system-out>timer_pair_mean_ns=55.4873
+bytes=64 mode=A_direct mean_ns=75.2466 p50_ns=50 p99_ns=74 p999_ns=162 max_ns=408732 alloc_per_op=0 samples=20000
+bytes=64 mode=B_transaction mean_ns=1122.58 p50_ns=64 p99_ns=98 p999_ns=194 max_ns=2.09993e+07 alloc_per_op=0 samples=20000
+bytes=64 mode=C_callback mean_ns=64.3446 p50_ns=50 p99_ns=78 p999_ns=174 max_ns=197282 alloc_per_op=0 samples=20000
+bytes=64 mode=D_combined mean_ns=90.932 p50_ns=68 p99_ns=103 p999_ns=194 max_ns=189421 alloc_per_op=0 samples=20000
+bytes=64 mode=E_nested mean_ns=97.7459 p50_ns=86 p99_ns=122 p999_ns=213 max_ns=146803 alloc_per_op=0 samples=20000
+bytes=64 mode=R_direct mean_ns=60.4612 p50_ns=43 p99_ns=62 p999_ns=150 max_ns=309213 alloc_per_op=0 samples=20000
+bytes=64 mode=R_transaction mean_ns=55.2463 p50_ns=53 p99_ns=69 p999_ns=111 max_ns=29060 alloc_per_op=0 samples=20000
+bytes=64 mode=F_atomic mean_ns=104.933 p50_ns=84 p99_ns=160 p999_ns=325 max_ns=201307 alloc_per_op=1 samples=20000
+bytes=256 mode=A_direct mean_ns=122.93 p50_ns=48 p99_ns=70 p999_n...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+	<testcase name="cdr_buffer" classname="cdr_buffer" time="0.00464599" status="run">
+		<properties/>
+		<system-out></system-out>
+	</testcase>
+	<testcase name="cdr_storage" classname="cdr_storage" time="0.0141805" status="run">
+		<properties>
+			<property name="cmake_labels" value="storage"/>
+		</properties>
+		<system-out>storage reuse OK version=0 endian=0 retained_capacity=2097152
+storage reuse OK version=0 endian=1 retained_capacity=2097152
+storage reuse OK version=1 endian=0 retained_capacity=2097152
+storage reuse OK version=1 endian=1 retained_capacity=2097152
+</system-out>
+	</testcase>
+	<testcase name="cdr_borrowed_input" classname="cdr_borrowed_input" time="0.0500046" status="run">
+		<properties>
+			<property name="cmake_labels" value="integration;storage"/>
+		</properties>
+		<system-out>borrowed input OK version=0 endian=0
+borrowed input OK version=0 endian=1
+borrowed input OK version=1 endian=0
+borrowed input OK version=1 endian=1
+</system-out>
+	</testcase>
+	<testcase name="cdr_storage_benchmark" classname="cdr_storage_benchmark" time="18.1542" status="run">
+		<properties>
+			<property name="cmake_labels" value="performance;storage"/>
+		</properties>
+		<system-out>storage payload_bytes=64 wire_bytes=68 version=XCDR1 endian=LE mode=read_owned_fresh samples=3000 mean_ns=142.671 median_ns=129.000 max_ns=29070.000 p99_ns=155.000
+storage payload_bytes=64 wire_bytes=68 version=XCDR1 endian=LE mode=read_owned_reuse samples=3000 mean_ns=119.435 median_ns=122.000 max_ns=331.000 p99_ns=148.000
+storage payload_bytes=64 wire_bytes=68 version=XCDR1 endian=LE mode=read_borrowed samples=3000 mean_ns=120.977 median_ns=115.000 max_ns=27075.000 p99_ns=139.000
+storage payload_bytes=64 wire_bytes=68 version=XCDR1 endian=LE mode=write_fresh samples=3000 mean_ns=210.899 median_ns=202.000 max_ns=43065.000 p99_ns=240.000
+storage payload_bytes=64 wire_bytes=68 version=XCDR1 endian=LE mode=write_reuse samples=3000 mean_ns=163.129 median_ns=155.000 max_ns=36219.000 p99_ns=187.000
+storage_capacity payload_bytes=64 owned=68 borrowed=0 writer=68
+storage payload_bytes=2048 wire_bytes=2052 version=XCDR1 endian=LE mode=read_owned_fresh samples=3000 mean_ns=211.463 median_ns=216.000 max_ns=882.000 p99_...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+	<testcase name="cdr_decode_budget" classname="cdr_decode_budget" time="0.152055" status="run">
+		<properties>
+			<property name="cmake_labels" value="budget;integration"/>
+		</properties>
+		<system-out>decode budget OK version=0 endian=0
+decode budget OK version=0 endian=1
+decode budget OK version=1 endian=0
+decode budget OK version=1 endian=1
+</system-out>
+	</testcase>
+	<testcase name="cdr_classic" classname="cdr_classic" time="0.00607666" status="run">
+		<properties>
+			<property name="cmake_labels" value="classic;integration"/>
+		</properties>
+		<system-out></system-out>
+	</testcase>
+	<testcase name="cdr_output_exchange" classname="cdr_output_exchange" time="0.00682258" status="run">
+		<properties>
+			<property name="cmake_labels" value="storage"/>
+		</properties>
+		<system-out></system-out>
+	</testcase>
+	<testcase name="cdr_bulk_append" classname="cdr_bulk_append" time="0.115808" status="run">
+		<properties>
+			<property name="cmake_labels" value="buffer;integration"/>
+		</properties>
+		<system-out>R26-03 width-2 cases=1056 wide publication cases=352 PASS
+</system-out>
+	</testcase>
+	<testcase name="cdr_unicode" classname="cdr_unicode" time="0.0108433" status="run">
+		<properties>
+			<property name="cmake_labels" value="integration;value"/>
+		</properties>
+		<system-out></system-out>
+	</testcase>
+	<testcase name="cdr_value" classname="cdr_value" time="0.0367694" status="run">
+		<properties/>
+		<system-out></system-out>
+	</testcase>
+	<testcase name="cdr_map_profile" classname="cdr_map_profile" time="0.00304611" status="run">
+		<properties>
+			<property name="cmake_labels" value="collection;interop"/>
+		</properties>
+		<system-out></system-out>
+	</testcase>
+	<testcase name="cdr_xcdr1_extensions" classname="cdr_xcdr1_extensions" time="0.00502744" status="run">
+		<properties>
+			<property name="cmake_labels" value="integration;xcdr1"/>
+		</properties>
+		<system-out></system-out>
+	</testcase>
+	<testcase name="cdr_collection" classname="cdr_collection" time="0.00338998" status="run">
+		<properties/>
+		<system-out></system-out>
+	</testcase>
+	<testcase name="cdr_bulk_benchmark" classname="cdr_bulk_benchmark" time="0.480736" status="run">
+		<properties/>
+		<system-out>decode bytes=128 endian=LE kind=array scalar_us=0.17422 bulk_us=0.02378 speedup=7.32632
+bytes=128 endian=LE kind=array scalar_us=0.48436 bulk_us=0.052825 speedup=9.16914
+decode bytes=128 endian=LE kind=seq scalar_us=0.197575 bulk_us=0.033855 speedup=5.83592
+bytes=128 endian=LE kind=seq scalar_us=0.45148 bulk_us=0.67449 speedup=0.669365
+decode bytes=128 endian=BE kind=array scalar_us=0.2066 bulk_us=0.03312 speedup=6.23792
+bytes=128 endian=BE kind=array scalar_us=0.41729 bulk_us=0.06147 speedup=6.78851
+decode bytes=128 endian=BE kind=seq scalar_us=0.22236 bulk_us=0.047555 speedup=4.67585
+bytes=128 endian=BE kind=seq scalar_us=0.458625 bulk_us=0.10868 speedup=4.21996
+decode bytes=2048 endian=LE kind=array scalar_us=2.93148 bulk_us=0.06733 speedup=43.539
+bytes=2048 endian=LE kind=array scalar_us=9.14263 bulk_us=0.106445 speedup=85.8906
+decode bytes=2048 endian=LE kind=seq scalar_us=3.51921 bulk_us=0.076045 speedup=46.278
+bytes=2048 endian=LE kind=seq scalar_us=7.36687 bulk_us=0.17579 speedup=41.9072
+decode bytes=...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+	<testcase name="cdr_mutable_tracker" classname="cdr_mutable_tracker" time="0.00565845" status="run">
+		<properties/>
+		<system-out></system-out>
+	</testcase>
+	<testcase name="cdr_aggregate" classname="cdr_aggregate" time="0.00599846" status="run">
+		<properties/>
+		<system-out></system-out>
+	</testcase>
+	<testcase name="cdr_mutable_union_benchmark" classname="cdr_mutable_union_benchmark" time="2.12783" status="run">
+		<properties>
+			<property name="cmake_labels" value="aggregate;performance"/>
+		</properties>
+		<system-out>case,xcdr,endian,members,order,bytes,min_ns,median_ns,max_ns
+union_bench,1,LE,2,canonical,24,167.987,183.016,207.083
+union_bench,1,LE,2,reverse,24,162.098,179.666,238.785
+union_bench,1,LE,8,canonical,72,379.459,432.206,453.734
+union_bench,1,LE,8,reverse,72,379.254,437.158,721.738
+union_bench,1,LE,16,canonical,136,905.244,1047.82,3697.09
+union_bench,1,LE,16,reverse,136,894.004,942.575,1656.46
+union_bench,1,BE,2,canonical,24,161.773,167.572,173.919
+union_bench,1,BE,2,reverse,24,175.268,256.776,494.628
+union_bench,1,BE,8,canonical,72,386.748,420.343,477.15
+union_bench,1,BE,8,reverse,72,380.017,406.227,457.58
+union_bench,1,BE,16,canonical,136,832.122,905.143,992.557
+union_bench,1,BE,16,reverse,136,875.086,1527.89,1600
+union_bench,2,LE,2,canonical,32,203.666,227.668,337.347
+union_bench,2,LE,2,reverse,32,192.73,203.289,244.843
+union_bench,2,LE,8,canonical,104,498.358,539.834,632.2
+union_bench,2,LE,8,reverse,104,494.355,504.829,539.061
+union_bench,2,LE,16,canonical,200,1094.3,1229.35,1389.83
+union_bench,2,LE,16,reve...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+	<testcase name="cdr_review_evolution" classname="cdr_review_evolution" time="0.0081002" status="run">
+		<properties/>
+		<system-out></system-out>
+	</testcase>
+	<testcase name="cdr_mutable_union" classname="cdr_mutable_union" time="0.00719355" status="run">
+		<properties>
+			<property name="cmake_labels" value="aggregate;integration"/>
+		</properties>
+		<system-out></system-out>
+	</testcase>
+	<testcase name="cdr_large_payload" classname="cdr_large_payload" time="0.678232" status="run">
+		<properties>
+			<property name="cmake_labels" value="large-payload;value"/>
+		</properties>
+		<system-out></system-out>
+	</testcase>
+	<testcase name="cdr_reused_length" classname="cdr_reused_length" time="0.0176818" status="run">
+		<properties/>
+		<system-out></system-out>
+	</testcase>
+	<testcase name="cdr_sized_member" classname="cdr_sized_member" time="0.0144087" status="run">
+		<properties/>
+		<system-out></system-out>
+	</testcase>
+	<testcase name="cdr_compact_member" classname="cdr_compact_member" time="0.00470864" status="run">
+		<properties/>
+		<system-out></system-out>
+	</testcase>
+	<testcase name="cdr_size" classname="cdr_size" time="0.0062802" status="run">
+		<properties/>
+		<system-out></system-out>
+	</testcase>
+	<testcase name="cdr_fuzz" classname="cdr_fuzz" time="0.589808" status="run">
+		<properties/>
+		<system-out>New member mutation cases: 99503
+</system-out>
+	</testcase>
+	<testcase name="cdr_frame_boundary" classname="cdr_frame_boundary" time="0.00577357" status="run">
+		<properties>
+			<property name="cmake_labels" value="framing;integration"/>
+		</properties>
+		<system-out></system-out>
+	</testcase>
+	<testcase name="cdr_rtps_options" classname="cdr_rtps_options" time="0.00334984" status="run">
+		<properties/>
+		<system-out></system-out>
+	</testcase>
+	<testcase name="cdr_depth_contract" classname="cdr_depth_contract" time="0.00455641" status="run">
+		<properties/>
+		<system-out></system-out>
+	</testcase>
+	<testcase name="cdr_output_alias" classname="cdr_output_alias" time="0.00327072" status="run">
+		<properties/>
+		<system-out></system-out>
+	</testcase>
+	<testcase name="cdr_stability" classname="cdr_stability" time="0.00492884" status="run">
+		<properties/>
+		<system-out></system-out>
+	</testcase>
+	<testcase name="cdr_float128_array" classname="cdr_float128_array" time="0.00684032" status="run">
+		<properties>
+			<property name="cmake_labels" value="integration;value"/>
+		</properties>
+		<system-out></system-out>
+	</testcase>
+	<testcase name="cdr_special" classname="cdr_special" time="0.00343755" status="run">
+		<properties/>
+		<system-out></system-out>
+	</testcase>
+	<testcase name="cdr_review_followup" classname="cdr_review_followup" time="0.0625644" status="run">
+		<properties>
+			<property name="cmake_labels" value="integration;review"/>
+		</properties>
+		<system-out>review follow-up PASS
+</system-out>
+	</testcase>
+	<testcase name="cdr_xcdr1_compat_options" classname="cdr_xcdr1_compat_options" time="0.00467346" status="run">
+		<properties>
+			<property name="cmake_labels" value="integration;review;xcdr1"/>
+		</properties>
+		<system-out>XCDR1 compatibility options PASS
+</system-out>
+	</testcase>
+	<testcase name="cdr_finalize_origin" classname="cdr_finalize_origin" time="0.00397883" status="run">
+		<properties>
+			<property name="cmake_labels" value="integration;review"/>
+		</properties>
+		<system-out>finalizer and origin PASS
+</system-out>
+	</testcase>
+	<testcase name="cdr_composite_budget" classname="cdr_composite_budget" time="2.92261" status="run">
+		<properties>
+			<property name="cmake_labels" value="budget;integration;large"/>
+		</properties>
+		<system-out>composite 64MiB PASS version=0 endian=0 elements=8388608
+composite 64MiB PASS version=0 endian=1 elements=8388608
+composite 64MiB PASS version=1 endian=0 elements=8388608
+composite 64MiB PASS version=1 endian=1 elements=8388608
+</system-out>
+	</testcase>
+	<testcase name="cdr_utf8_scalar" classname="cdr_utf8_scalar" time="1.39161" status="run">
+		<properties>
+			<property name="cmake_labels" value="review;unicode"/>
+		</properties>
+		<system-out>UTF8 scalar oracle cases=4930632 PASS
+</system-out>
+	</testcase>
+	<testcase name="cdr_utf16_scalar" classname="cdr_utf16_scalar" time="0.610443" status="run">
+		<properties>
+			<property name="cmake_labels" value="review;unicode"/>
+		</properties>
+		<system-out>2635445 cases, 15812670 comparisons PASS
+</system-out>
+	</testcase>
+	<testcase name="cdr_allocation_rollback" classname="cdr_allocation_rollback" time="0.0502287" status="run">
+		<properties>
+			<property name="cmake_labels" value="review;rollback;storage"/>
+		</properties>
+		<system-out>PASS injected allocation failures=996 zero-allocation checks=92 hash-overflow cases=32 hash allocation failures=608
+</system-out>
+	</testcase>
+</testsuite>

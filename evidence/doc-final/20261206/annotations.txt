@@ -1,0 +1,269 @@
+@include/dds/cdr/AggregateCodec.h
+5|/// @brief 스키마 확장성 분류. 프레이밍 및 멤버 순회 방식을 결정한다.
+6|/// @brief 본문 코덱 콜백. ctx의 타입, 수명, 읽기/쓰기 방향은 호출자가 관리한다.
+9|/// @brief 알려진 멤버, 미지원 멤버, 오류, 스키마 기반 APPENDABLE 꼬리 처리 결과.
+10|/// @brief XCDR1의 알려진 멤버 경계에서 허용할 꼬리 정책. 기본 EXACT.
+13|/// @brief 기존 단일 호환 프로파일. 신뢰된 피어 설정에서만 선택한다.
+21|/// @brief 수신 전용 XCDR1 헤더/길이 호환 옵션. 독립적이며 기본은 엄격하다.
+26|/// @brief Mutable Union 선택 브랜치의 꼬리 및 생략 허용 정책.
+31|/// @brief ID 기반 본문 선택. UNKNOWN은 커서를 이동시키지 않아야 한다.
+32|/// @brief discriminator 처리 후 브랜치 콜백 반환. nullptr은 활성 브랜치 없음.
+33|/// @brief 구조체/Union/Optional 프레이밍 및 스트림 트랜잭션.
+33|/// @warning 외부 ctx 변경은 Rollback 대상이 아니다. 복합 읽기는 독립 staging을 사용한다.
+36|/// @brief 확장성에 맞춰 fn(b,ctx)를 호출하고 전체 쓰기를 commit한다.
+37|/// @brief 제한된 본문을 읽는다. APPENDABLE은 허용된 미사용 꼬리를 건너뛴다.
+39|/// @brief discriminator와 branch 순차 쓰기. 실패 시 스트림 복원.
+40|/// @brief discriminator와 branch 순차 읽기. 실패 시 스트림 복원.
+41|/// @brief discriminator 처리 및 선택 브랜치 쓰기를 하나의 트랜잭션으로 묶는다.
+42|/// @brief discriminator 처리 및 선택 브랜치 읽기를 하나의 트랜잭션으로 묶는다.
+45|/// @brief 두 콜백 순차 실행. 호출자가 트랜잭션을 제공해야 한다.
+47|/// @brief ID/MU와 정확한 payload length(바이트)를 가진 멤버 쓰기. XCDR2 LC4 기본.
+50|/// @brief 고정 크기 멤버의 compact LC 사용. 실제 본문은 length와 일치해야 한다.
+56|/// @brief 실제 본문을 한 번 쓰고 길이를 패치한다. 실패/예외 시 스트림 복원.
+59|/// @brief XCDR2 LC5~7 전용. 첫 uint32와 뒤 payload 길이가 일치해야 한다.
+61|/// @brief ctx의 discriminator에서 활성 ID/코덱 선택. 활성 ID=0 금지, nullptr은 미선택.
+62|/// @brief 고정 길이 Mutable Union. 브랜치 MU=false인 호환 overload.
+64|/// @brief discriminator_length/branch_length는 실제 본문 바이트 길이, MU는 스키마 값.
+68|/// @brief 고정 discriminator와 가변 길이 브랜치 패치 방식의 Mutable Union 쓰기.
+69|/// @brief 엄격 기본 정책의 Mutable Union 읽기. 브랜치 존재 여부는 반환하지 않는다.
+71|/// @brief 선택 브랜치가 실제 존재했는지 성공 시 branch_present에 반영한다.
+73|/// @brief 브랜치 및 XCDR1 호환 옵션 명시. 실패 시 branch_present 불변.
+75|/// @brief 엄격 Mutable 읽기. required 배열의 count개 ID 모두 처리되어야 한다.
+76|/// @brief 이전 단일 XCDR1 프로파일을 명시하는 overload.
+78|/// @brief 헤더/길이 옵션 독립 선택. 중복 및 unknown MU 거부.
+79|/// @brief 선택 콜백과 활성 본문 실행. 호출자 트랜잭션 전제.
+80|/// @brief XCDR1 Optional PID 및 정확한 경계 확인. 성공 시 present 갱신.
+81|/// @brief XCDR1 Optional에 스키마 기반 꼬리 정책 명시.
+82|/// @brief 꼬리/호환 설정 명시. ctx는 별도 staging 책임.
+83|/// @brief XCDR1 Optional. absent 길이 0, present 양수 length, MU 기본 false.
+84|/// @brief XCDR1 Optional MU 명시. present일 때 실제 본문 길이 검증.
+85|/// @brief XCDR2 plain/delimited Optional presence 기록. present일 때만 fn 실행.
+86|/// @brief XCDR2 Optional. 성공 시 present 갱신. 외부 ctx는 호출자 책임.
+88|/// @brief 고정 길이 멤버의 공통 쓰기. compact 선택 및 정확한 길이 검증.
+@include/dds/cdr/CollectionCodec.h
+4|/// @brief 고정 ARRAY, 가변 SEQUENCE, 키/값 쌍 MAP의 분류.
+7|/// @brief XCDR2 nonprimitive Map 호환 정책. 와이어에서 자동 추론하지 않는다.
+13|/// @brief i번째 원소/쌍을 처리한다. ctx는 호출자 소유이며 외부 갱신은 별도 원자화한다.
+14|/// @brief 스키마 인지 어댑터의 콜백으로 Collection 프레이밍과 작업량을 관리한다.
+21|/// @brief count개 원소를 bound 이하에서 쓴다. ARRAY는 count 필드 없음. 기본 printed.
+22|/// @brief array_count는 ARRAY 스키마 크기, bound는 작업/크기 상한. 성공 시 count 반영.
+24|/// @brief Map profile 명시. Map의 key/value 모두 primitive일 때만 primitive=true.
+25|/// @brief Map profile 명시 읽기. min_element_bytes=0인 기존 의미 유지.
+30|/// @brief 원소/쌍당 보수적 최소 바이트 적용. 패딩 제외, 0 허용.
+30|/// @return 성공 시 count 갱신. 실패/예외 시 스트림 및 count 보존, ctx는 staging 책임.
+@include/dds/cdr/detail/MutableMemberTracker.h
+12|/// @brief 한 구조체 내 중복 ID 검출과 실제 처리 상태 추적.
+13|    // 32개까지 해시 할당 없이 처리한다.
+14|    // ID 존재와 handled 상태는 별개이다. UNKNOWN도 ID 등록.
+17|    // 초과분만 해시로 관리한다. 할당 예외는 상위 트랜잭션으로 전파된다.
+18|    /// @brief ID의 handled 주소 조회. 미등록이면 nullptr.
+19|        // 초기화된 used_개만 검사한다.
+21|        // 생성된 경우에만 해시 조회.
+29|    /// @brief ID 등록 후 초기값 false인 처리 상태 주소 반환. 중복이면 nullptr.
+30|        // overflow 이후에도 인라인 ID 중복 검사.
+32|            // 새 슬롯을 추가한다.
+35|        // 첫 overflow에서만 해시 객체 생성, 삽입 결과로 중복 검사.
+39|    /// @brief required[0..count) ID가 모두 실제 처리됐는지 검사.
+42|            // 존재하지만 UNKNOWN이면 필수 멤버 충족으로 인정하지 않는다.
+@src/CollectionCodec.cpp
+6|/// @brief 지원되는 Collection 종류만 허용한다.
+9|/// @brief 지원 Map 프로파일 확인.
+13|/// @brief 기존 printed 1.3 Map 정책 보존.
+16|/// @brief 스키마 분류, 개수, 상한, 콜백으로 Collection 전체 쓰기.
+17|    // 헤더와 본문을 함께 Rollback한다.
+20|    // count 표현 범위와 bound를 콜백 전에 검사한다.
+21|    // XCDR2 nonprimitive만 DHEADER를 가진다.
+24|    // ARRAY 및 printed nonprimitive Map 이외에는 count 기록.
+28|    // 콜백은 한 원소 또는 key/value 쌍을 처리한다.
+30|        // delimited Map의 빈 쌍은 무한 반복을 막기 위해 거부한다.
+32|    // 본문 완료 후 DHEADER 길이 패치.
+36|/// @brief 현재 경계 내 원소를 읽고 성공 시 out에 개수 반환.
+38|    // printed Map은 count 없이 DHEADER 끝까지 반복한다.
+42|            // 콜백 전에 예산 차감. 최소 바이트와 양수 진행을 확인한다.
+46|        // ARRAY는 스키마 개수, SEQUENCE/COUNTED MAP은 와이어 count.
+47|        // 나눗셈으로 최소 바이트를 검사해 곱셈 overflow 방지.
+48|        // counted 원소는 0바이트 가능하나 역방향 이동은 금지한다.
+53|    // delimited Collection은 정확히 소진해야 한다.
+57|/// @brief printed 정책의 기존 읽기 overload.
+60|/// @brief 기존 최소 원소 길이 0을 유지하는 overload.
+63|/// @brief min_bytes 하한을 포함한 읽기. 스트림과 count 보존, ctx 별도 staging.
+64|    // count 출력과 입력 저장소 겹침 방지.
+65|    // 프레이밍, 예산, 반복 읽기 실패를 하나의 트랜잭션으로 처리한다.
+74|    // DHEADER 경계 밖의 콜백 읽기를 차단한다.
+78|    // 제한 가드 소멸 후 commit, 성공 후 count 반영.
+@src/AggregateCodec.cpp
+11|/// @brief 지원 확장성 열거값만 허용한다.
+15|/// @brief 버전과 확장성에 맞는 프레이밍 및 본문 전체 쓰기.
+16|    // 콜백 실패/예외 시 헤더까지 Rollback.
+18|    // XCDR1 및 FINAL은 외부 DHEADER 없음. Mutable 순회/sentinel은 본문 책임.
+19|    // XCDR2 APPENDABLE/MUTABLE은 DHEADER 예약 및 길이 패치.
+22|/// @brief 확장성에 맞게 읽기 경계를 구성한다. ctx 원자화는 호출자 책임.
+23|    // 커서/예산 snapshot 및 깊이 제한.
+28|    // DHEADER가 없는 형식은 스키마 기반 본문 처리에 맡긴다.
+31|    // 가드로 본문 끝을 고정해 다음 샘플/멤버 침범 방지.
+33|    // APPENDABLE은 꼬리 skip, MUTABLE은 정확한 소진 요구.
+36|/// @brief 두 Union 콜백 직접 순차 실행. 외부 트랜잭션 전제.
+39|/// @brief 두 Union 본문을 쓰기 트랜잭션으로 묶는다.
+43|/// @brief 두 Union 본문을 읽기 트랜잭션으로 묶는다.
+47|/// @brief discriminator와 선택 브랜치 전체 쓰기.
+51|/// @brief discriminator와 선택 브랜치 전체 읽기.
+55|/// @brief XCDR2 Optional presence 쓰기. present일 때만 본문 호출.
+59|    // absent는 fn 없어도 된다. XCDR1은 이 API에서 거부.
+62|/// @brief XCDR2 Optional 읽기. 성공 시에만 present 갱신.
+63|    // 출력 플래그와 입력 alias 방지.
+67|    // 임시 플래그로 본문 실패 시 기존 present 보존.
+71|/// @brief 엄격 기본 정책의 Mutable reader.
+74|/// @brief 레거시 단일 프로파일을 독립 옵션으로 변환.
+76|    // 헤더 차이/패딩 차이는 각각 명시적 선택으로만 적용.
+84|/// @brief Mutable 구조체 헤더, 중복 ID, 필수 멤버, MU 검사.
+85|    // 콜백, required 배열, 버전에 맞는 옵션을 검사한다.
+86|    // 스키마 설정을 지역 본문 상태로 전달한다.
+90|        // 현재 구조체만의 ID/처리 상태. 중첩 구조체와 공유하지 않는다.
+92|        // XCDR1 sentinel, XCDR2 DHEADER 소진으로 순회 종료.
+94|            // 헤더가 검증한 절대 끝 주소를 읽기 제한으로 사용.
+96|            // UNKNOWN도 작업량을 소비하고 중복 ID로 추적한다.
+99|            // 콜백이 현재 멤버 payload 경계를 넘어 접근하지 못하게 한다.
+100|            // XCDR1은 멤버 본문마다 로컬 정렬 원점 적용.
+103|            // UNKNOWN이면 시작 위치 보존을 확인한다.
+106|            // 미해석 MU 및 일부를 소비한 UNKNOWN은 허용하지 않는다.
+109|                // 스키마 인지 콜백이 허용된 APPENDABLE 꼬리 정책을 선택.
+110|                // 길이/패딩 검증 완료 후에만 처리 상태 기록.
+113|            // 허용된 꼬리 또는 미해석 멤버를 복사 없이 건너뛴다.
+115|        // 필수 ID가 모두 존재하고 처리됐는지 검사.
+118|    // 상위 read가 프레이밍과 전체 Rollback을 제공한다.
+120|/// @brief discriminator와 선택 본문을 직접 실행하는 저수준 함수.
+121|    // nullptr 브랜치는 스키마상 활성 브랜치 없음.
+124|/// @brief 엄격한 꼬리 정책의 XCDR1 Optional 읽기 overload.
+127|/// @brief 꼬리 정책 명시, 기본 호환 옵션 사용.
+130|/// @brief 지정 PID의 XCDR1 Optional 읽기. 실패 시 present/스트림 보존.
+131|    // 버전, 호환/꼬리 정책, 출력 alias 검사.
+139|        // sentinel 또는 다른 ID는 이 Optional이 아니다.
+141|        // 길이 0은 absent. 본문 콜백 미호출.
+142|        // 멤버 로컬 정렬 원점 및 읽기 한도 설정.
+145|        // 스키마/호환 정책에 맞는 정확한 끝 또는 허용된 꼬리만 인정.
+148|    // 지역 가드 소멸 후 commit하고 present 공개.
+151|/// @brief MU=false 기본 XCDR1 Optional 쓰기 overload.
+154|/// @brief XCDR1 Optional PID, presence, 본문 길이, MU 명시.
+155|    // 길이 0은 absent 전용. present는 양수 길이와 콜백 필요.
+157|    // absent는 입력 length와 무관하게 길이 0을 기록한다.
+159|    // 멤버 로컬 원점의 실제 본문 길이 확인.
+162|/// @brief 고정 길이 멤버 쓰기. XCDR2 LC4 사용.
+165|/// @brief 스키마 고정 크기의 compact header 사용.
+168|/// @brief 고정 길이 쓰기 공통 구현. 실제 length 바이트를 요구한다.
+172|    // XCDR1 PID 또는 XCDR2 LC 헤더를 선택한다.
+175|        // XCDR1만 독립 원점 적용, XCDR2는 기존 원점 유지.
+177|        // 명시한 길이와 실제 증가량이 일치해야 commit.
+181|/// @brief 가변 멤버 본문을 한 번 작성하고 실제 길이 패치.
+183|    // 지원 ID 범위/콜백/append 상태 검사.
+188|        // endian에 맞춰 PID_EXTENDED와 slength=8을 uint32로 조립.
+189|        // 장형 헤더 MU 비트, ID 및 길이 placeholder 기록.
+192|    // XCDR2 LC4는 별도 NEXTINT 길이 placeholder.
+195|        // XCDR1 멤버 로컬 원점 적용 후 복원.
+199|    // 실패/역방향 이동/uint32 길이 범위 초과 확인.
+202|    // 본문 직전 예약 길이 필드에 실제 증가량 패치.
+204|/// @brief LC5~7의 본문 첫 uint32를 NEXTINT로 재사용한다.
+205|    // XCDR2 및 지원 LC, 콜백 검사. 스키마가 올바른 LC 선택 책임.
+209|    // 본문이 count 자체를 포함하고 있는지 검사.
+210|    // 콜백에 의한 재할당 종료 후 주소 취득.
+212|    // 비정렬 uint32 직접 접근 대신 와이어 바이트에서 값 복원.
+216|    // LC5/6/7은 각각 1/4/8바이트 단위 count 해석.
+219|    // 나머지 및 몫 비교로 overflow 없는 길이 검증.
+221|/// @brief 브랜치 MU=false의 호환 overload.
+224|/// @brief 고정 discriminator 및 선택 브랜치 길이의 Mutable Union 쓰기.
+230|    // XCDR2 외부 DHEADER 예약, XCDR1은 끝에서 sentinel.
+231|    // discriminator ID=0, MU=true로 먼저 기록.
+233|    // 활성 브랜치는 nonzero ID와 코덱, 미선택은 생략.
+236|/// @brief 고정 discriminator와 가변 브랜치의 단일 패스 Mutable Union 쓰기.
+243|    // discriminator의 고정 길이에 compact header 사용.
+245|    // 브랜치는 실제 본문을 한 번 쓰고 길이를 패치한다.
+246|    // 버전별 종료까지 성공해야 Union 전체 commit.
+@src/MutableUnionReader.cpp
+11|/// @brief ID/MU 및 검증된 절대 payload 범위(시작 포함, 끝 제외).
+19|/// @brief 순서와 무관한 discriminator/브랜치 탐색용 지역 인덱스.
+20|    // 8개까지 동적 할당 없이 저장한다.
+25|    /// @brief 인라인 및 overflow 해시의 ID 조회. 없으면 nullptr.
+26|        // 등록된 슬롯만 조회한다.
+33|    /// @brief 중복 ID 거부 및 멤버 범위 추가. 할당 예외는 상위 전파.
+35|        // 8개까지 배열, 이후에는 해시의 평균 상수 시간 조회.
+44|/// @brief 지정된 멤버 범위만 읽는다. codec은 유효한 콜백이어야 한다.
+45|    // 헤더 순회 후 원하는 멤버로 이동하고 끝 경계 제한.
+48|    // XCDR1 멤버 로컬 원점 설정 및 RAII 복원.
+50|    // 실제 읽은 길이는 꼬리/호환 정책과 일치해야 한다.
+52|/// @brief indexed reader의 콜백, 외부 문맥, 옵션, 지역 결과.
+60|/// @brief 모든 멤버 헤더를 순회하고 discriminator와 활성 브랜치만 읽는다.
+63|    // 현재 Union 전용 인덱스. 본문 복사 없이 범위만 기억한다.
+64|    // discriminator 외 MU는 활성 브랜치 하나만 이해할 수 있다.
+66|    // XCDR1 sentinel 또는 XCDR2 DHEADER 끝까지 순회.
+78|        // UNKNOWN도 작업량 차감 및 중복 검사 후 끝으로 이동.
+79|        // discriminator 외 MU 둘 이상이면 해석 불가.
+81|    // 멤버를 역순 읽어도 최종 위치는 원래 프레이밍 끝으로 복원.
+82|    // 필수 discriminator ID=0은 EXACT 정책.
+86|    // 활성 브랜치 ID=0 금지. 미선택이면 조회하지 않는다.
+88|    // 선택 브랜치 부재는 신뢰된 스키마 옵션에서만 허용.
+90|    // 미해석 MU가 하나라도 남으면 실패.
+91|    // 선택 브랜치만 읽는다. 외부 문맥 원자화는 호출자 책임.
+93|    // 모든 검사 완료 후 지역 branch_present 설정.
+97|/// @brief 기본 strict 정책 Mutable Union 읽기.
+101|/// @brief 브랜치 옵션 명시, strict XCDR1 호환 설정.
+105|/// @brief 모든 옵션 명시. 성공 시 branch_present 반영.
+107|    // 콜백 및 호환/꼬리 설정과 출력 alias 검사.
+111|    // 외부 read commit 후에만 존재 여부 공개.
+@include/dds/cdr/CdrSizeCalculator.h
+4|/// @brief 버퍼 없이 동일한 정렬/헤더 규칙으로 와이어 크기를 누적한다.
+4|/// @note 데이터/스키마 유효성은 호출자 책임. 계산기는 serializer가 아니다.
+6|    /// @brief 버전과 샘플 크기 상한(바이트). 초기 크기/원점 0.
+7|    /// @brief 1/2/4/8/16바이트 scalar 패딩 및 길이.
+8|    /// @brief count개 width바이트 배열. 0개는 패딩 없음.
+9|    /// @brief 정렬 없는 count바이트 추가. 상한 초과 시 false, 상태 불변.
+10|    /// @brief UTF-8 바이트 length(terminator 제외), 길이 필드와 terminator 포함.
+11|    /// @brief UTF-16 코드 단위 length, 바이트 길이 필드와 배열.
+12|    /// @brief primitive Sequence 원소 count 및 배열 크기.
+15|    /// @brief 시작에서 4바이트 프레이밍 및 새 원점 설정.
+19|    /// @brief RTPS 종료 0~3바이트 패딩 추가.
+20|    /// @brief XCDR1 sentinel 크기. 다른 버전 거부.
+21|    /// @brief 1~32 bit_bound enum 와이어 폭.
+22|    /// @brief 1~64 bit_bound bitmask 와이어 폭.
+23|    /// @brief XCDR2 Optional presence 1바이트. 본문 별도.
+24|    /// @brief XCDR2 DHEADER 4바이트. 본문 별도.
+25|    /// @brief XCDR2 LC0~7 EMHEADER. LC4는 별도 NEXTINT 포함.
+26|    /// @brief 고정 길이에서 compact writer와 같은 LC 선택.
+27|    /// @brief XCDR1 id/length에 따른 short/extended 헤더. 본문 별도.
+30|    /// @brief 가변 멤버 예약 헤더. XCDR1 extended/XCDR2 LC4.
+31|    /// @brief XCDR1 멤버 로컬 원점 RAII 가드.
+33|        /// @brief 현재 크기를 원점으로 설정하고 이전 원점 저장.
+34|        /// @brief 이전 원점 복원. 크기 자체는 되돌리지 않는다.
+35|        /// @brief 원점 복원 중복 방지를 위해 복사 금지.
+36|        /// @brief 같은 이유로 대입 금지.
+40|    /// @brief 누적 와이어 바이트 수 반환.
+43|    // size_<=limit_, origin_<=size_ 불변식 유지.
+@src/CdrSizeCalculator.cpp
+6|/// @brief 버퍼 할당 없이 버전/크기 상한 초기화.
+7|/// @brief 남은 한도를 먼저 확인해 unsigned overflow 없는 n바이트 누적.
+8|/// @brief 첫 정렬과 배열 길이 계산. 실패 시 size_ 불변.
+9|    // 지원 폭만 허용. 빈 배열 패딩 없음.
+11|    // XCDR2 최대 정렬 4, XCDR1 최대 정렬 8.
+12|    // 원점 상대 위치에서 다음 정렬 경계까지 패딩 계산.
+13|    // 남은 길이를 폭으로 나눠 곱셈 overflow 방지.
+16|/// @brief scalar는 한 원소 배열과 동일한 정렬 규칙.
+17|/// @brief narrow string 길이 필드 및 terminator 포함 크기.
+18|    // n+1의 uint32 표현 가능 여부 확인.
+19|    // 임시 계산기에 적용 후 성공 시 반영. 복합 계산 실패 원자화.
+21|/// @brief wide string 바이트 길이 및 UTF-16 배열 크기.
+22|    // 2*n의 uint32 표현 가능 여부 확인.
+25|/// @brief primitive Sequence count와 배열. 두 단계 성공 시 반영.
+29|/// @brief 빈 샘플에 프레이밍 4바이트 추가 및 원점=4.
+30|/// @brief RTPS 종료 패딩. 실제 writer의 재호출 계약 유지.
+31|    // 프레이밍 없이 RTPS 종료 계산 불가.
+32|    // unsigned 모듈러 산술로 0~3바이트 패딩 계산.
+36|    // nonzero 패딩을 기록하면 재종료 불가. 0이면 상태 유지.
+39|/// @brief XCDR1 sentinel 크기(정렬 포함).
+40|/// @brief enum bit_bound 검증 후 1/2/4바이트 폭.
+41|/// @brief bitmask bit_bound 검증 후 1/2/4/8바이트 폭.
+42|/// @brief XCDR2 Optional presence 크기.
+43|/// @brief XCDR2 DHEADER 크기.
+44|/// @brief LC4 별도 길이 포함. LC5~7은 본문 첫 uint32 재사용.
+45|/// @brief 실제 writer와 동일한 compact LC 선택 함수 사용.
+46|/// @brief short PID 조건 4바이트, 이외 12바이트 확장 헤더.
+47|/// @brief 가변 멤버 예약 헤더 크기.
+48|    // 지원 ID 상한 검사 후 버전별 헤더 크기 계산.
+51|/// @brief 프레이밍 및 패딩 포함 누적 크기 반환.

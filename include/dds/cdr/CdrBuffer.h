@@ -112,9 +112,9 @@ public:
     bool set_string_validation(StringValidation policy) noexcept;
     /// @brief 현재 검사 정책. load/reset/borrow 이후에도 유지된다.
     StringValidation string_validation() const noexcept { return string_validation_; }
-    /// @brief 현재 CDR 버전(프레이밍 해석에 의해 변경될 수 있음).
+    /// @brief 생성 시 선택한 CDR 버전. 수신 프레이밍과 일치해야 한다.
     CdrVersion version() const noexcept { return version_; }
-    /// @brief 현재 와이어 바이트 순서(프레이밍 해석에 의해 변경될 수 있음).
+    /// @brief 생성 시 선택한 와이어 바이트 순서. 수신 프레이밍과 일치해야 한다.
     Endianness endianness() const noexcept { return endian_; }
     // Idle-only raw reset; nested bodies must use ScopedOrigin. A raw reset
     // during a transaction or scoped guard has no effect.
