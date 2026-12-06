@@ -138,6 +138,10 @@ bool field_size(CdrSizeCalculator& s, const Member& m, const void* p) {
     }
 }
 }
+SerializationWorkspace::SerializationWorkspace(const Options& options)
+    : options_(options), buffer_(options.version, options.endian, options.sample_limit) {
+    if (!valid(options)) throw std::invalid_argument("invalid serialization workspace options");
+}
 SerializationSchema::SerializationSchema(std::vector<Member> members, Representations allowed)
     : members_(std::move(members)), allowed_(allowed) {
     if (!allowed_.xcdr1 && !allowed_.xcdr2) throw std::invalid_argument("no representation");
@@ -259,6 +263,16 @@ template<class Get>
 bool SerializationPlan::serialize_fields(Get get, const Options& o, Octets& out) const {
     if (!valid(o) || !schema_.allows(o.version)) return false;
     CdrBuffer b(o.version, o.endian, o.sample_limit);
+    return write_fields(get, b, out);
+}
+template<class Get>
+bool SerializationPlan::serialize_fields(Get get, SerializationWorkspace& workspace, Octets& out) const {
+    const auto& o = workspace.options_;
+    if (!schema_.allows(o.version) || !workspace.buffer_.reset_output()) return false;
+    return write_fields(get, workspace.buffer_, out);
+}
+template<class Get>
+bool SerializationPlan::write_fields(Get get, CdrBuffer& b, Octets& out) const {
     if (!write_encapsulation(b, Encoding::PLAIN, WireContext::RTPS)) return false;
     size_t i = 0;
     for (const auto& m : schema_.members()) {
@@ -305,6 +319,9 @@ bool SerializationPlan::decode_fields(Edit edit, const Options& o, Trust trust,
 bool SerializationPlan::serialize_impl(ReadAccess a, const Options& o, Octets& out) const {
     return serialize_fields([&](size_t, const Member& m) { return a.get(a.context, m); }, o, out);
 }
+bool SerializationPlan::serialize_impl(ReadAccess a, SerializationWorkspace& workspace, Octets& out) const {
+    return serialize_fields([&](size_t, const Member& m) { return a.get(a.context, m); }, workspace, out);
+}
 bool SerializationPlan::size_impl(ReadAccess a, const Options& o, size_t& out) const {
     return size_fields([&](size_t, const Member& m) { return a.get(a.context, m); }, o, out);
 }
@@ -333,6 +350,12 @@ bool SlotSerializationPlan::serialize(const ReadField* slots, size_t count, cons
     return plan_.serialize_fields([&](size_t i, const Member& m) {
         return SerializationPlan::checked(slots[wire_to_slot_[i]], m.kind);
     }, o, out);
+}
+bool SlotSerializationPlan::serialize(const ReadField* slots, size_t count, SerializationWorkspace& workspace, Octets& out) const {
+    if (count != slot_count_ || (count && !slots)) return false;
+    return plan_.serialize_fields([&](size_t i, const Member& m) {
+        return SerializationPlan::checked(slots[wire_to_slot_[i]], m.kind);
+    }, workspace, out);
 }
 bool SlotSerializationPlan::serialized_size(const ReadField* slots, size_t count, const Options& o, size_t& out) const {
     if (count != slot_count_ || (count && !slots)) return false;

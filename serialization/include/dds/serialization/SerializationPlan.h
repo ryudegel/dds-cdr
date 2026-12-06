@@ -74,6 +74,24 @@ struct Options {
     size_t depth = 128;
 };
 enum class Trust { Local, Untrusted };
+// Optional caller-owned encoder workspace. Fixed options, no shared/global
+// state, no per-member allocation or dispatch. One synchronous caller at a
+// time; output is published only on success. The previous output allocation
+// becomes reusable storage. Never retain pointers into an output across a
+// successful serialize that replaces it. A failed attempt may change only the
+// private scratch buffer; the next attempt resets it before writing.
+class SerializationWorkspace {
+public:
+    explicit SerializationWorkspace(const Options& options);
+    SerializationWorkspace(const SerializationWorkspace&) = delete;
+    SerializationWorkspace& operator=(const SerializationWorkspace&) = delete;
+    const Options& options() const noexcept { return options_; }
+private:
+    friend class SerializationPlan;
+    friend class SlotSerializationPlan;
+    const Options options_;
+    cdr::CdrBuffer buffer_;
+};
 template<class T> class TypedSerializationPlan;
 class SlotSerializationPlan;
 class SerializationPlan {
@@ -103,6 +121,8 @@ private:
     template<class> friend class TypedSerializationPlan;
     friend class SlotSerializationPlan;
     template<class Get> bool serialize_fields(Get, const Options&, Octets&) const;
+    template<class Get> bool serialize_fields(Get, SerializationWorkspace&, Octets&) const;
+    template<class Get> bool write_fields(Get, cdr::CdrBuffer&, Octets&) const;
     template<class Get> bool size_fields(Get, const Options&, size_t&) const;
     template<class Edit> bool decode_fields(Edit, const Options&, Trust, const uint8_t*, size_t) const;
     struct ReadAccess {
@@ -114,6 +134,7 @@ private:
         void* (*edit)(void*, const Member&);
     };
     bool serialize_impl(ReadAccess, const Options&, Octets&) const;
+    bool serialize_impl(ReadAccess, SerializationWorkspace&, Octets&) const;
     bool size_impl(ReadAccess, const Options&, size_t&) const;
     bool decode_impl(WriteAccess, const Options&, Trust, const uint8_t*, size_t) const;
     static const void* checked(const ReadField&, Kind) noexcept;
@@ -132,6 +153,10 @@ public:
     bool serialize(const T& sample, const Options& o, Octets& out) const {
         const ReadContext ctx{sample, access_};
         return plan_.serialize_impl({&ctx, &get}, o, out);
+    }
+    bool serialize(const T& sample, SerializationWorkspace& workspace, Octets& out) const {
+        const ReadContext ctx{sample, access_};
+        return plan_.serialize_impl({&ctx, &get}, workspace, out);
     }
     bool serialized_size(const T& sample, const Options& o, size_t& out) const {
         const ReadContext ctx{sample, access_};

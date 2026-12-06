@@ -16,6 +16,7 @@ public:
     // not be concurrently mutated. Type tags/nulls are checked at execution;
     // same-kind semantic identity and pointer ownership are consumer contracts.
     bool serialize(const ReadField* slots, size_t count, const Options& options, Octets& out) const;
+    bool serialize(const ReadField* slots, size_t count, SerializationWorkspace& workspace, Octets& out) const;
     bool serialized_size(const ReadField* slots, size_t count, const Options& options, size_t& out) const;
     // Slots must refer to independent staging objects, not the published sample
     // or borrowed input. A failed decode may change the stage.
