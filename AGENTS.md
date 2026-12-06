@@ -5,3 +5,6 @@ C++17 Windows/Linux, OMG DDS 표준 우선, 벤더 독립, 오프라인, 필수 
 
 ## 증거 보존 필수 규칙
 각 체크포인트에서 원본 CSV, 빌드/CTest/sanitizer/fuzz 로그, 재현 코드와 명령, 독립 리뷰 원문 및 대응표, 기각 후보 패치와 측정 자료를 저장한다. 중복 ZIP은 Git 이력으로 대체 가능하나 고유 자료는 누락 금지. 원본 SHA256과 저장 경로를 기록하고 원격에서 확인한다. 업로드 불가 시 미반영 목록과 이유를 HANDOVER.md에 명시하고 다음 작업에 포함한다. 요약이나 해시만으로 원본 보관 완료를 주장하지 않는다.
+
+## 2026-12-06 revised owner roadmap
+1차 기준 동결. 최신 2차/3차 계획은 docs/PHASE2_3_ARCHITECTURE.md, docs/RTI77_API_MATRIX.md 참조. 공통 framework와 RTI API compatibility는 dds-cdr 상위 별도 모듈; 소비자별 Type/Data Access는 소비자 저장소. 앞선 NEXT보다 최신 DEVELOPMENT_STATUS/HANDOVER 항목 우선. RTI 공식 문서 검토는 허용, 실제 SDK는 확보된 무료 환경에서만, 미검증 명시. [skip ci] 및 기존 증거/리뷰 규칙 유지.

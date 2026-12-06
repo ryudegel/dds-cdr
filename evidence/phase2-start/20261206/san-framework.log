@@ -1,0 +1,38 @@
+Internal ctest changing into directory: /tmp/p2san
+UpdateCTestConfiguration  from :/tmp/p2san/DartConfiguration.tcl
+UpdateCTestConfiguration  from :/tmp/p2san/DartConfiguration.tcl
+Test project /tmp/p2san
+Constructing a list of tests
+Done constructing a list of tests
+Updating test list for fixtures
+Added 0 tests to meet fixture requirements
+Checking test dependency graph...
+Checking test dependency graph end
+test 1
+    Start 1: serialization_final_plan
+
+1: Test command: /tmp/p2san/test_final_plan
+1: Working Directory: /tmp/p2san
+1: Test timeout computed to be: 10000000
+1: PASS version=0 endian=0 payload=0 wire=44
+1: PASS version=0 endian=0 payload=65536 wire=65580
+1: PASS version=0 endian=0 payload=1048576 wire=1048620
+1: PASS version=0 endian=0 payload=10485760 wire=10485804
+1: PASS version=0 endian=1 payload=0 wire=44
+1: PASS version=0 endian=1 payload=65536 wire=65580
+1: PASS version=0 endian=1 payload=1048576 wire=1048620
+1: PASS version=0 endian=1 payload=10485760 wire=10485804
+1: PASS version=1 endian=0 payload=0 wire=40
+1: PASS version=1 endian=0 payload=65536 wire=65576
+1: PASS version=1 endian=0 payload=1048576 wire=1048616
+1: PASS version=1 endian=0 payload=10485760 wire=10485800
+1: PASS version=1 endian=1 payload=0 wire=40
+1: PASS version=1 endian=1 payload=65536 wire=65576
+1: PASS version=1 endian=1 payload=1048576 wire=1048616
+1: PASS version=1 endian=1 payload=10485760 wire=10485800
+1: PASS golden, size, dynamic/static, strict, budgets, rollback and factory bad_alloc
+1/1 Test #1: serialization_final_plan .........   Passed    0.35 sec
+
+100% tests passed, 0 tests failed out of 1
+
+Total Test time (real) =   0.35 sec

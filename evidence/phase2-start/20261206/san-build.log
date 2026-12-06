@@ -1,0 +1,17 @@
+[  7%] Building CXX object cdr-core/CMakeFiles/dds_cdr.dir/src/Xcdr1Codec.cpp.o
+[ 14%] Building CXX object cdr-core/CMakeFiles/dds_cdr.dir/src/Encapsulation.cpp.o
+[ 21%] Building CXX object cdr-core/CMakeFiles/dds_cdr.dir/src/CdrBufferStorage.cpp.o
+[ 28%] Building CXX object cdr-core/CMakeFiles/dds_cdr.dir/src/Xcdr2Codec.cpp.o
+[ 35%] Building CXX object cdr-core/CMakeFiles/dds_cdr.dir/src/ValueCodec.cpp.o
+[ 42%] Building CXX object cdr-core/CMakeFiles/dds_cdr.dir/src/CollectionCodec.cpp.o
+[ 50%] Building CXX object cdr-core/CMakeFiles/dds_cdr.dir/src/CdrBuffer.cpp.o
+[ 57%] Building CXX object cdr-core/CMakeFiles/dds_cdr.dir/src/AggregateCodec.cpp.o
+[ 64%] Building CXX object cdr-core/CMakeFiles/dds_cdr.dir/src/MutableUnionReader.cpp.o
+[ 71%] Building CXX object cdr-core/CMakeFiles/dds_cdr.dir/src/CdrSizeCalculator.cpp.o
+[ 71%] Built target dds_cdr
+[ 78%] Building CXX object CMakeFiles/dds_serialization.dir/src/FinalPlan.cpp.o
+[ 85%] Linking CXX static library libdds_serialization.a
+[ 85%] Built target dds_serialization
+[ 92%] Building CXX object CMakeFiles/test_final_plan.dir/tests/test_final_plan.cpp.o
+[100%] Linking CXX executable test_final_plan
+[100%] Built target test_final_plan
