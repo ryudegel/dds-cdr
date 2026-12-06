@@ -1,0 +1,179 @@
+@src/ValueCodec.cpp
+8|@brief 지원 원소 폭(바이트)을 검사한다. 1/2/4/8/16만 허용한다.
+9|@brief n개 원소의 전체 크기 곱셈이 size_t 범위인지 검사한다. 폭 검사를 먼저 하여 0으로 나누지 않는다.
+11|@brief bool을 호스트 표현과 무관하게 정확히 0 또는 1의 한 바이트로 기록한다.
+12|@brief 0/1만 bool로 읽는다. 실패 시 출력 v와 스트림을 보존한다.
+13|출력이 활성 입력 또는 소유 저장소와 겹치지 않아야 한다.
+14|잘못된 bool 값도 읽기 위치를 되돌릴 수 있게 가드를 생성한다.
+17|임시 값 검증 및 커밋이 성공한 뒤에만 외부 bool을 변경한다.
+20|@brief 표준 UTF-8 문자열을 기록한다. bound는 NUL을 제외한 바이트 수이다.
+21|Basic은 인코딩 유효성을 호출자가 보장하고 Strict는 직접 검사한다.
+23|@brief XCDR1 전용 레거시 octet 문자열을 기록한다. Unicode 변환은 하지 않는다.
+26|@brief 공통 narrow writer. utf8은 인코딩 검사 여부이며 구조 검사는 항상 적용한다.
+27|길이 필드와 본문 전체를 하나의 쓰기 Transaction으로 묶는다.
+30|bound와 uint32 길이 범위, 내장 NUL 또는 UTF-8 유효성을 할당 전에 검사한다.
+31|와이어 길이는 마지막 NUL을 포함한다. 앞선 상한 검사로 덧셈과 축소 변환이 안전하다.
+32|길이 필드도 성장해야 할 때만 전체 길이 및 payload의 단일 예약을 시도한다.
+33|정렬된 4바이트 길이와 종결 NUL을 포함한 문자열 바이트를 순서대로 기록한다.
+36|@brief 표준 UTF-8 문자열을 읽는다. 실패 시 s를 유지한다. bound 단위는 바이트이다.
+39|@brief XCDR1 레거시 octet 문자열 읽기. Strict라도 Unicode 검사는 생략하는 별도 API이다.
+42|@brief 공통 narrow reader. 인코딩 검사 옵션과 관계없이 길이/종결자/예산을 검증한다.
+43|객체 자체와 capacity+1의 전체 저장 영역 alias 및 길이 overflow를 검사한다.
+44|실패나 할당 예외 시 길이 필드 읽기와 예산 차감을 복원한다.
+47|길이 0은 불허한다. 종결자를 제외한 bound, 읽기 범위 및 NUL 포함 바이트 예산을 검사한다.
+48|검증된 입력의 현재 위치를 char 바이트 표현으로 참조한다.
+49|마지막 NUL 및 본문 인코딩/내장 NUL 검사 완료 전에는 출력을 수정하지 않는다.
+50|기존 capacity가 충분하면 임시 문자열 대신 재사용한다.
+55|커서 이동 실패 가능성을 출력 갱신 전에 제거한다.
+56|할당 예외에 대비해 Transaction이 활성인 상태에서 assign을 수행한다.
+59|성장 시 독립 임시 객체를 먼저 완성하여 기존 출력을 유지한다.
+60|커서와 예산을 확정한 후 noexcept swap으로 결과를 공개한다.
+63|@brief 길이 필드 없는 primitive 배열을 기록한다. n은 원소 수, w는 바이트 폭이다.
+64|곱셈 overflow, 지원 폭 및 NULL 입력을 검사한다. 빈 배열은 NULL 허용이다.
+67|@brief primitive 배열을 읽는다. v는 n*w바이트의 독립 쓰기 가능 범위여야 한다.
+68|최소 필요 길이를 검사하고 실제 정렬과 alias 검사는 배열 엔진에 위임한다.
+71|@brief 원소 수가 앞에 붙는 primitive sequence를 기록한다. bound는 원소 수이다.
+75|전체 source 범위와 count의 uint32 상한을 예약 및 쓰기 전에 검사한다.
+77|count와 payload가 두 번 할당되지 않도록 성장 조건에서 선예약한다.
+81|@brief primitive sequence를 호스트 순서의 바이트 벡터로 읽는다. 실패 시 출력과 예산을 보존한다.
+85|출력 벡터 또는 그 capacity 영역이 활성 입력을 소유하면 swap/resize로 무효화될 수 있으므로 거부한다.
+87|와이어 count, 원소 폭, bound 및 곱셈을 검증한다.
+92|빈 배열에는 패딩이 없다. 나머지는 뺄셈 형태의 검사로 범위 overflow를 방지한다.
+93|현재 split/shared 정책에 맞게 원소 수 또는 payload 바이트 예산을 소비한다.
+96|capacity 내 재사용은 uint8_t 연산이 예외를 던지지 않으므로 커밋 후 공개해도 안전하다.
+99|검증된 범위를 복사하며 필요 시 원소별 Endian 변환을 하고 커서를 진행한다.
+104|호스트 순서와 같거나 1바이트 원소라면 입력 범위 생성으로 별도 초기화를 피한다.
+106|성장 할당이 실패해도 외부 벡터는 아직 바뀌지 않았다.
+113|반대 Endian은 검증된 원소 범위를 staging 벡터로 변환한다.
+117|@brief UTF-16 문자열을 기록한다. bound는 코드 단위 수, 와이어 길이는 바이트 수이다.
+119|Transaction 유효성, 코드 단위 bound, 2배 길이 상한 및 marker/인코딩을 함께 검사한다.
+120|와이어에는 BOM이나 종결 NUL을 추가하지 않는다. 길이는 2*코드 단위 수이다.
+122|길이와 정렬된 2바이트 배열을 기록하고 전체 성공을 커밋한다.
+124|@brief UTF-16 문자열을 읽는다. 실패 시 s를 보존하고 성장 할당 예외는 전파한다.
+125|객체 및 종결자 포함 capacity 전체 alias와 크기 산술 안전성을 검사한다.
+130|홀수 바이트 길이는 거부한다. bound는 n/2 코드 단위로 비교하고 예산은 n바이트로 소비한다.
+132|빈 wide 문자열은 길이 0을 허용한다. 성공 확정 후 기존 문자열을 비운다.
+134|실제 정렬 후 payload 범위 전체가 읽기 경계 안에 있어야 한다.
+139|와이어를 typed char16_t 포인터로 읽지 않고 바이트 단위 검증한다. 잘못된 입력에는 할당하지 않는다.
+140|충분한 capacity에서는 기존 문자열을 재사용한다.
+143|C++17에서 생성된 char16_t 원소에만 복사할 수 있도록 resize한다.
+144|이미 검증한 와이어 범위를 호스트 순서로 복사한다. 이후 가드 상태는 변경되지 않는다.
+147|성장은 실제 char16_t 객체를 가진 임시 문자열에서 수행한다. 직접 wire 캐스팅은 하지 않는다.
+149|커밋이 성공하면 swap으로 새 값을 공개한다.
+152|binary128 표현에 추가 패딩이 없음을 컴파일 시 확인한다.
+153|@brief canonical MSB-first IEEE binary128 비트 16바이트를 기록한다. 수치 변환은 하지 않는다.
+156|@brief 와이어 binary128을 canonical 비트 배열로 읽는다. 실패 시 출력 유지.
+159|@brief 길이 없는 canonical binary128 배열을 기록한다. count는 값 개수이다.
+161|메모리 표현은 항상 BE이므로 CPU Endian이 아니라 와이어 LE일 때만 뒤집는다.
+163|@brief 길이 없는 binary128 배열 읽기. bits는 count개 독립 출력 원소여야 한다.
+166|@brief enum 값을 bit_bound에 따른 1/2/4바이트 signed 정수로 기록한다.
+167|bit_bound는 1~32. 개별 enum 상수 유효성은 스키마 어댑터가 판단한다.
+168|선택한 signed 저장 폭 범위를 검사한 후 축소 변환한다. bit_bound 자체로 값을 마스킹하지 않는다.
+172|@brief enum 저장 폭으로 읽고 int32_t로 부호 확장한다. 스키마 열거자 검사는 하지 않는다.
+173|폭 및 출력 alias 검사를 읽기 전에 완료한다.
+178|@brief bitmask를 1/2/4/8바이트 unsigned 값으로 기록한다. 선언 범위 밖의 비트는 거부한다.
+179|64비트 shift는 정의되지 않으므로 bits<64에서만 상위 비트 검사를 수행한다.
+185|@brief bitmask를 읽고 미사용 상위 비트를 제거한다. 실패 시 v 보존.
+187|임시 값 x로 읽으며 스트림 복원용 가드를 유지한다.
+193|Table 33의 미사용 비트는 unspecified이므로 디코딩 시 오류가 아니라 마스킹한다.
+194|검증된 결과를 커밋한 뒤 출력에 대입한다.
+197|@brief alias의 실제 타입 쓰기를 콜백으로 실행한다. ctx의 수명은 호출자 책임이다.
+198|별도 alias 헤더 없이 내부 타입을 기록하며 실패 시 전체 쓰기를 복원한다.
+200|@brief alias 실제 타입 읽기를 콜백에 위임한다. 외부 상태는 콜백 또는 staging이 관리한다.
+201|NULL 콜백과 읽기 깊이를 검사하고 false/예외 시 스트림을 복원한다.
+@include/dds/cdr/ValueCodec.h
+6|@brief CDR 기본 값과 문자열/배열/sequence 변환을 제공하는 정적 함수 집합.
+6|@note 모든 bool 반환 API는 성공 여부이다. 할당 및 사용자 콜백 예외는 전파될 수 있다.
+9|@brief 호스트 long double과 무관한 16바이트 MSB-first IEEE binary128 비트 표현.
+10|@brief 실제 alias 타입 처리 함수. ctx는 호출자가 관리하며 읽기 콜백 출력은 staging을 사용한다.
+11|@brief b에 canonical binary128 한 값을 기록한다.
+12|@brief b에서 canonical binary128 한 값을 읽는다. 실패 시 기존 값 유지.
+15|@brief count개 binary128 기록. 입력은 독립 유효 범위이며 prefix가 없다.
+16|@brief count개 binary128 읽기. 출력은 쓰기 가능한 독립 범위여야 한다.
+17|@brief bit_bound 1~32에 해당하는 signed 저장 폭으로 enum을 기록한다.
+18|@brief enum을 읽어 int32_t로 확장한다. 열거자 존재 여부는 호출자가 검사한다.
+20|@brief bit_bound 1~64 안의 비트만 허용하여 기록한다.
+21|@brief 선택 폭으로 읽고 미사용 상위 비트를 마스킹한다.
+22|@brief alias 실제 타입 쓰기 콜백을 트랜잭션으로 감싼다.
+23|@brief alias 실제 타입 읽기 콜백을 실행한다. 외부 출력 rollback은 콜백 책임이다.
+24|@brief bool을 0/1 한 바이트로 기록한다.
+25|@brief 0/1만 허용하여 bool을 읽는다. 실패 시 출력 보존.
+31|@brief UTF-16 기록. bound는 코드 단위, 와이어 길이는 바이트이며 종결 NUL 미포함.
+32|@brief UTF-16 읽기. marker/범위/예산을 검증하고 Strict에서 서러게이트를 검사한다.
+33|@brief UTF-8 기록. bound는 종결 NUL 제외 바이트 수이다.
+34|@brief UTF-8 읽기. bound/종결 NUL/예산 검증, Strict에서 인코딩 검증. 실패 시 출력 보존.
+39|@brief XCDR1 전용 레거시 octet 문자열 기록. Unicode 검사를 우회할 용도가 아니다.
+40|@brief XCDR1 전용 레거시 octet 문자열 읽기. XCDR2에서 false.
+43|@brief count개 host-order 원소 기록. width는 1/2/4/8/16바이트, 길이 필드 없음.
+44|@brief 동일 폭의 배열을 독립 출력 범위로 읽는다. count*width바이트 필요.
+45|@brief uint32 count prefix가 있는 배열 기록. bound는 원소 수이며 전체 범위를 먼저 검사한다.
+49|@brief primitive sequence를 host-order byte vector로 읽는다. bound는 원소 수, 실패 시 출력 유지.
+51|@brief 표준 및 레거시 narrow writer 공통 내부 구현. utf8은 Unicode 검사 활성화 여부.
+52|@brief 표준 및 레거시 narrow reader 공통 내부 구현. 예산/구조 검사는 항상 적용한다.
+@include/dds/cdr/detail/UnicodeValidation.h
+6|SSE2 대상에서만 intrinsic을 사용한다. 같은 프로그램의 모든 포함 TU는 설정이 일치해야 한다.
+14|@brief NUL 없는 UTF-8 payload를 검사한다. size는 바이트 수, data는 유효 입력 범위이다.
+14|@return Unicode scalar encoding이면 true. 정규화나 noncharacter 제한은 적용하지 않는다.
+15|부호 있는 char의 해석 차이를 피하고 실제 바이트 표현을 검사한다.
+20|충분히 긴 입력에서만 16바이트 ASCII 빠른 경로를 실행한다.
+23|남은 길이를 검사한 후 비정렬 load를 수행한다.
+24|상위 비트 또는 NUL이 있는 블록에서 중단하여 일반 경로로 전달한다.
+30|혼합 UTF-8 블록 경로는 최소 길이 조건을 충족할 때만 진입한다.
+32|signed SIMD 바이트 비교용 분류 경계를 준비한다. C0 미만 음수는 continuation 범위이다.
+40|이전 블록의 lead가 다음 블록에 요구하는 continuation 위치 마스크이다.
+41|다음 바이트를 포함한 겹친 load가 안전하도록 최소 17바이트를 요구한다.
+43|상위 비트가 있는 lane 위치를 추출하고 NUL을 즉시 거부한다.
+45|ASCII 블록은 carry가 없어야 정상이다. 혼합 마스크 계산 없이 진행한다.
+46|80~BF를 continuation으로 분류하고 상위 비트에서 이를 빼서 lead를 얻는다.
+48|E0 이상과 F0 이상의 lead 위치를 각각 표시한다. 비정상 lead는 뒤에서 별도 검사한다.
+50|lead 길이에 맞는 후속 바이트 위치를 shift로 계산하고 이전 블록 carry와 합친다.
+51|실제 continuation 위치와 요구 위치가 정확히 같아야 누락/고립 바이트가 없다.
+52|C0/C1 overlong lead와 F5~FF 범위 초과 lead를 거부한다.
+56|한 바이트 오른쪽에서 읽어 각 lead의 바로 다음 바이트를 동일 lane에서 검사한다.
+59|E0의 overlong 및 ED의 surrogate 인코딩을 배제한다.
+61|F0의 overlong 및 F4의 U+10FFFF 초과 인코딩을 배제한다.
+64|16개 lane 너머의 요구 비트를 다음 블록으로 전달한다.
+68|마지막 SIMD 블록에 남은 continuation을 검증한 뒤 scalar tail로 넘어간다.
+78|Portable UTF-8은 긴 ASCII prefix에 대해서만 SWAR를 사용한다.
+83|memcpy로 비정렬 바이트를 실제 uint64_t 객체로 읽는다.
+84|각 바이트의 high bit와 zero-byte 검출 식으로 ASCII/NUL 여부를 동시에 판별한다.
+89|SIMD/SWAR 이후 남은 범위는 scalar 방식으로 완전히 검증한다.
+93|고립 continuation과 C0/C1을 거부한다.
+94|2바이트 인코딩은 정확히 하나의 continuation이 필요하다.
+97|3바이트 인코딩은 길이와 두 continuation, E0/ED 범위 조건을 확인한다.
+103|4바이트 인코딩은 F0~F4 lead와 세 continuation, F0/F4 범위 조건을 확인한다.
+117|@brief wide marker 정책을 검사한다. size는 코드 단위 수이며 unit(i)는 값을 반환한다.
+119|빈 문자열은 허용한다. 선두 BOM/역순 BOM과 끝 NUL은 Basic에서도 거부한다.
+121|@brief scalar UTF-16 참조 검증 경로. unit 콜백에서 코드 단위를 얻는다.
+125|High surrogate는 즉시 Low surrogate와 쌍을 이루어야 한다. 단독 Low도 거부한다.
+139|@brief SSE2 혼합 UTF-16 검증. count와 i는 코드 단위, little은 입력 바이트 순서이다.
+139|@pre i 이전은 marker와 비서러게이트 prefix 검증 완료, p는 count*2바이트 유효 범위.
+141|호스트 SSE2 lane에서 wire 순서 그대로 비교하도록 마스크와 tag를 선택한다.
+145|8개 코드 단위(16바이트)가 남아 있을 때만 읽는다.
+147|movemask는 16비트 lane당 두 개의 동일 비트를 반환한다.
+149|High 뒤의 Low 위치는 두 비트 이동으로 계산한다. carry는 이전 블록의 마지막 High에 대응한다.
+150|요구 Low 위치와 실제 Low 위치가 일치해야 하며 고립 Low도 검출된다.
+151|블록 경계를 넘는 요구 비트만 다음 반복에 전달한다.
+154|남은 carry가 있으면 scalar tail 첫 단위가 Low여야 한다.
+158|남은 0~7개 단위를 범위 안에서 쌍 단위로 검증한다.
+171|@brief Portable SWAR UTF-16 검증. swapped는 와이어 순서가 호스트와 다른지 나타낸다.
+171|@pre count*2바이트 읽기 가능, unit(i)는 올바른 순서의 코드 단위를 반환한다.
+174|16비트 lane의 surrogate 범위를 식별할 마스크/tag를 호스트 순서에 맞춰 준비한다.
+178|네 코드 단위씩 읽어 surrogate가 없는 워드를 건너뛴다.
+180|비정렬 입력에서도 typed pointer 대신 memcpy를 사용한다.
+181|surrogate lane은 XOR와 mask 결과가 0이다.
+182|zero-lane 검사는 인접 borrow로 보수적 false positive가 가능하지만 누락은 없다.
+186|의심 워드의 다음 단위를 scalar로 확인한다.
+189|연속 High/Low 쌍은 매번 SWAR probe를 하지 않고 반복 검사한다.
+194|다음 단위가 High가 아니면 소비하지 않고 외부 반복으로 되돌린다.
+202|@brief 호스트 u16string의 marker 및 선택적 Unicode 인코딩 검증.
+204|Basic은 marker 정책만 검사한다. 유효한 Unicode는 호출자 전제이다.
+210|SSE2에서 surrogate 없는 한영 BMP prefix를 빠르게 건너뛴다.
+215|첫 surrogate 의심 블록부터 carry 기반 SIMD와 scalar tail을 적용한다.
+221|@brief count개 wire UTF-16 단위 검사. little은 wire Endian, strict는 인코딩 검사 선택이다.
+221|@pre p는 count*2바이트의 유효 불변 범위이며 비정렬 허용. count=0이면 읽지 않는다.
+223|두 바이트를 순서에 맞게 조립하므로 char16_t 객체 수명/정렬 가정을 하지 않는다.
+229|wire 순서의 surrogate 범위 마스크로 불필요한 Endian 변환을 피한다.
+232|남은 범위가 8단위 이상일 때만 SIMD load를 수행한다.
+239|Portable 경로는 실제 호스트 Endian을 알아낸 뒤 wire와 다른지 전달한다.
+246|내부 feature 선택 매크로가 외부 헤더에 누출되지 않게 제거한다.

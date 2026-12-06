@@ -6,7 +6,7 @@
 
 - [01. 버퍼 저장소와 디코딩 예산](01-buffer-storage.ko.md) — 작성 완료
 - [02. 정렬, Endian, 트랜잭션 및 원자적 디코딩](02-buffer-transactions.ko.md) — 작성 완료
-- 03. Value 및 Unicode — 예정
+- [03. Value 및 Unicode](03-value-unicode.ko.md) — 작성 완료
 - 04. Encapsulation 및 XCDR1/2 — 예정
 - 05. Collection, Aggregate, Union — 예정
 - 06. Size Calculator와 와이어 크기 — 예정

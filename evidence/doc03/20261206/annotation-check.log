@@ -1,0 +1,3 @@
+src/ValueCodec.cpp 82 comment lines; reversible exact PASS
+include/dds/cdr/ValueCodec.h 28 comment lines; reversible exact PASS
+include/dds/cdr/detail/UnicodeValidation.h 66 comment lines; reversible exact PASS
