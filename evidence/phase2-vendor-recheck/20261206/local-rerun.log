@@ -1,0 +1,24 @@
+233fed03cb74003279c29dfddb89dbc556320459 serialization/CMakeLists.txt
+ab00ed866c024017bcfa0b524f112d4598e60a61 serialization/include/dds/serialization/FinalPlan.h
+1547e23ca464b14c06cc87630cb57d4ed5148f7e serialization/src/FinalPlan.cpp
+a269aae304e426b5f7ceadd7806e104373085414 serialization/tests/test_final_plan.cpp
+$ ctest --test-dir /tmp/p2build --output-on-failure
+Internal ctest changing into directory: /tmp/p2build
+Test project /tmp/p2build
+    Start 1: serialization_final_plan
+1/1 Test #1: serialization_final_plan .........   Passed    0.12 sec
+
+100% tests passed, 0 tests failed out of 1
+
+Total Test time (real) =   0.12 sec
+exit=0
+$ ctest --test-dir /tmp/p2san --output-on-failure
+Internal ctest changing into directory: /tmp/p2san
+Test project /tmp/p2san
+    Start 1: serialization_final_plan
+1/1 Test #1: serialization_final_plan .........   Passed    0.71 sec
+
+100% tests passed, 0 tests failed out of 1
+
+Total Test time (real) =   0.71 sec
+exit=0

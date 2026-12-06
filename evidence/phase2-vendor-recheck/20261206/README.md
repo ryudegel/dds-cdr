@@ -1,0 +1,5 @@
+# Phase 2 vendor availability and local recheck
+Base a57bad47e5b75ee9223de51910c2d69fb474f4e3. No source changes. Original shell logs verified by Git blob hash; SHA256:
+- environment.log 372f36ea9863325e50a77cda88a4cdcb0c6dfde1a6993f1ce01cda6a240259cc
+- local-rerun.log f045d8514e73d1d8a165c9427bf72e4049a7ac9c01194219f22204b944f8b667
+Existing build directories /tmp/p2build and /tmp/p2san rerun, not rebuilt. Recreate using evidence/phase2-start/20261206/README.md; then run ctest --test-dir <build-dir> --output-on-failure. Both exit 0. Environment log records command/loader/Python/DNS checks. Additional container download attempts for pinned public Cyclone C source archive and 11.0.1 CPython 3.11 manylinux wheel failed; no vendor SDK installed by this turn. No claim of exhaustive filesystem inventory. Vendor executions zero, all blocked locally, RTI explicitly deferred. Historical vendor records in DEVELOPMENT_STATUS.md and docs/reviews/OPEN_SOURCE_INTEROP.md; no duplicate pass counts. No Actions or external disclosure.

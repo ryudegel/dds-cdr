@@ -1,0 +1,12 @@
+$ uname -sm
+Linux x86_64
+$ command -v fastddsgen idlc opendds_idl tao_idl docker podman
+exit=1
+$ ldconfig -p | grep -Ei fastcdr\|fastrtps\|fastdds\|ddsc\|opendds
+exit=1
+$ python - module discovery
+cyclonedds None
+fastdds None
+$ git ls-remote https://github.com/eclipse-cyclonedds/cyclonedds.git HEAD
+fatal: unable to access 'https://github.com/eclipse-cyclonedds/cyclonedds.git/': Could not resolve host: github.com
+exit=128
