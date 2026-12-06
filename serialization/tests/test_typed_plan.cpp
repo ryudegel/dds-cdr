@@ -1,4 +1,6 @@
 #include <dds/serialization/FinalPlan.h>
+#include <dds/cdr/Encapsulation.h>
+#include <dds/cdr/ValueCodec.h>
 #include <map>
 #include <iostream>
 #include <new>

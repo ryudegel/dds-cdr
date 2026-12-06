@@ -1,7 +1,8 @@
 #pragma once
-#include <dds/cdr/CdrSizeCalculator.h>
-#include <dds/cdr/Encapsulation.h>
-#include <dds/cdr/ValueCodec.h>
+#include <dds/cdr/CdrBuffer.h> // Public representation enums.
+#include <cstddef>
+#include <cstdint>
+#include <string>
 #include <vector>
 #include <utility>
 #include <type_traits>

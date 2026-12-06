@@ -4,8 +4,11 @@ if(NOT TARGET dds_cdr)
   add_subdirectory(.. cdr-core)
 endif()
 add_library(dds_serialization STATIC src/FinalPlan.cpp)
-target_link_libraries(dds_serialization PRIVATE dds_cdr)
-target_include_directories(dds_serialization PUBLIC include ../include)
+# Public representation enums require the core usage requirements.
+# The OBJECT dependency is archived by this STATIC target; transitive
+# usage alone does not insert a second set of objects into a consumer.
+target_link_libraries(dds_serialization PUBLIC dds_cdr)
+target_include_directories(dds_serialization PUBLIC include)
 target_compile_features(dds_serialization PUBLIC cxx_std_17)
 set_target_properties(dds_serialization PROPERTIES POSITION_INDEPENDENT_CODE ON CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON)
 if(MSVC)

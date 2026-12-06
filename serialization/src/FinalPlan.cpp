@@ -1,4 +1,7 @@
 #include <dds/serialization/SlotFinalPlan.h>
+#include <dds/cdr/CdrSizeCalculator.h>
+#include <dds/cdr/Encapsulation.h>
+#include <dds/cdr/ValueCodec.h>
 #include <unordered_map>
 #include <stdexcept>
 #include <unordered_set>
