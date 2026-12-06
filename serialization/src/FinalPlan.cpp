@@ -1,4 +1,5 @@
 #include <dds/serialization/SlotFinalPlan.h>
+#include <dds/serialization/PrimitiveCollection.h>
 #include <dds/cdr/CdrSizeCalculator.h>
 #include <dds/cdr/Encapsulation.h>
 #include <dds/cdr/ValueCodec.h>
@@ -29,6 +30,7 @@ size_t scalar_width(Kind k) noexcept {
     default: return 0;
     }
 }
+bool collection_kind(Kind k) noexcept { return k == Kind::PrimitiveArray || k == Kind::PrimitiveSequence; }
 bool legacy_kind(Kind k) noexcept {
     return k == Kind::U32 || k == Kind::U64 || k == Kind::String || k == Kind::Octets;
 }
@@ -54,6 +56,14 @@ bool field_write(CdrBuffer& b, const Member& m, const void* p) {
         const auto& v = *static_cast<const Octets*>(p);
         return ValueCodec::write_primitive_sequence(b, v.data(), v.size(), 1, m.bound);
     }
+    case Kind::PrimitiveArray: case Kind::PrimitiveSequence: {
+        const auto& v = *static_cast<const PrimitiveReadView*>(p);
+        const bool seq = m.kind == Kind::PrimitiveSequence;
+        if(v.element()!=m.element || v.is_sequence()!=seq || (!seq && v.count()!=m.bound)) return false;
+        const auto w=scalar_width(m.element);
+        return seq ? ValueCodec::write_primitive_sequence(b,v.data(),v.count(),w,m.bound) :
+                     ValueCodec::write_primitive_array(b,v.data(),v.count(),w);
+    }
     default: return false;
     }
 }
@@ -72,6 +82,16 @@ bool field_read(CdrBuffer& b, const Member& m, void* p) {
     case Kind::WString: return ValueCodec::read_wstring(b, *static_cast<std::u16string*>(p), m.bound);
     case Kind::String: return ValueCodec::read_string(b, *static_cast<std::string*>(p), m.bound);
     case Kind::Octets: return ValueCodec::read_primitive_sequence(b, *static_cast<Octets*>(p), 1, m.bound);
+    case Kind::PrimitiveArray: case Kind::PrimitiveSequence: {
+        const auto& v = *static_cast<const PrimitiveWriteView*>(p);
+        const bool seq = m.kind == Kind::PrimitiveSequence;
+        if(v.element()!=m.element || v.is_sequence()!=seq || (!seq && v.count()!=m.bound)) return false;
+        const auto w=scalar_width(m.element);
+        if(!seq) return ValueCodec::read_primitive_array(b,v.array_data(),v.count(),w);
+        if(v.aliases_input(b)) return false;
+        Octets bytes;
+        return ValueCodec::read_primitive_sequence(b,bytes,w,m.bound) && v.publish_bytes(bytes);
+    }
     default: return false;
     }
 }
@@ -103,6 +123,13 @@ bool field_size(CdrSizeCalculator& s, const Member& m, const void* p) {
         const auto& v = *static_cast<const Octets*>(p);
         return v.size() <= m.bound && v.size() <= UINT32_MAX && s.sequence(v.size(), 1);
     }
+    case Kind::PrimitiveArray: case Kind::PrimitiveSequence: {
+        const auto& v = *static_cast<const PrimitiveReadView*>(p);
+        const bool seq = m.kind == Kind::PrimitiveSequence;
+        if(v.element()!=m.element || v.is_sequence()!=seq || (!seq && v.count()!=m.bound)) return false;
+        const auto w=scalar_width(m.element);
+        return seq ? (v.count()<=m.bound && v.count()<=UINT32_MAX && s.sequence(v.count(),w)) : s.array(v.count(),w);
+    }
     default: return false;
     }
 }
@@ -114,6 +141,13 @@ FinalSchema::FinalSchema(std::vector<Member> members, Representations allowed)
     for (const auto& m : members_) {
         if (m.id > 0x0fffffffu) throw std::invalid_argument("member id outside 28-bit range");
         if (!ids.insert(m.id).second) throw std::invalid_argument("duplicate member id");
+        if (collection_kind(m.kind)) {
+            if(m.bit_bound || !scalar_width(m.element) || m.element==Kind::Char8 ||
+               (m.kind==Kind::PrimitiveArray && (!m.bound || m.bound>std::numeric_limits<size_t>::max()/scalar_width(m.element))))
+                throw std::invalid_argument("invalid primitive collection");
+            continue;
+        }
+        if(m.element!=Kind::Octets) throw std::invalid_argument("unexpected collection element");
         if (m.kind == Kind::Enum || m.kind == Kind::Bitmask) {
             if (m.bound || !m.bit_bound || m.bit_bound > (m.kind == Kind::Enum ? 32u : 64u))
                 throw std::invalid_argument("invalid enum/bitmask bound");
@@ -158,6 +192,7 @@ const void* FinalPlan::checked(const ReadField& v, Kind k) noexcept {
     case Kind::Char16: return field_pointer<const char16_t*>(v);
     case Kind::Bitmask: return field_pointer<const uint64_t*>(v);
     case Kind::WString: return field_pointer<const std::u16string*>(v);
+    case Kind::PrimitiveArray: case Kind::PrimitiveSequence: return field_pointer<const PrimitiveReadView*>(v);
     }
     return nullptr;
 }
@@ -184,6 +219,7 @@ void* FinalPlan::checked(const WriteField& v, Kind k) noexcept {
     case Kind::Char16: return field_pointer<char16_t*>(v);
     case Kind::Bitmask: return field_pointer<uint64_t*>(v);
     case Kind::WString: return field_pointer<std::u16string*>(v);
+    case Kind::PrimitiveArray: case Kind::PrimitiveSequence: return field_pointer<PrimitiveWriteView*>(v);
     }
     return nullptr;
 }
