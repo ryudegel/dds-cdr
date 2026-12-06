@@ -8,6 +8,7 @@ namespace detail {
 template<class T> constexpr Kind primitive_kind() {
     if constexpr (std::is_same_v<T,int8_t>) return Kind::I8;
     else if constexpr (std::is_same_v<T,uint8_t>) return Kind::U8;
+    else if constexpr (std::is_same_v<T,char>) return Kind::Char8;
     else if constexpr (std::is_same_v<T,int16_t>) return Kind::I16;
     else if constexpr (std::is_same_v<T,uint16_t>) return Kind::U16;
     else if constexpr (std::is_same_v<T,int32_t>) return Kind::I32;
@@ -21,7 +22,7 @@ template<class T> constexpr Kind primitive_kind() {
 }
 }
 // Borrowed contiguous views. Rebind after container resize/move; no ownership.
-// Distinguish semantic char8 from uint8_t at a future schema adapter boundary.
+// char represents Char8; uint8_t represents U8/octet.
 class PrimitiveReadView {
 public:
     template<class T,size_t N> static PrimitiveReadView array(const std::array<T,N>& v) {
@@ -62,6 +63,10 @@ public:
     bool is_sequence() const noexcept { return publish_ != nullptr; }
     void* array_data() const noexcept { return is_sequence()?nullptr:target_; }
     size_t count() const noexcept { return count_; }
+    // Only a sequence<uint8_t> can use the core byte-vector destination directly.
+    Octets* octet_sequence() const noexcept {
+        return is_sequence() && element_ == Kind::U8 ? static_cast<Octets*>(target_) : nullptr;
+    }
     bool publish_bytes(const Octets& bytes) const { return publish_ && publish_(target_,bytes); }
     bool aliases_input(const cdr::CdrBuffer& b) const noexcept { return aliases_ && aliases_(target_,b); }
 private:

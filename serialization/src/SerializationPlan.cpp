@@ -88,6 +88,10 @@ bool field_read(CdrBuffer& b, const Member& m, void* p) {
         if(v.element()!=m.element || v.is_sequence()!=seq || (!seq && v.count()!=m.bound)) return false;
         const auto w=scalar_width(m.element);
         if(!seq) return ValueCodec::read_primitive_array(b,v.array_data(),v.count(),w);
+        // The core validates the entire range, budget and aliasing before
+        // publishing directly to the uint8_t vector. Avoid a second payload copy.
+        if(auto* octets = v.octet_sequence())
+            return ValueCodec::read_primitive_sequence(b,*octets,w,m.bound);
         if(v.aliases_input(b)) return false;
         Octets bytes;
         return ValueCodec::read_primitive_sequence(b,bytes,w,m.bound) && v.publish_bytes(bytes);
@@ -142,7 +146,7 @@ SerializationSchema::SerializationSchema(std::vector<Member> members, Representa
         if (m.id > 0x0fffffffu) throw std::invalid_argument("member id outside 28-bit range");
         if (!ids.insert(m.id).second) throw std::invalid_argument("duplicate member id");
         if (collection_kind(m.kind)) {
-            if(m.bit_bound || !scalar_width(m.element) || m.element==Kind::Char8 ||
+            if(m.bit_bound || !scalar_width(m.element) ||
                (m.kind==Kind::PrimitiveArray && (!m.bound || m.bound>std::numeric_limits<size_t>::max()/scalar_width(m.element))))
                 throw std::invalid_argument("invalid primitive collection");
             continue;

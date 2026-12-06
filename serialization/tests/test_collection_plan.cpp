@@ -11,7 +11,7 @@ template<class T> struct Static { uint8_t id=0; std::array<T,3> a{}; std::vector
 template<class T> struct Runtime { uint8_t id=0; std::vector<T> a,s; };
 template<class T> void run(const Options& o,size_t count) {
     const Kind k=dds::serialization::detail::primitive_kind<T>();
-    const SlotSerializationPlan p{SerializationSchema({{1,Kind::U8,0},{2,Kind::PrimitiveArray,3,0,k},{3,Kind::PrimitiveSequence,4u*1024u*1024u,0,k}}),{{3,Kind::PrimitiveSequence},{1,Kind::U8},{2,Kind::PrimitiveArray}}};
+    const SlotSerializationPlan p{SerializationSchema({{1,Kind::U8,0},{2,Kind::PrimitiveArray,3,0,k},{3,Kind::PrimitiveSequence,16u*1024u*1024u,0,k}}),{{3,Kind::PrimitiveSequence},{1,Kind::U8},{2,Kind::PrimitiveArray}}};
     Static<T> src{42,{T(1),T(2),T(3)},std::vector<T>(count,T(5))};
     Runtime<T> dyn{src.id,{src.a.begin(),src.a.end()},src.s};
     auto a=PrimitiveReadView::array(src.a),s=PrimitiveReadView::sequence(src.s);
@@ -22,7 +22,7 @@ template<class T> void run(const Options& o,size_t count) {
     CHECK(p.serialized_size(r.data(),r.size(),o,n)&&n==x.size());
     CdrBuffer raw(o.version,o.endian);CHECK(write_encapsulation(raw,Encoding::PLAIN,WireContext::RTPS));
     CHECK(raw.write_scalar(&src.id,1));CHECK(ValueCodec::write_primitive_array(raw,src.a.data(),3,sizeof(T)));
-    CHECK(ValueCodec::write_primitive_sequence(raw,src.s.data(),src.s.size(),sizeof(T),4u*1024u*1024u));
+    CHECK(ValueCodec::write_primitive_sequence(raw,src.s.data(),src.s.size(),sizeof(T),16u*1024u*1024u));
     CHECK(finish_rtps_encapsulation(raw)&&raw.bytes()==x);
     // The binding views must survive the synchronous decode call. The optional
     // holders own view descriptors only, never the stage's data.
@@ -63,8 +63,9 @@ int main(){
         Options o;o.version=v;o.endian=e;
         run<int8_t>(o,4);run<uint8_t>(o,4);run<int16_t>(o,4);run<uint16_t>(o,4);
         run<int32_t>(o,4);run<uint32_t>(o,4);run<int64_t>(o,4);run<uint64_t>(o,4);
-        run<float>(o,4);run<double>(o,4);run<char16_t>(o,4);run<uint32_t>(o,0);
+        run<float>(o,4);run<double>(o,4);run<char16_t>(o,4);run<uint32_t>(o,0);run<char>(o,4);run<char>(o,0);
         for(size_t n:{size_t(16384),size_t(262144),size_t(2621440)})run<uint32_t>(o,n);
+        for(size_t n:{size_t(65536),size_t(1048576),size_t(10485760)})run<uint8_t>(o,n);
         const SlotSerializationPlan p{SerializationSchema({{1,Kind::PrimitiveArray,2,0,Kind::U16}}),{{1,Kind::PrimitiveArray}}};
         uint16_t values[2]={0x0102,0x0304};auto a=PrimitiveReadView::array(values);ReadField r=&a;Octets wire;
         CHECK(p.serialize(&r,1,o,wire));const uint8_t enc=uint8_t((v==CdrVersion::XCDR1?0:6)+(e==Endianness::LITTLE?1:0));
@@ -79,7 +80,16 @@ int main(){
         CHECK(seq.serialize(&rf,1,o,wire));const auto saved=wire;
         auto alias=PrimitiveWriteView::sequence(wire);WriteField wf=&alias;
         CHECK(!seq.decode_stage(&wf,1,o,Trust::Untrusted,wire.data(),wire.size())&&wire==saved);
-        Octets dest{9};auto good=PrimitiveWriteView::sequence(dest);wf=&good;
+        Octets dest{9};dest.reserve(64);auto good=PrimitiveWriteView::sequence(dest);wf=&good;
+        CHECK(good.octet_sequence()==&dest && sr.element()==Kind::U8);
+        auto* original=dest.data();const auto capacity=dest.capacity();
+        CHECK(seq.decode_stage(&wf,1,o,Trust::Untrusted,wire.data(),wire.size()));
+        CHECK(dest==payload && dest.data()==original && dest.capacity()==capacity);
+        const Octets empty;auto er=PrimitiveReadView::sequence(empty);rf=&er;Octets empty_wire;
+        CHECK(seq.serialize(&rf,1,o,empty_wire));
+        CHECK(seq.decode_stage(&wf,1,o,Trust::Untrusted,empty_wire.data(),empty_wire.size()));
+        CHECK(dest.empty() && dest.capacity()==capacity);
+        dest={9};
         std::fill(wire.begin()+4,wire.begin()+8,0xff);
         CHECK(!seq.decode_stage(&wf,1,o,Trust::Untrusted,wire.data(),wire.size())&&dest==Octets{9});
         const std::vector<int8_t> wrong_kind{1,2,3};auto bad_kind=PrimitiveReadView::sequence(wrong_kind);rf=&bad_kind;
