@@ -59,6 +59,7 @@ struct Options {
 };
 enum class Trust { Local, Untrusted };
 template<class T> class TypedFinalPlan;
+class SlotFinalPlan;
 class FinalPlan {
 public:
     explicit FinalPlan(std::vector<Member> members);
@@ -84,6 +85,10 @@ public:
     }
 private:
     template<class> friend class TypedFinalPlan;
+    friend class SlotFinalPlan;
+    template<class Get> bool serialize_fields(Get, const Options&, Octets&) const;
+    template<class Get> bool size_fields(Get, const Options&, size_t&) const;
+    template<class Edit> bool decode_fields(Edit, const Options&, Trust, const uint8_t*, size_t) const;
     struct ReadAccess {
         const void* context;
         const void* (*get)(const void*, const Member&);

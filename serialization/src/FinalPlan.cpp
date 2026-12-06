@@ -1,4 +1,5 @@
-#include <dds/serialization/FinalPlan.h>
+#include <dds/serialization/SlotFinalPlan.h>
+#include <unordered_map>
 #include <stdexcept>
 #include <unordered_set>
 #include <limits>
@@ -119,29 +120,34 @@ bool FinalPlan::decode_stage(void* stage, Access a, const Options& o, Trust trus
     RawWrite ctx{stage, a};
     return decode_impl({&ctx, &raw_edit}, o, trust, input, size);
 }
-bool FinalPlan::serialize_impl(ReadAccess a, const Options& o, Octets& out) const {
+template<class Get>
+bool FinalPlan::serialize_fields(Get get, const Options& o, Octets& out) const {
     if (!valid(o) || !schema_.allows(o.version)) return false;
     CdrBuffer b(o.version, o.endian, o.sample_limit);
     if (!write_encapsulation(b, Encoding::PLAIN, WireContext::RTPS)) return false;
+    size_t i = 0;
     for (const auto& m : schema_.members()) {
-        const auto* p = a.get(a.context, m);
+        const auto* p = get(i++, m);
         if (!p || !field_write(b, m, p)) return false;
     }
     return finish_rtps_encapsulation(b) && b.exchange_output(out);
 }
-bool FinalPlan::size_impl(ReadAccess a, const Options& o, size_t& out) const {
+template<class Get>
+bool FinalPlan::size_fields(Get get, const Options& o, size_t& out) const {
     if (!valid(o) || !schema_.allows(o.version)) return false;
     CdrSizeCalculator s(o.version, o.sample_limit);
     if (!s.encapsulation()) return false;
+    size_t i = 0;
     for (const auto& m : schema_.members()) {
-        const auto* p = a.get(a.context, m);
+        const auto* p = get(i++, m);
         if (!p || !field_size(s, m, p)) return false;
     }
     if (!s.finish_rtps_encapsulation()) return false;
     out = s.size();
     return true;
 }
-bool FinalPlan::decode_impl(WriteAccess a, const Options& o, Trust trust,
+template<class Edit>
+bool FinalPlan::decode_fields(Edit edit, const Options& o, Trust trust,
                              const uint8_t* input, size_t size) const {
     if (!valid(o) || size > o.sample_limit ||
         (trust != Trust::Local && trust != Trust::Untrusted)) return false;
@@ -153,11 +159,57 @@ bool FinalPlan::decode_impl(WriteAccess a, const Options& o, Trust trust,
         !b.set_string_validation(trust == Trust::Untrusted ? StringValidation::Strict : StringValidation::Basic) ||
         !b.borrow_input(input, size) || !read_encapsulation(b, WireContext::RTPS, e)) return false;
     CdrBuffer::ReadTransaction tx(b);
+    size_t i = 0;
     for (const auto& m : schema_.members()) {
         if (!b.consume_elements(1)) return false;
-        auto* p = a.edit(a.context, m);
+        auto* p = edit(i++, m);
         if (!p || !field_read(b, m, p)) return false;
     }
     return tx.commit(b.remaining() == 0);
+}
+bool FinalPlan::serialize_impl(ReadAccess a, const Options& o, Octets& out) const {
+    return serialize_fields([&](size_t, const Member& m) { return a.get(a.context, m); }, o, out);
+}
+bool FinalPlan::size_impl(ReadAccess a, const Options& o, size_t& out) const {
+    return size_fields([&](size_t, const Member& m) { return a.get(a.context, m); }, o, out);
+}
+bool FinalPlan::decode_impl(WriteAccess a, const Options& o, Trust trust,
+                            const uint8_t* input, size_t size) const {
+    return decode_fields([&](size_t, const Member& m) { return a.edit(a.context, m); }, o, trust, input, size);
+}
+SlotFinalPlan::SlotFinalPlan(FinalSchema schema, std::vector<SlotDescriptor> layout)
+    : plan_(std::move(schema)), slot_count_(layout.size()) {
+    const auto& members = plan_.schema_.members();
+    if (members.size() != slot_count_) throw std::invalid_argument("slot count mismatch");
+    std::unordered_map<uint32_t, size_t> by_id;
+    for (size_t i = 0; i < layout.size(); ++i) {
+        if (!by_id.emplace(layout[i].id, i).second) throw std::invalid_argument("duplicate slot id");
+    }
+    wire_to_slot_.reserve(members.size());
+    for (const auto& m : members) {
+        const auto it = by_id.find(m.id);
+        if (it == by_id.end() || layout[it->second].kind != m.kind)
+            throw std::invalid_argument("slot schema mismatch");
+        wire_to_slot_.push_back(it->second);
+    }
+}
+bool SlotFinalPlan::serialize(const ReadField* slots, size_t count, const Options& o, Octets& out) const {
+    if (count != slot_count_ || (count && !slots)) return false;
+    return plan_.serialize_fields([&](size_t i, const Member& m) {
+        return FinalPlan::checked(slots[wire_to_slot_[i]], m.kind);
+    }, o, out);
+}
+bool SlotFinalPlan::serialized_size(const ReadField* slots, size_t count, const Options& o, size_t& out) const {
+    if (count != slot_count_ || (count && !slots)) return false;
+    return plan_.size_fields([&](size_t i, const Member& m) {
+        return FinalPlan::checked(slots[wire_to_slot_[i]], m.kind);
+    }, o, out);
+}
+bool SlotFinalPlan::decode_stage(const WriteField* slots, size_t count, const Options& o, Trust trust,
+                                 const uint8_t* input, size_t size) const {
+    if (count != slot_count_ || (count && !slots)) return false;
+    return plan_.decode_fields([&](size_t i, const Member& m) {
+        return FinalPlan::checked(slots[wire_to_slot_[i]], m.kind);
+    }, o, trust, input, size);
 }
 }
