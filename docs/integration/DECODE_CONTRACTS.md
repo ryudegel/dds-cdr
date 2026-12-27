@@ -6,7 +6,7 @@ Baseline b570d44. This document clarifies existing behavior; it does not change 
 - Basic is the default and requires caller-guaranteed valid UTF-8/UTF-16. It retains structural and resource safety checks, not Unicode scalar validation.
 - Untrusted network consumers must select Strict while idle, check the return value, and fail closed if selection or decode fails. Reused buffers retain policy across reset/load/borrow; enforce at the receive boundary, not only on first construction.
 - XCDR1 raw_string is explicitly non-Unicode legacy octet compatibility (terminator/bounds enforced). Strict does not turn this API into a Unicode validator. Do not use it to bypass untrusted Unicode validation; schema and legacy profile must explicitly authorize it. XCDR2 rejects raw_string.
-- Actual DSS/SMART DDS/UMAA adapter enforcement must be tested with malformed inputs on new and reused buffers before product use.
+- Actual DSS/DDS/UMAA adapter enforcement must be tested with malformed inputs on new and reused buffers before product use.
 
 ## Transaction and publication
 ReadTransaction snapshots stream state (cursor, origin, read limits, decode budgets and guard state as defined by implementation), not arbitrary caller-owned objects. A successful inner read can publish a new value even if a later member fails and the outer transaction restores stream state. This applies to scalar, bool, enum, bitmask, float128, string/wstring, primitive array/sequence and callback-based decode outputs. Do not assume a group of successful individual reads is atomic. Individual failure guarantees are API-specific; callbacks must obey their own staging contract.

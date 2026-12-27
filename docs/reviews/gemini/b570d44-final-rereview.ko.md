@@ -22,7 +22,7 @@
 | **제출 증거 (Linux x86_64)** | Clang `libFuzzer+ASan+UBSan` (`fuzz_cdr.cpp`, 19 ops) | **제출 증거 확인 (2×1M runs, exit 0)** | 시드 `20261210`/`20261211`, 초기 corpus 500, `cov: 1352/1358`, `ft: 2613/2675` *(실행 횟수 $\neq$ 무결함 증명)* |
 | **제출 증거 (Linux x86_64)** | ABI 레이아웃·심볼·Consumer Hidden DSO 검증 | **제출 증거 확인 (PASS)** | 6개 타입 size/align/offset 유지, 비-`detail` 심볼 삭제 0, `dds::cdr` 외부 노출 0, 외부 `NEEDED` 0 |
 | **제출 증거 (Linux x86_64)** | `ba20a73` 대비 7라운드 교차 성능 시험 (`analysis.log`) | **제출 증거 확인 (31,360 배치 / 9,133,600 호출)** | `Basic` 대용량 28/28 그룹 중앙값 개선; `policy-new.log` 1MiB fresh write 할당 `3/2/2 -> 1/1/1` |
-| **미검증 (본 리뷰 & 제출자 모두 미수행)** | 리뷰어 독립 컴파일/재현, Windows MSVC(`/W4 /WX` 및 Debug `/MDd`), LLVM `libc++`, ARM64(NEON), Native Big-Endian, 32-bit, 타 벤더 DDS SDK(Fast-CDR/Cyclone/OpenDDS/RTI) 실물 상호운용, 실제 DSS/SMART DDS/UMAA 어댑터 통합 | **미검증** | 2단계 크로스플랫폼·통합 게이트로 분리 관리 필요 |
+| **미검증 (본 리뷰 & 제출자 모두 미수행)** | 리뷰어 독립 컴파일/재현, Windows MSVC(`/W4 /WX` 및 Debug `/MDd`), LLVM `libc++`, ARM64(NEON), Native Big-Endian, 32-bit, 타 벤더 DDS SDK(Fast-CDR/Cyclone/OpenDDS/RTI) 실물 상호운용, 실제 DSS/DDS/UMAA 어댑터 통합 | **미검증** | 2단계 크로스플랫폼·통합 게이트로 분리 관리 필요 |
 
 ---
 
@@ -201,7 +201,7 @@
 ### 5.2 완료 선언의 범위 한계 및 2단계 필수 잔여 게이트
 본 판정은 **1단계 로컬 독립 CDR 코어(`dds_cdr`) 개발 완료**에 한정되며, 제품 출시 인증이나 전 플랫폼·벤더 상호운용 인증을 의미하지 않습니다. 2단계 진입 및 제품 적용 전 아래 게이트를 필수 추적해야 합니다:
 
-1. **[보안/표준 최우선] 소비자 어댑터 신뢰 경계 적용 (`R26-01`):** DSS / SMART DDS / UMAA 수신 어댑터에서 비신뢰 네트워크 샘플 디코딩 시 `set_string_validation(StringValidation::Strict)`가 누락 없이 강제 적용되는지 통합 시험으로 검증.
+1. **[보안/표준 최우선] 소비자 어댑터 신뢰 경계 적용 (`R26-01`):** DSS / DDS / UMAA 수신 어댑터에서 비신뢰 네트워크 샘플 디코딩 시 `set_string_validation(StringValidation::Strict)`가 누락 없이 강제 적용되는지 통합 시험으로 검증.
 2. **크로스플랫폼·STL·아키텍처 실기 검증:** Windows MSVC(`/W4 /WX`, Release 및 Debug `/MDd`), LLVM `libc++`, ARM64(NEON), Native Big-Endian, 32-bit 타깃 빌드 및 전체 CTest 통과 확인.
 3. **실물 DDS 벤더 상호운용성 검증:** Fast-CDR 2.3.2, Cyclone DDS, OpenDDS(및 추후 RTI Connext DDS)와의 양방향 실물 와이어 바이트 교차 검증.
 4. **제품 종단간(E2E) 통합 검증:** 실제 DSS 레거시 정합성·성능 및 UMAA `> 64KiB` 대용량 토픽 통합 성능·안정성 검증.

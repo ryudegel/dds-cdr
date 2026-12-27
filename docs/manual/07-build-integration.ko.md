@@ -89,4 +89,4 @@ done
 
 ## 6. 2차 Adapter 경계
 
-DSS/DynamicType, XTypes, SMART DDS는 각 소비자 저장소가 어댑터를 소유한다. 코어에 공유메모리, 특정 DDS 벤더 또는 제품 타입 의존성을 도입하지 않는다. 기존 DSS 직렬화 포맷/성능 비교, UMAA IDL 기반 64KiB 초과 실제 데이터 end-to-end, 수신 Strict와 staging 강제, 오류 전달, Windows/Linux 및 상호운용 검증이 후속 승인 기준이다. 1차 완료로 이를 자동 승인하지 않는다.
+DSS/DynamicType, XTypes, DDS 응용 계층은 각 소비자 저장소가 어댑터를 소유한다. 코어에 공유메모리, 특정 DDS 벤더 또는 제품 타입 의존성을 도입하지 않는다. 기존 DSS 직렬화 포맷/성능 비교, UMAA IDL 기반 64KiB 초과 실제 데이터 end-to-end, 수신 Strict와 staging 강제, 오류 전달, Windows/Linux 및 상호운용 검증이 후속 승인 기준이다. 1차 완료로 이를 자동 승인하지 않는다.

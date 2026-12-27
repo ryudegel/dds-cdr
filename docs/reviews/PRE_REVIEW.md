@@ -18,7 +18,7 @@ No external reviewer has received this package.
 - R05: compact/single-pass/reused-length writers and collection checks tested; schema-selected LC/profile/member ID required. Zero-byte counted elements permitted with decode work budget; writer callbacks and caller bound remain trusted inputs.
 - Direct output alias guards and typed string/vector backing checks implemented. Generic atomic destination indirect ownership and callback external state/patch/origin discipline are explicit contracts, not automatic guarantees.
 - Unicode edge policy, XCDR1 extension policy, XCDR1 evolution/optional semantics, current-candidate vendor tests and true 32-bit/native BE execution remain independent review targets.
-- Final review/approval, actual UMAA IDL, DSS compatibility, DynamicType performance and SMART DDS integration are not completed.
+- Final review/approval, actual UMAA IDL, DSS compatibility, DynamicType performance and DDS application integration are not completed.
 
 ## Offline packaging procedure
 
