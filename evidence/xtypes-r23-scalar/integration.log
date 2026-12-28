@@ -1,0 +1,6 @@
+native_final_aggregate_codec_test passed
+native_dynamic_codec_test passed
+native_dynamic_codec_extended_test passed
+native_text_codec_test passed
+primitive_collection_decode_test passed
+static_evolution_test passed

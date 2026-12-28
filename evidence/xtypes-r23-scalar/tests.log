@@ -1,0 +1,60 @@
+test_aggregate passed
+test_buffer passed
+PASS injected allocation failures=996 zero-allocation checks=92 hash-overflow cases=32 hash allocation failures=608
+test_allocation_rollback passed
+borrowed input OK version=0 endian=0
+borrowed input OK version=0 endian=1
+borrowed input OK version=1 endian=0
+borrowed input OK version=1 endian=1
+test_borrowed_input passed
+test_classic_cdr passed
+R26-03 width-2 cases=1056 wide publication cases=352 PASS
+test_bulk_append passed
+test_compact_member passed
+test_collection passed
+test_depth_contract passed
+decode budget OK version=0 endian=0
+decode budget OK version=0 endian=1
+decode budget OK version=1 endian=0
+decode budget OK version=1 endian=1
+test_decode_budget passed
+test_float128_array passed
+finalizer and origin PASS
+test_finalize_origin passed
+test_frame_boundary passed
+test_map_profile passed
+test_mutable_tracker passed
+composite 64MiB PASS version=0 endian=0 elements=8388608
+composite 64MiB PASS version=0 endian=1 elements=8388608
+composite 64MiB PASS version=1 endian=0 elements=8388608
+composite 64MiB PASS version=1 endian=1 elements=8388608
+test_composite_budget passed
+test_mutable_union passed
+test_output_exchange passed
+test_output_alias passed
+New member mutation cases: 99503
+test_fuzz passed
+test_large_payload passed
+test_review_evolution passed
+test_rtps_options passed
+review follow-up PASS
+test_review_followup passed
+test_size passed
+test_reused_length passed
+test_special passed
+test_stability passed
+test_sized_member passed
+storage reuse OK version=0 endian=0 retained_capacity=2097152
+storage reuse OK version=0 endian=1 retained_capacity=2097152
+storage reuse OK version=1 endian=0 retained_capacity=2097152
+storage reuse OK version=1 endian=1 retained_capacity=2097152
+test_storage passed
+test_unicode passed
+2635445 cases, 15812670 comparisons PASS
+test_utf16_scalar passed
+test_value passed
+XCDR1 compatibility options PASS
+test_xcdr1_compat_options passed
+test_xcdr1_extensions passed
+UTF8 scalar oracle cases=4930632 PASS
+test_utf8_scalar passed
