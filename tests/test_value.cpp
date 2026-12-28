@@ -4,6 +4,29 @@
 using namespace dds::cdr;
 static void check(bool b){if(!b)std::abort();}
 int main(){
+    for(auto version:{CdrVersion::XCDR1,CdrVersion::XCDR2}){
+        const ValueCodec::NativeLayout<1,8,4,1> layout(version);
+        const size_t n=version==CdrVersion::XCDR1?21:17;
+        const auto order=ValueCodec::native_order(Endianness::LITTLE)?Endianness::LITTLE:Endianness::BIG;
+        const uint8_t a=0xf3;
+        const double b=-23.5;
+        const int32_t c=-99;
+        CdrBuffer ref(version,order);
+        check(ref.write_scalar(&a,1) && ref.write_scalar(&b,8) &&
+              ref.write_scalar(&c,4) && ValueCodec::write_bool(ref,true));
+        check(layout.size()==n && layout.offsets()[1]==n-13);
+        std::vector<uint8_t> out(n,0xff);
+        const auto old=out;
+        check(!layout.write(out,n-1,a,b,c,true) && out==old);
+        auto* storage=out.data();
+        check(layout.write(out,n,a,b,c,true) && out.data()==storage && out==ref.bytes());
+        out.assign(1,a);
+        check(layout.write(out,n,out[0],b,c,false) && out.back()==0);
+        out.back()=1;
+        check(out==ref.bytes());
+        const ValueCodec::NativeLayout<1> invalid(static_cast<CdrVersion>(42));
+        check(!invalid.write(out,n,a) && out==ref.bytes());
+    }
     {
         uint8_t data[10]={0,1};
         const uint64_t value=0x123456789abcdef0ULL;

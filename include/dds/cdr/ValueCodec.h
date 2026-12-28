@@ -1,5 +1,6 @@
 #pragma once
 #include "CdrBuffer.h"
+#include "CdrSizeCalculator.h"
 #include <string>
 #include <array>
 #include <cstring>
@@ -15,6 +16,56 @@ public:
         const bool little=*reinterpret_cast<const unsigned char*>(&one)==1;
         return order==(little?Endianness::LITTLE:Endianness::BIG);
     }
+
+    // Origin-zero, native-endian scalar body. The same calculator-derived
+    // offsets drive reads and writes. No mutable cursor or caller offsets.
+    template<size_t... Widths>
+    class NativeLayout final {
+        std::array<size_t,sizeof...(Widths)> offsets_{};
+        size_t bytes_=0;
+        template<class T>
+        static void store(uint8_t* dst,T value) noexcept {
+            if constexpr(std::is_same_v<T,bool>)*dst=value?1:0;
+            else std::memcpy(dst,&value,sizeof(T));
+        }
+    public:
+        explicit NativeLayout(CdrVersion version) {
+            if(version!=CdrVersion::XCDR1 && version!=CdrVersion::XCDR2)return;
+            CdrSizeCalculator calc(version,(std::numeric_limits<size_t>::max)());
+            size_t i=0;
+            for(auto width:std::array<size_t,sizeof...(Widths)>{Widths...}){
+                if(!calc.scalar(width))return;
+                offsets_[i++]=calc.size()-width;
+            }
+            bytes_=calc.size();
+        }
+        size_t size() const noexcept {return bytes_;}
+        const auto& offsets() const noexcept {return offsets_;}
+
+        // Values are captured before resizing, even for input from out.
+        // vector<uint8_t>::resize has the strong guarantee. All following
+        // stores are nonthrowing. Clear only padding on reused storage.
+        template<class... T>
+        bool write(std::vector<uint8_t>& out,size_t limit,T... values) const {
+            static_assert(sizeof...(T)==sizeof...(Widths) && sizeof...(T)>0);
+            static_assert(((Widths==(std::is_same_v<T,bool>?1:sizeof(T))) && ...));
+            static_assert((((std::is_integral_v<T> && sizeof(T)<=8) ||
+                (std::is_floating_point_v<T> && std::numeric_limits<T>::is_iec559 &&
+                 (sizeof(T)==4 || sizeof(T)==8))) && ...));
+            if(!bytes_ || bytes_>limit)return false;
+            if(out.size()!=bytes_)out.resize(bytes_);
+            auto* data=out.data();
+            size_t i=0,end=0;
+            const auto emit=[&](auto value,size_t width) noexcept {
+                const size_t pos=offsets_[i++];
+                if(pos>end)std::memset(data+end,0,pos-end);
+                store(data+pos,value);
+                end=pos+width;
+            };
+            (emit(values,Widths),...);
+            return true;
+        }
+    };
 
     // Random access for validated native-order layouts. Offsets must come
     // from CdrSizeCalculator. No pointer to the borrowed range escapes.

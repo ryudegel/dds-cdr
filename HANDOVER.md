@@ -1,3 +1,7 @@
+## 2026-12-28 · DCR-772 · 네이티브 고정형 송신 후보
+
+[변경 이유와 시험 근거](evidence/xtypes-r23-scalar/dcr772/README.md). 송수신이 같은 크기 계산 결과를 사용한다. Linux 36종, ASan/UBSan 7종 통과. LSan 미확인. 다음은 XTypes 통합 및 벤더 성능 비교다. main 유지.
+
 ## 2026-12-28 · DCR-771 · 고정 스칼라 수신 후보
 
 [설계 근거와 시험 기록](evidence/xtypes-r23-scalar/dcr771/README.md). 네이티브 순서의 값 읽기 API를 추가했다. Linux 36종, ASan/UBSan 7종 통과. LSan 미확인. 다음은 XTypes Linux/Windows 통합과 벤더 비교다. main 유지.
