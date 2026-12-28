@@ -30,7 +30,15 @@ int main(){
     {
         uint8_t data[10]={0,1};
         const uint64_t value=0x123456789abcdef0ULL;
-        std::memcpy(data+1,&value,sizeof(value));
+        check(!ValueCodec::write_native_at(nullptr,10,1,value));
+        check(!ValueCodec::write_native_at(data,10,SIZE_MAX,value));
+        check(!ValueCodec::write_native_at(data,8,1,value));
+        check(data[1]==1 && data[8]==0);
+        check(ValueCodec::write_native_at(data,9,1,value));
+        check(std::memcmp(data+1,&value,sizeof(value))==0);
+        check(!ValueCodec::write_native_at(data,9,9,true));
+        check(ValueCodec::write_native_at(data,10,9,true) && data[9]==1);
+        check(ValueCodec::write_native_at(data,10,9,false) && data[9]==0);
         check(ValueCodec::read_native_at<uint64_t>(data,9,1)==value);
         check(!ValueCodec::read_native_at<uint64_t>(data,8,1));
         check(!ValueCodec::read_native_at<uint32_t>(data,10,SIZE_MAX));

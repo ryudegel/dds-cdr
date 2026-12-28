@@ -1,3 +1,9 @@
+## 2026-12-29 · XTypes DCR-778 · 동적 고정형 송신 후보
+
+15102fd8의 read_native_at에 대응하는 ValueCodec::write_native_at을 추가했다. 런타임 계획이 CdrSizeCalculator로 확정한 위치에 네이티브 순서의 고정 스칼라를 기록한다. 기존 NativeLayout은 컴파일 시점에 폭 목록이 필요하다. 새 함수는 정렬되지 않은 위치에 memcpy를 사용하고 Boolean을 0/1로 기록한다. null·범위 초과 시 저장하지 않는다. 패딩 초기화와 최종 발행은 호출자가 담당한다. 기존 API와 main 유지.
+
+검증 대기. XTypes 선택 Actions에서 DDS_CDR_BUILD_TESTS=ON으로 test_value 빌드 및 ctest -R '^cdr_value$' 후 동적 코덱 회귀와 벤더 비교를 진행한다. 전체 Core 및 sanitizer 재실행 없음.
+
 ## 2026-12-28 · DCR-772 · 네이티브 고정형 송신 후보
 
 [변경 이유와 시험 근거](evidence/xtypes-r23-scalar/dcr772/README.md). 송수신이 같은 크기 계산 결과를 사용한다. Linux 36종, ASan/UBSan 7종 통과. LSan 미확인. 다음은 XTypes 통합 및 벤더 성능 비교다. main 유지.

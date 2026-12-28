@@ -67,6 +67,23 @@ public:
         }
     };
 
+    // Native-order scalar at a calculator-derived offset. The caller owns
+    // padding and publication. Failure leaves the whole destination intact.
+    template<class T>
+    static bool write_native_at(uint8_t* data,size_t size,size_t offset,T value) noexcept {
+        static_assert(std::is_same_v<T,bool> ||
+            (std::is_integral_v<T> && (sizeof(T)==1 || sizeof(T)==2 || sizeof(T)==4 || sizeof(T)==8)) ||
+            (std::is_floating_point_v<T> && std::numeric_limits<T>::is_iec559 &&
+             (sizeof(T)==4 || sizeof(T)==8)), "fixed scalar required");
+        if(!data || offset>=size)return false;
+        if constexpr(std::is_same_v<T,bool>)data[offset]=value?1:0;
+        else{
+            if(sizeof(T)>size-offset)return false;
+            std::memcpy(data+offset,&value,sizeof(T));
+        }
+        return true;
+    }
+
     // Random access for validated native-order layouts. Offsets must come
     // from CdrSizeCalculator. No pointer to the borrowed range escapes.
     template<class T>
