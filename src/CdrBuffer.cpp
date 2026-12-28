@@ -13,15 +13,31 @@ bool CdrBuffer::set_string_validation(StringValidation policy) noexcept {
     if(!idle()||(policy!=StringValidation::Basic&&policy!=StringValidation::Strict))return false;
     string_validation_=policy;return true;
 }
+namespace {
+/// @brief 두 바이트 범위의 교차 여부. 빈 범위는 겹치지 않는다. 실제 접근 가능성 검사는 호출자 책임.
+bool ranges_overlap(const void* p,size_t n,const void* storage,size_t size) noexcept {
+    if(!n||!p||!size||!storage)return false;
+    const auto q=reinterpret_cast<uintptr_t>(p);
+    const auto base=reinterpret_cast<uintptr_t>(storage);
+    // 끝 주소를 직접 더하지 않고 시작점 차이를 비교하여 uintptr_t overflow를 피한다.
+    return q>=base ? q-base<size : base-q<n;
+}
+}
+namespace {
 /// @brief 폭 w의 정렬 패딩 p(바이트)를 원점 기준으로 계산한다. 허용되지 않은 폭/원점이면 false.
-bool CdrBuffer::padding(size_t w,size_t& p) const noexcept {
-    if(pos_<origin_)return false;
+inline bool scalar_padding(size_t pos,size_t origin,CdrVersion version,size_t w,size_t& p) noexcept {
+    if(pos<origin)return false;
     if(w!=1 && w!=2 && w!=4 && w!=8 && w!=16) return false;
     // XCDR2는 최대 4바이트, XCDR1은 최대 8바이트 정렬을 적용한다(폭 16도 동일 상한).
-    const size_t a=std::min(w,version_==CdrVersion::XCDR2?size_t(4):size_t(8));
+    const size_t a=std::min(w,version==CdrVersion::XCDR2?size_t(4):size_t(8));
     // 정렬값은 2의 거듭제곱이므로 unsigned 모듈러 연산으로 다음 정렬점까지 거리를 얻는다.
-    p=(size_t(0)-(pos_-origin_))&(a-1);
+    p=(size_t(0)-(pos-origin))&(a-1);
     return true;
+}
+}
+// Public and internal entry points use the same alignment rules.
+bool CdrBuffer::padding(size_t w,size_t& p) const noexcept {
+    return scalar_padding(pos_,origin_,version_,w,p);
 }
 /// @brief 호스트 바이트 순서와 와이어 순서가 다른지 반환한다.
 bool CdrBuffer::swap_needed() const noexcept {
@@ -307,8 +323,9 @@ void CdrBuffer::copy_validated_swapped_sequence(std::vector<uint8_t>& out,size_t
 bool CdrBuffer::write_scalar(const void* v,size_t w){
     size_t p;
     // 읽기/차용/범위/append 조건을 검사한 뒤에만 저장소를 확장한다.
-    if(borrowed_ || !v || !padding(w,p) || (read_depth_||payload_end_!=SIZE_MAX||!limits_.empty()) || pos_!=data_.size() || pos_>limit_ || p>limit_-pos_ || w>limit_-pos_-p) return false;
-    if(aliases(v,w))return false;
+    if(borrowed_ || !v || !scalar_padding(pos_,origin_,version_,w,p) || (read_depth_||payload_end_!=SIZE_MAX||!limits_.empty()) || pos_!=data_.size() || pos_>limit_ || p>limit_-pos_ || w>limit_-pos_-p) return false;
+    // Owned append excludes borrowed mode. Check the entire allocation before growth.
+    if(ranges_overlap(v,w,data_.data(),data_.capacity()))return false;
     // 폭 1은 정렬 간격이 없으므로 한 번의 append로 끝낸다.
     if(w==1){
         data_.push_back(*static_cast<const uint8_t*>(v));
@@ -324,7 +341,10 @@ bool CdrBuffer::write_scalar(const void* v,size_t w){
 bool CdrBuffer::read_scalar(void* v,size_t w){
     size_t p;
     // 가드 깊이, 출력 alias, 정렬, 활성 범위 순으로 확인한다. 실패 시 출력 및 커서 보존.
-    if(!depth_valid() || !v || aliases(v,w) || !padding(w,p))return false;
+    if(!depth_valid() || !v || !scalar_padding(pos_,origin_,version_,w,p))return false;
+    // Borrowed input can coexist with retained owned capacity.
+    if(ranges_overlap(v,w,data_.data(),data_.capacity()) ||
+       (borrowed_ && ranges_overlap(v,w,borrowed_data_,borrowed_size_)))return false;
     const size_t available=remaining();
     if(p>available || w>available-p)return false;
     const auto* src=input_data()+pos_+p;
@@ -391,16 +411,6 @@ bool CdrBuffer::patch_u32(size_t p,uint32_t v){
     if(borrowed_||read_depth_||payload_end_!=SIZE_MAX||p<patch_floor_||!limits_.empty() || p>data_.size() || data_.size()-p<4) return false;
     if(swap_needed())v=reverse_bits_by_byte(v);
     std::memcpy(data_.data()+p,&v,4); return true;
-}
-namespace {
-/// @brief 두 바이트 범위의 교차 여부. 빈 범위는 겹치지 않는다. 실제 접근 가능성 검사는 호출자 책임.
-bool ranges_overlap(const void* p,size_t n,const void* storage,size_t size) noexcept {
-    if(!n||!p||!size||!storage)return false;
-    const auto q=reinterpret_cast<uintptr_t>(p);
-    const auto base=reinterpret_cast<uintptr_t>(storage);
-    // 끝 주소를 직접 더하지 않고 시작점 차이를 비교하여 uintptr_t overflow를 피한다.
-    return q>=base ? q-base<size : base-q<n;
-}
 }
 /// @brief 소유 벡터의 전체 할당 범위(capacity 포함)와의 alias 검사.
 bool CdrBuffer::aliases_owned(const void* p,size_t n) const noexcept {

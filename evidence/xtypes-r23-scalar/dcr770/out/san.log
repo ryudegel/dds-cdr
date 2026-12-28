@@ -1,0 +1,11 @@
+test_buffer sanitized
+test_size sanitized
+borrowed input OK version=0 endian=0
+borrowed input OK version=0 endian=1
+borrowed input OK version=1 endian=0
+borrowed input OK version=1 endian=1
+test_borrowed_input sanitized
+R26-03 width-2 cases=1056 wide publication cases=352 PASS
+test_bulk_append sanitized
+test_output_alias sanitized
+test_frame_boundary sanitized

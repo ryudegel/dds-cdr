@@ -1,3 +1,7 @@
+## 2026-12-28 · DCR-770 · XTypes R2.3 scalar candidate
+
+[변경 이유, 재현 방법과 원본](evidence/xtypes-r23-scalar/dcr770/README.md). 내부 정렬·겹침 검사 호출 비용을 줄이고 차용 입력과 소유 버퍼 전체 용량의 보호를 유지했다. Linux 기능 36종 및 ASan/UBSan 6종 통과. LSan 미확인. 다음은 XTypes의 Linux/Windows 통합 및 같은 러너의 벤더 비교다. main과 기존 공개 API는 유지한다.
+
 # Development status / 개발 인수인계
 Updated: 2026-12-04. This is a living handoff, not a certification.
 ## Purpose and constraints
