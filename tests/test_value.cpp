@@ -4,6 +4,22 @@
 using namespace dds::cdr;
 static void check(bool b){if(!b)std::abort();}
 int main(){
+    {
+        uint8_t data[10]={0,1};
+        const uint64_t value=0x123456789abcdef0ULL;
+        std::memcpy(data+1,&value,sizeof(value));
+        check(ValueCodec::read_native_at<uint64_t>(data,9,1)==value);
+        check(!ValueCodec::read_native_at<uint64_t>(data,8,1));
+        check(!ValueCodec::read_native_at<uint32_t>(data,10,SIZE_MAX));
+        check(!ValueCodec::read_native_at<uint32_t>(nullptr,4,0));
+        check(ValueCodec::read_native_at<bool>(data,10,0)==false);
+        data[9]=1;
+        check(ValueCodec::read_native_at<bool>(data,10,9)==true);
+        data[9]=2;
+        check(!ValueCodec::read_native_at<bool>(data,10,9));
+        check(!ValueCodec::read_native_at<bool>(data,9,9));
+        check(ValueCodec::native_order(Endianness::LITTLE)!=ValueCodec::native_order(Endianness::BIG));
+    }
     for(auto v:{CdrVersion::XCDR1,CdrVersion::XCDR2})
     for(auto e:{Endianness::LITTLE,Endianness::BIG}){
         CdrBuffer b(v,e);

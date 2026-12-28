@@ -2,11 +2,39 @@
 #include "CdrBuffer.h"
 #include <string>
 #include <array>
+#include <cstring>
+#include <limits>
+#include <optional>
 namespace dds::cdr {
 /// @brief CDR 기본 값과 문자열/배열/sequence 변환을 제공하는 정적 함수 집합.
 /// @note 모든 bool 반환 API는 성공 여부이다. 할당 및 사용자 콜백 예외는 전파될 수 있다.
 class ValueCodec {
 public:
+    static bool native_order(Endianness order) noexcept {
+        const uint16_t one=1;
+        const bool little=*reinterpret_cast<const unsigned char*>(&one)==1;
+        return order==(little?Endianness::LITTLE:Endianness::BIG);
+    }
+
+    // Random access for validated native-order layouts. Offsets must come
+    // from CdrSizeCalculator. No pointer to the borrowed range escapes.
+    template<class T>
+    static std::optional<T> read_native_at(const uint8_t* data,size_t size,size_t offset) noexcept {
+        static_assert(std::is_same_v<T,bool> ||
+            (std::is_integral_v<T> && (sizeof(T)==1 || sizeof(T)==2 || sizeof(T)==4 || sizeof(T)==8)) ||
+            (std::is_floating_point_v<T> && std::numeric_limits<T>::is_iec559 &&
+             (sizeof(T)==4 || sizeof(T)==8)), "fixed scalar required");
+        if(!data || offset>=size)return std::nullopt;
+        if constexpr(std::is_same_v<T,bool>){
+            if(data[offset]>1)return std::nullopt;
+            return data[offset]!=0;
+        }else{
+            if(sizeof(T)>size-offset)return std::nullopt;
+            T value;
+            std::memcpy(&value,data+offset,sizeof(T));
+            return value;
+        }
+    }
     // Canonical IEEE binary128 bits, most significant byte first.
     /// @brief 호스트 long double과 무관한 16바이트 MSB-first IEEE binary128 비트 표현.
     using Float128=std::array<uint8_t,16>;
