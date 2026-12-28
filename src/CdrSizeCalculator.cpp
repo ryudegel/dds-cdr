@@ -15,7 +15,8 @@ bool CdrSizeCalculator::array(size_t n,size_t w){
     // XCDR2 최대 정렬 4, XCDR1 최대 정렬 8.
     const size_t a=std::min(w,version_==CdrVersion::XCDR2?size_t(4):size_t(8));
     // 원점 상대 위치에서 다음 정렬 경계까지 패딩 계산.
-    const size_t p=(a-(size_-origin_)%a)%a;
+    // 검증된 정렬 폭은 2의 거듭제곱이다. CdrBuffer::padding과 동일한 원점 기준.
+    const size_t p=(size_t(0)-(size_-origin_))&(a-1);
     // 남은 길이를 폭으로 나눠 곱셈 overflow 방지.
     if(p>limit_-size_||n>(limit_-size_-p)/w)return false;
     size_+=p+n*w;return true;

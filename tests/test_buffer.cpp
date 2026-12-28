@@ -1,5 +1,6 @@
 #include "dds/cdr/CdrBuffer.h"
 #include <cstdlib>
+#include "dds/cdr/CdrSizeCalculator.h"
 #include <algorithm>
 #include "dds/cdr/Xcdr2Codec.h"
 #include "dds/cdr/Xcdr1Codec.h"
@@ -104,6 +105,26 @@ int main(){
         check(ext.bytes()==eg); check(ext.load(eg.data(),eg.size()));
         check(Xcdr1Codec::read_parameter_header(ext,h)&&h.id==0x12345&&h.must_understand&&h.end==15);
         check(ext.load(eg.data(),eg.size()-1)); check(!Xcdr1Codec::read_parameter_header(ext,h));
+    }
+    // Scalar sizing and writes must agree at every possible alignment residue.
+    for(auto version:{CdrVersion::XCDR1,CdrVersion::XCDR2})
+    for(auto endian:{Endianness::LITTLE,Endianness::BIG})
+    for(size_t n=0;n<16;++n)
+    for(size_t width:{size_t(1),size_t(2),size_t(4),size_t(8),size_t(16)}){
+        const size_t alignment=std::min(width,version==CdrVersion::XCDR1?size_t(8):size_t(4));
+        const size_t end=((n+alignment-1)/alignment)*alignment+width;
+        CdrSizeCalculator exact(version,end),short_size(version,end-1);
+        check(exact.bytes(n)&&exact.scalar(width)&&exact.size()==end);
+        check(short_size.bytes(n)&&!short_size.scalar(width)&&short_size.size()==n);
+        std::array<uint8_t,16> value{};
+        value.fill(0xa5);
+        CdrBuffer b(version,endian,end);
+        check(b.reserve_output(end)&&b.write_bytes(value.data(),n));
+        check(b.write_scalar(value.data(),width)&&b.position()==end);
+        for(size_t i=n;i<end-width;++i)check(b.bytes()[i]==0);
+        check(b.seek(n)&&b.push_read_limit(end-1));
+        std::array<uint8_t,16> out{};
+        check(!b.read_scalar(out.data(),width)&&b.position()==n&&out.front()==0);
     }
     // REV-11: independent scalar wire, unaligned host addresses, all widths.
     const uint16_t host_one=1;

@@ -111,6 +111,21 @@ void copy_endian_array(uint8_t* dst,const uint8_t* src,size_t n,size_t width) no
         break;
     }
 }
+// padding()이 허용한 폭만 전달된다. 고정 길이 memcpy는 비정렬 주소와
+// 부동소수점 비트열을 그대로 지원하며 가변 길이 복사 호출을 피한다.
+inline void copy_scalar(uint8_t* dst,const uint8_t* src,size_t width,bool reverse) noexcept {
+    if(reverse && width!=1){
+        copy_endian_array(dst,src,1,width);
+        return;
+    }
+    switch(width){
+    case 1: *dst=*src;break;
+    case 2: std::memcpy(dst,src,2);break;
+    case 4: std::memcpy(dst,src,4);break;
+    case 8: std::memcpy(dst,src,8);break;
+    case 16: std::memcpy(dst,src,16);break;
+    }
+}
 /// @brief 사전 검증된 대용량 배열을 append한다. n=원소 수, w=폭, p=패딩, limit=상한. 할당 예외 전파.
 // Keep the large scratch frame out of the hot small-array writer. This is a
 // compiler hint only; semantics and portability do not depend on inlining.
@@ -294,21 +309,26 @@ bool CdrBuffer::write_scalar(const void* v,size_t w){
     // 읽기/차용/범위/append 조건을 검사한 뒤에만 저장소를 확장한다.
     if(borrowed_ || !v || !padding(w,p) || (read_depth_||payload_end_!=SIZE_MAX||!limits_.empty()) || pos_!=data_.size() || pos_>limit_ || p>limit_-pos_ || w>limit_-pos_-p) return false;
     if(aliases(v,w))return false;
+    // 폭 1은 정렬 간격이 없으므로 한 번의 append로 끝낸다.
+    if(w==1){
+        data_.push_back(*static_cast<const uint8_t*>(v));
+        ++pos_;return true;
+    }
     // 패딩과 값의 live 바이트를 생성한다. 패딩은 0으로 기록한다.
     data_.resize(pos_+p+w,0);
     auto* dst=data_.data()+pos_+p;
-    if(w==1||!swap_needed())std::memcpy(dst,v,w);
-    else copy_endian_array(dst,static_cast<const uint8_t*>(v),1,w);
+    copy_scalar(dst,static_cast<const uint8_t*>(v),w,swap_needed());
     pos_+=p+w;return true;
 }
 /// @brief 폭 w의 scalar를 읽는다. 전체 검사 전에는 외부 v에 기록하지 않는다.
 bool CdrBuffer::read_scalar(void* v,size_t w){
     size_t p;
     // 가드 깊이, 출력 alias, 정렬, 활성 범위 순으로 확인한다. 실패 시 출력 및 커서 보존.
-    if(!depth_valid() || !v || aliases(v,w) || !padding(w,p) || p>remaining() || w>remaining()-p) return false;
+    if(!depth_valid() || !v || aliases(v,w) || !padding(w,p))return false;
+    const size_t available=remaining();
+    if(p>available || w>available-p)return false;
     const auto* src=input_data()+pos_+p;
-    if(w==1||!swap_needed())std::memcpy(v,src,w);
-    else copy_endian_array(static_cast<uint8_t*>(v),src,1,w);
+    copy_scalar(static_cast<uint8_t*>(v),src,w,swap_needed());
     pos_+=p+w;return true;
 }
 /// @brief 정렬 없는 n바이트를 append한다. 유효한 내부 live self-subrange도 지원한다.
