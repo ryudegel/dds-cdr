@@ -1,0 +1,17 @@
+docs/general-purpose-cdr-naming	b667bb5ec4d3f89d6e3faa8c0149d192f2da54d2	archive
+review/claude-a63ef23	98756e46bab0555c8adbd595e62b74177e8ee87a	archive
+review/claude-b570d44-text	0d90738b45fe20f158a0427a2250f84da1f6b902	archive
+review/claude-f3ab31e	5c644cfd49190e8837e86d5dcf94239a9b8b9405	archive
+review/claude-txt-f3ab31e	e78a270b2d156ac3bd1b04694ab4942bd895101f	archive
+review/gemini-f3ab31e	1816943db6061ab0675925e1ef6402a67ee576cd	archive
+review/gemini-split-01-buffer-f3ab31e	8796d838e0c3632da25eebe9842d1127161365fc	archive
+review/gemini-split-02-wire-f3ab31e	79296c6c8e82b32df846d807c330a1686b96c471	archive
+review/gemini-split-03-value-collection-f3ab31e	c1f036eee802f4aefaedcc1ff94fcc908a2a1390	archive
+review/gemini-split-04-aggregate-union-f3ab31e	9449d41f8f74e4cbe501fd3a8e3e7b3080dd678f	archive
+review/gemini-split-05-buffer-tests-f3ab31e	876e59f92991a9a4122528fddc722d5ebf2f99fd	archive
+review/gemini-split-06-aggregate-tests-f3ab31e	bc7a1fcbbb4248248d421f1fb00bedb7de8d8e66	archive
+review/gemini-split-07-value-tests-f3ab31e	db94d7f5d0a5f18afbdf5a34e28dc50aa0b82e41	archive
+review/gemini-split-08-fuzz-stability-f3ab31e	e98d7e08d543751b0f78ca660a446499d4919c4e	archive
+review/gemini-split-09-benchmarks-f3ab31e	67eb923fdf7d9bd0be70cef2d99a415d6084d4ca	archive
+review/package-a63ef23	55ebe662af2f3a68b6aa51e250565e71f6fac357	archive
+xtypes-r23-scalar-performance	508825bf92277186a66655f4fc8790d3aca422ed	merged

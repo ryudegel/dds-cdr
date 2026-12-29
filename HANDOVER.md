@@ -1,3 +1,7 @@
+## 2026-12-29 · 저장소 통합
+
+main에 508825bf까지의 6개 커밋을 이력 유지 방식으로 통합한다. XTypes 검증 52490583712에 사용된 Core이며 CDR 전체 CI 판정은 별도다. main에서 개발하고 검증·리뷰 브랜치를 만들지 않는다. CI는 기존 workflow_dispatch 유지. maintenance/branches-20261229.tsv의 archive 항목은 archive/20261229/<기존 이름> 태그로 보존하고 삭제한다. 변경된 브랜치와 열린 PR은 제외한다. 정리 후 원격 목록과 태그 확인.
+
 ## 2026-12-29 · XTypes DCR-778 · 동적 고정형 송신 후보
 
 15102fd8의 read_native_at에 대응하는 ValueCodec::write_native_at을 추가했다. 런타임 계획이 CdrSizeCalculator로 확정한 위치에 네이티브 순서의 고정 스칼라를 기록한다. 기존 NativeLayout은 컴파일 시점에 폭 목록이 필요하다. 새 함수는 정렬되지 않은 위치에 memcpy를 사용하고 Boolean을 0/1로 기록한다. null·범위 초과 시 저장하지 않는다. 패딩 초기화와 최종 발행은 호출자가 담당한다. 기존 API와 main 유지.
