@@ -1,0 +1,128 @@
+Compiling x17src/src/BindingDataReference.cpp
+Compiling x17src/src/AnnotationLiterals.cpp
+Compiling x17src/src/BindingModel.cpp
+Compiling x17src/src/DescriptorModel.cpp
+Compiling x17src/src/FixedScalarStorage.cpp
+Compiling x17src/src/FullBindingContext.cpp
+Compiling x17src/src/IdlTypeParser.cpp
+Compiling x17src/src/NativeConversion.cpp
+Compiling x17src/src/NativeConversionPlan.cpp
+Compiling x17src/src/NativeData.cpp
+Compiling x17src/src/NativeDataAccess.cpp
+Compiling x17src/src/NativeDataMutation.cpp
+Compiling x17src/src/NativeDataText.cpp
+Compiling x17src/src/NativeSchema.cpp
+Compiling x17src/src/SampleStorageAllocator.cpp
+Compiling x17src/src/TypeGraphDraft.cpp
+Compiling x17src/src/TypeParser.cpp
+Compiling x17src/src/TypedBlock.cpp
+Compiling x17src/src/ValueLayout.cpp
+Compiling x17src/support/TypeSupportConversion.cpp
+Compiling x17src/adapters/dds_cdr/DynamicCodec.cpp
+Compiling x17src/adapters/dds_cdr/DynamicDecode.cpp
+Compiling x17src/adapters/dds_cdr/DynamicTypeSupport.cpp
+Compiling x17src/adapters/dds_cdr/CanonicalKeyProjection.cpp
+Compiling x17src/adapters/dds_cdr/VerifiedBindingImport.cpp
+Compiling x17src/adapters/dds_cdr/VerifiedTypeImport.cpp
+Compiling x17src/adapters/dds_cdr/OrdinaryTypeInformation.cpp
+Compiling x17src/adapters/dds_cdr/TypeObjectWire.cpp
+Compiling x17src/adapters/dds_cdr/matched_receive_test.cpp
+Compiling x17src/adapters/dds_cdr/native_dynamic_codec_test.cpp
+Compiling x17src/adapters/dds_cdr/native_dynamic_codec_extended_test.cpp
+Compiling x17src/adapters/dds_cdr/psm_dynamic_codec_test.cpp
+Compiling x17src/adapters/dds_cdr/native_text_codec_test.cpp
+Compiling x17src/adapters/dds_cdr/native_final_aggregate_codec_test.cpp
+Compiling x17src/adapters/dds_cdr/native_octet_stress_test.cpp
+base matched_receive PASS
+base native_dynamic_codec PASS
+base native_dynamic_codec_extended PASS
+base psm_dynamic_codec PASS
+base native_text_codec PASS
+base native_final_aggregate_codec PASS
+octets=65536 version=0 order=1 framing=1 charged=67416 peak=67416
+octets=65536 version=0 order=1 framing=0 charged=67416 peak=67416
+octets=65536 version=0 order=0 framing=1 charged=67416 peak=67416
+octets=65536 version=0 order=0 framing=0 charged=67416 peak=67416
+octets=65536 version=1 order=1 framing=1 charged=67416 peak=67416
+octets=65536 version=1 order=1 framing=0 charged=67416 peak=67416
+octets=65536 version=1 order=0 framing=1 charged=67416 peak=67416
+octets=65536 version=1 order=0 framing=0 charged=67416 peak=67416
+octets=1048576 version=0 order=1 framing=1 charged=1050456 peak=1050456
+octets=1048576 version=0 order=1 framing=0 charged=1050456 peak=1050456
+octets=1048576 version=0 order=0 framing=1 charged=1050456 peak=1050456
+octets=1048576 version=0 order=0 framing=0 charged=1050456 peak=1050456
+octets=1048576 version=1 order=1 framing=1 charged=1050456 peak=1050456
+octets=1048576 version=1 order=1 framing=0 charged=1050456 peak=1050456
+octets=1048576 version=1 order=0 framing=1 charged=1050456 peak=1050456
+octets=1048576 version=1 order=0 framing=0 charged=1050456 peak=1050456
+octets=10485760 version=0 order=1 framing=1 charged=10487640 peak=10487640
+octets=10485760 version=0 order=1 framing=0 charged=10487640 peak=10487640
+octets=10485760 version=0 order=0 framing=1 charged=10487640 peak=10487640
+octets=10485760 version=0 order=0 framing=0 charged=10487640 peak=10487640
+octets=10485760 version=1 order=1 framing=1 charged=10487640 peak=10487640
+octets=10485760 version=1 order=1 framing=0 charged=10487640 peak=10487640
+octets=10485760 version=1 order=0 framing=1 charged=10487640 peak=10487640
+octets=10485760 version=1 order=0 framing=0 charged=10487640 peak=10487640
+base native_octet_stress PASS
+auto matched_receive PASS
+auto native_dynamic_codec PASS
+auto native_dynamic_codec_extended PASS
+auto psm_dynamic_codec PASS
+auto native_text_codec PASS
+auto native_final_aggregate_codec PASS
+octets=65536 version=0 order=1 framing=1 charged=67416 peak=67416
+octets=65536 version=0 order=1 framing=0 charged=67416 peak=67416
+octets=65536 version=0 order=0 framing=1 charged=67416 peak=67416
+octets=65536 version=0 order=0 framing=0 charged=67416 peak=67416
+octets=65536 version=1 order=1 framing=1 charged=67416 peak=67416
+octets=65536 version=1 order=1 framing=0 charged=67416 peak=67416
+octets=65536 version=1 order=0 framing=1 charged=67416 peak=67416
+octets=65536 version=1 order=0 framing=0 charged=67416 peak=67416
+octets=1048576 version=0 order=1 framing=1 charged=1050456 peak=1050456
+octets=1048576 version=0 order=1 framing=0 charged=1050456 peak=1050456
+octets=1048576 version=0 order=0 framing=1 charged=1050456 peak=1050456
+octets=1048576 version=0 order=0 framing=0 charged=1050456 peak=1050456
+octets=1048576 version=1 order=1 framing=1 charged=1050456 peak=1050456
+octets=1048576 version=1 order=1 framing=0 charged=1050456 peak=1050456
+octets=1048576 version=1 order=0 framing=1 charged=1050456 peak=1050456
+octets=1048576 version=1 order=0 framing=0 charged=1050456 peak=1050456
+octets=10485760 version=0 order=1 framing=1 charged=10487640 peak=10487640
+octets=10485760 version=0 order=1 framing=0 charged=10487640 peak=10487640
+octets=10485760 version=0 order=0 framing=1 charged=10487640 peak=10487640
+octets=10485760 version=0 order=0 framing=0 charged=10487640 peak=10487640
+octets=10485760 version=1 order=1 framing=1 charged=10487640 peak=10487640
+octets=10485760 version=1 order=1 framing=0 charged=10487640 peak=10487640
+octets=10485760 version=1 order=0 framing=1 charged=10487640 peak=10487640
+octets=10485760 version=1 order=0 framing=0 charged=10487640 peak=10487640
+auto native_octet_stress PASS
+portable matched_receive PASS
+portable native_dynamic_codec PASS
+portable native_dynamic_codec_extended PASS
+portable psm_dynamic_codec PASS
+portable native_text_codec PASS
+portable native_final_aggregate_codec PASS
+octets=65536 version=0 order=1 framing=1 charged=67416 peak=67416
+octets=65536 version=0 order=1 framing=0 charged=67416 peak=67416
+octets=65536 version=0 order=0 framing=1 charged=67416 peak=67416
+octets=65536 version=0 order=0 framing=0 charged=67416 peak=67416
+octets=65536 version=1 order=1 framing=1 charged=67416 peak=67416
+octets=65536 version=1 order=1 framing=0 charged=67416 peak=67416
+octets=65536 version=1 order=0 framing=1 charged=67416 peak=67416
+octets=65536 version=1 order=0 framing=0 charged=67416 peak=67416
+octets=1048576 version=0 order=1 framing=1 charged=1050456 peak=1050456
+octets=1048576 version=0 order=1 framing=0 charged=1050456 peak=1050456
+octets=1048576 version=0 order=0 framing=1 charged=1050456 peak=1050456
+octets=1048576 version=0 order=0 framing=0 charged=1050456 peak=1050456
+octets=1048576 version=1 order=1 framing=1 charged=1050456 peak=1050456
+octets=1048576 version=1 order=1 framing=0 charged=1050456 peak=1050456
+octets=1048576 version=1 order=0 framing=1 charged=1050456 peak=1050456
+octets=1048576 version=1 order=0 framing=0 charged=1050456 peak=1050456
+octets=10485760 version=0 order=1 framing=1 charged=10487640 peak=10487640
+octets=10485760 version=0 order=1 framing=0 charged=10487640 peak=10487640
+octets=10485760 version=0 order=0 framing=1 charged=10487640 peak=10487640
+octets=10485760 version=0 order=0 framing=0 charged=10487640 peak=10487640
+octets=10485760 version=1 order=1 framing=1 charged=10487640 peak=10487640
+octets=10485760 version=1 order=1 framing=0 charged=10487640 peak=10487640
+octets=10485760 version=1 order=0 framing=1 charged=10487640 peak=10487640
+octets=10485760 version=1 order=0 framing=0 charged=10487640 peak=10487640
+portable native_octet_stress PASS

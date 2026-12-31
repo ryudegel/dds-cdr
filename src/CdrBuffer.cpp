@@ -1,10 +1,8 @@
 #include "dds/cdr/CdrBuffer.h"
+#include "detail/ByteSwap.h"
 #include <algorithm>
 #include <cstring>
 #include <limits>
-#ifdef _MSC_VER
-#include <intrin.h>
-#endif
 namespace dds::cdr {
 /// @brief 버전 v, 와이어 순서 e, 최대 샘플 바이트 limit를 설정한다. 초기 예산은 limit를 사용한다.
 CdrBuffer::CdrBuffer(CdrVersion v, Endianness e, size_t limit):budget_(limit),version_(v),endian_(e),limit_(limit){}
@@ -46,37 +44,7 @@ bool CdrBuffer::swap_needed() const noexcept {
     return (*reinterpret_cast<const uint8_t*>(&one)==1)!=(endian_==Endianness::LITTLE);
 }
 namespace {
-/// @brief 16비트 값의 두 바이트를 교환한다. 비트 자체의 순서는 유지한다.
-inline uint16_t reverse_bits_by_byte(uint16_t v) noexcept {
-#if defined(_MSC_VER)
-    return _byteswap_ushort(v);
-#else
-    return static_cast<uint16_t>((v>>8)|(v<<8));
-#endif
-}
-/// @brief 32비트 값의 바이트 순서를 뒤집는다. 컴파일러 intrinsic 또는 portable 식 사용.
-inline uint32_t reverse_bits_by_byte(uint32_t v) noexcept {
-#if defined(_MSC_VER)
-    return _byteswap_ulong(v);
-#elif defined(__GNUC__) || defined(__clang__)
-    return __builtin_bswap32(v);
-#else
-    // 각 바이트를 분리하여 반대 위치로 옮긴다. unsigned 연산이므로 부호 확장하지 않는다.
-    return (v>>24)|((v>>8)&0x0000ff00u)|((v<<8)&0x00ff0000u)|(v<<24);
-#endif
-}
-/// @brief 64비트 값의 바이트 순서를 뒤집는다.
-inline uint64_t reverse_bits_by_byte(uint64_t v) noexcept {
-#if defined(_MSC_VER)
-    return _byteswap_uint64(v);
-#elif defined(__GNUC__) || defined(__clang__)
-    return __builtin_bswap64(v);
-#else
-    // portable 경로는 두 32비트 절반을 각각 변환하고 절반의 위치도 교환한다.
-    return (uint64_t{reverse_bits_by_byte(static_cast<uint32_t>(v))}<<32)
-         | reverse_bits_by_byte(static_cast<uint32_t>(v>>32));
-#endif
-}
+using detail::byte_swap;
 /// @brief n개 UInt 폭 원소를 각각 역순 복사한다. 사전 검증된 비중첩 범위 전용.
 template<class UInt>
 void copy_swapped(uint8_t* dst,const uint8_t* src,size_t n) noexcept {
@@ -84,7 +52,7 @@ void copy_swapped(uint8_t* dst,const uint8_t* src,size_t n) noexcept {
         UInt x;
         // 실제 UInt 객체에 memcpy하므로 비정렬 입력 및 타입 aliasing 문제를 피한다.
         std::memcpy(&x,src+i*sizeof(UInt),sizeof(UInt));
-        x=reverse_bits_by_byte(x);
+        x=byte_swap(x);
         // 변환된 객체 표현만 대상 바이트 범위로 복사한다.
         std::memcpy(dst+i*sizeof(UInt),&x,sizeof(UInt));
     }
@@ -102,7 +70,7 @@ void copy_endian_array(uint8_t* dst,const uint8_t* src,size_t n,size_t width) no
         for(size_t i=0;i<pairs;++i){
             uint64_t x;
             std::memcpy(&x,src+8*i,8);
-            x=reverse_bits_by_byte(x);
+            x=byte_swap(x);
             // 64비트 bswap으로 바뀐 두 원소 위치를 다시 교환한다.
             x=(x>>32)|(x<<32);
             std::memcpy(dst+8*i,&x,8);
@@ -118,8 +86,8 @@ void copy_endian_array(uint8_t* dst,const uint8_t* src,size_t n,size_t width) no
             uint64_t lo,hi;
             std::memcpy(&lo,src+16*i,8);
             std::memcpy(&hi,src+16*i+8,8);
-            lo=reverse_bits_by_byte(lo);
-            hi=reverse_bits_by_byte(hi);
+            lo=byte_swap(lo);
+            hi=byte_swap(hi);
             // 두 부분의 위치도 교환해야 전체 16바이트 순서가 반전된다.
             std::memcpy(dst+16*i,&hi,8);
             std::memcpy(dst+16*i+8,&lo,8);
@@ -143,13 +111,6 @@ inline void copy_scalar(uint8_t* dst,const uint8_t* src,size_t width,bool revers
     }
 }
 /// @brief 사전 검증된 대용량 배열을 append한다. n=원소 수, w=폭, p=패딩, limit=상한. 할당 예외 전파.
-// Keep the large scratch frame out of the hot small-array writer. This is a
-// compiler hint only; semantics and portability do not depend on inlining.
-#if defined(_MSC_VER)
-__declspec(noinline)
-#elif defined(__GNUC__) || defined(__clang__)
-__attribute__((noinline))
-#endif
 void append_large_array(std::vector<uint8_t>& data,const uint8_t* src,size_t n,size_t w,size_t p,bool native,size_t limit){
     // 전체 필요 크기와 곱셈은 호출자가 검사한 상태이다. 여기서는 실제 할당 용량만 확인한다.
     const size_t pos=data.size(),end=pos+p+n*w;
@@ -409,7 +370,7 @@ void CdrBuffer::pop_read_limit() noexcept {if(limits_.size()>limit_floor_) limit
 bool CdrBuffer::patch_u32(size_t p,uint32_t v){
     // patch_floor 이전 및 실제 live 범위 밖은 거부한다. 커서는 변경하지 않는다.
     if(borrowed_||read_depth_||payload_end_!=SIZE_MAX||p<patch_floor_||!limits_.empty() || p>data_.size() || data_.size()-p<4) return false;
-    if(swap_needed())v=reverse_bits_by_byte(v);
+    if(swap_needed())v=byte_swap(v);
     std::memcpy(data_.data()+p,&v,4); return true;
 }
 /// @brief 소유 벡터의 전체 할당 범위(capacity 포함)와의 alias 검사.

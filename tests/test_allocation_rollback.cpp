@@ -15,21 +15,18 @@ void begin(size_t fail=0){attempts=0;fail_at=fail;armed=true;}
 size_t end(){armed=false;return attempts;}
 void check(bool ok){if(!ok)std::abort();}
 }
-#if defined(_MSC_VER)
-#define CDR_TEST_NOINLINE __declspec(noinline)
-#else
-#define CDR_TEST_NOINLINE __attribute__((noinline))
-#endif
-CDR_TEST_NOINLINE void* operator new(size_t n){
+// 시험 전용 간접 호출로 대체 delete의 free가 호출자에 인라인되는 것을 막는다.
+namespace { void (*volatile release_memory)(void*) = std::free; }
+void* operator new(size_t n){
     if(armed&&++attempts==fail_at)throw std::bad_alloc();
     if(void* p=std::malloc(n?n:1))return p;
     throw std::bad_alloc();
 }
-CDR_TEST_NOINLINE void* operator new[](size_t n){return ::operator new(n);}
-CDR_TEST_NOINLINE void operator delete(void* p) noexcept {std::free(p);}
-CDR_TEST_NOINLINE void operator delete[](void* p) noexcept {std::free(p);}
-CDR_TEST_NOINLINE void operator delete(void* p,size_t) noexcept {std::free(p);}
-CDR_TEST_NOINLINE void operator delete[](void* p,size_t) noexcept {std::free(p);}
+void* operator new[](size_t n){return ::operator new(n);}
+void operator delete(void* p) noexcept {release_memory(p);}
+void operator delete[](void* p) noexcept {release_memory(p);}
+void operator delete(void* p,size_t) noexcept {release_memory(p);}
+void operator delete[](void* p,size_t) noexcept {release_memory(p);}
 namespace {
 size_t injected=0, zero_alloc=0;
 template<class F> void expect_alloc_failure(F f,size_t index){
