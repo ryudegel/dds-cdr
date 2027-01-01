@@ -2,7 +2,7 @@
 
 ## License / 이용 조건
 
-Copyright (c) 2026-2027 ryudegel. **SMART DDS Proprietary License 1.0**.
+Copyright (c) 2026-2027 ryudegel. **ryudegel Proprietary License 1.0**.
 Personal noncommercial study is permitted. Product integration, commercial
 use and redistribution require separate written permission, subject to
 the exceptions in [LICENSE](LICENSE). Prior grants remain intact.

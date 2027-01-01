@@ -34,6 +34,6 @@
 
 최종 standalone 백업 dds-cdr-phase1-final.zip (291 entries, SHA256 eb5e549a815b60e1510e077dbd3040648d593f46cb1a0c8f05222fdad1e22560)과 역사 원본 아카이브 통합 dds-cdr-phase1-history.zip (23 entries, SHA256 d4886366ebaada73e6b4fc0e355fc2ae048d3bd6225c76205df82b124c8871d9)을 검증 후 개인 Library에 저장했다. 두 번째 파일은 21개 기존 원본 아카이브 및 최종 백업과 목록을 포함한다. 기존 일부 전체 원본 로그/CSV/corpus의 원격 이관 backlog는 남는다. [아카이브 목록](../evidence/doc-final/20261206/historical-backups-sha256.txt). 최종 체크포인트의 51개 원본 파일은 원격 저장 완료. 압축 파일은 전체 Git 저장소 복제가 아니라 검증용 standalone 소스와 증거다.
 
-보류 검증: Windows/MSVC Release/Debug/UTF-8, ARM64, native BE, libc++, 32-bit, 최신 오픈소스 벤더 Traditional/Modern C++ 양방향, 실제 DSS/XTypes/SMART DDS 어댑터, legacy DSS 성능 및 와이어 비교, UMAA IDL 64KiB 초과 E2E, 비신뢰 수신 Strict/staging 강제, 제품 DLL/DSO ABI. RTI 보류. Gemini P3 및 Claude F1/F4의 통합/플랫폼 조건은 그대로 남긴다. [잔여 검증](reviews/DEFERRED_VALIDATION.md).
+보류 검증: Windows/MSVC Release/Debug/UTF-8, ARM64, native BE, libc++, 32-bit, 최신 오픈소스 벤더 Traditional/Modern C++ 양방향, 실제 DSS/XTypes/DDS 어댑터, legacy DSS 성능 및 와이어 비교, UMAA IDL 64KiB 초과 E2E, 비신뢰 수신 Strict/staging 강제, 제품 DLL/DSO ABI. RTI 보류. Gemini P3 및 Claude F1/F4의 통합/플랫폼 조건은 그대로 남긴다. [잔여 검증](reviews/DEFERRED_VALIDATION.md).
 
 다음 개발은 별도 사용자 요청 시 소비자 저장소에 DSS Adapter를 구현하고, 실제 DynamicType 직렬화/역직렬화 대비 성능 및 데이터 정확성을 비교하는 단계다. 현재 dds-cdr 코어에 임의 기능/벤더 의존성을 추가하지 않는다. 추가 개발을 자동 시작하지 않는다. GitHub Actions 미사용, 최종 제품 태그 미생성, 외부 공개 없음.
