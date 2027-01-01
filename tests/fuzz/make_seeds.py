@@ -1,3 +1,6 @@
+# SMART DDS - Copyright (c) 2026-2027 ryudegel. All rights reserved.
+# SPDX-License-Identifier: LicenseRef-SMART-DDS-Proprietary
+# See LICENSE for personal study rights and restrictions on use and distribution.
 """Independent small CDR fixtures; run with output directory argument."""
 import pathlib, struct, sys
 out = pathlib.Path(sys.argv[1]); out.mkdir(parents=True, exist_ok=True)

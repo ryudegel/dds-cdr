@@ -1,3 +1,6 @@
+# SMART DDS - Copyright (c) 2026-2027 ryudegel. All rights reserved.
+# SPDX-License-Identifier: LicenseRef-SMART-DDS-Proprietary
+# See LICENSE for personal study rights and restrictions on use and distribution.
 cmake_minimum_required(VERSION 3.16)
 project(dds_cdr LANGUAGES CXX)
 # Consumer-internal OBJECT target: not a separately exported shared-library ABI.
@@ -202,4 +205,10 @@ if(DDS_CDR_BUILD_FASTCDR_INTEROP)
   dds_cdr_configure_target(test_fastcdr_interop)
   add_test(NAME cdr_fastcdr_interop COMMAND test_fastcdr_interop)
   set_tests_properties(cdr_fastcdr_interop PROPERTIES LABELS "interop;vendor")
+endif()
+
+# The embedding product controls installation when Core is a subdirectory.
+if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+  install(FILES LICENSE LICENSE.ko.md NOTICE THIRD_PARTY_NOTICES.md
+          DESTINATION share/licenses/dds_cdr)
 endif()

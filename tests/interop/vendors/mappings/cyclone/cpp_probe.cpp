@@ -1,3 +1,6 @@
+// SMART DDS - Copyright (c) 2026-2027 ryudegel. All rights reserved.
+// SPDX-License-Identifier: LicenseRef-SMART-DDS-Proprietary
+// See LICENSE for personal study rights and restrictions on use and distribution.
 #include "extended_sample.h"
 #include "MappingCpp.hpp"
 #include <org/eclipse/cyclonedds/core/cdr/extended_cdr_v1_ser.hpp>

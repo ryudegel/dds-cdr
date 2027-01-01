@@ -1,3 +1,9 @@
+## 2027-01-01 · SMART DDS 라이선스 1.0
+
+공개 상태에서 개인 비상업 학습을 허용하고 제품 편입·상업 이용·재배포는 별도 서면 허가 대상으로 정했다. 기존 허가와 제3자 조건은 보존한다. LICENSE 및 THIRD_PARTY_NOTICES.md 참조. 이번 변경은 라이선스 고지와 설치 범위에 한정한다. Windows 및 전수 시험은 수행하지 않았다. 기존 개발·검증 계획은 그대로 유지한다.
+
+Linux에서 cmake -S . -B core -DDDS_CDR_PORTABLE_ONLY=ON -DDDS_CDR_BUILD_TESTS=ON 구성 후 test_buffer, test_storage 빌드 및 CTest 2/2 통과. cmake --install core --prefix testcore 결과 share/licenses/dds_cdr 문서 4개 원문 일치.
+
 ## 2026-12-31 · CDR Core 최적화 분리 및 C++17 전용 빌드
 
 429bf37a 기준으로 컴파일 대상 선택, 바이트 교환, SSE2 Unicode 검사를 격리했다. 기본값은 자동 선택이다. 순수 표준 구현은 `-DDDS_CDR_PORTABLE_ONLY=ON`으로 구성한다. 대용량 배열 noinline 지시어를 제거했다. 역순 배열과 긴 Strict 문자열에 효과가 있는 최적화는 기본 모드에 유지했다. 공개 API, 기본 정책과 와이어 형식을 유지한다.

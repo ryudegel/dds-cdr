@@ -1,3 +1,6 @@
+// SMART DDS - Copyright (c) 2026-2027 ryudegel. All rights reserved.
+// SPDX-License-Identifier: LicenseRef-SMART-DDS-Proprietary
+// See LICENSE for personal study rights and restrictions on use and distribution.
 #pragma once
 
 // 빌드 대상이 이미 지원하는 기능만 사용한다. 순수 C++17에서는 전용 헤더도 요구하지 않는다.

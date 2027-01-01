@@ -1,3 +1,6 @@
+# SMART DDS - Copyright (c) 2026-2027 ryudegel. All rights reserved.
+# SPDX-License-Identifier: LicenseRef-SMART-DDS-Proprietary
+# See LICENSE for personal study rights and restrictions on use and distribution.
 cmake_minimum_required(VERSION 3.16)
 project(dds_minimal_consumer LANGUAGES CXX)
 set(DDS_SOURCE "${CMAKE_CURRENT_LIST_DIR}/../../.." CACHE PATH "Local dds-cdr source")

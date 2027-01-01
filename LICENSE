@@ -1,0 +1,32 @@
+SMART DDS Proprietary License | Version 1.0
+Copyright (c) 2026-2027 ryudegel. All rights reserved.
+SPDX-License-Identifier: LicenseRef-SMART-DDS-Proprietary
+
+1. Scope
+This license applies from the revision that introduces it to the SMART DDS
+source, headers, tools, documentation and binaries in this distribution,
+only to the extent ryudegel controls the applicable rights. It does not
+replace third-party terms or withdraw any rights previously granted.
+
+2. Personal study
+ryudegel grants individuals a nonexclusive, royalty-free, nontransferable
+license to read, copy privately, build, run and analyze the software solely
+for personal, noncommercial study. Keep all notices on permitted copies.
+For public GitHub repositories, GitHub's terms govern viewing and forking
+on GitHub. This license does not limit those rights or rights that cannot
+be restricted by applicable law.
+
+3. Separate written permission
+Except as allowed above, prior written permission from ryudegel is required
+to use, modify, publish, distribute, sublicense or sell the software or any
+part of it. This includes incorporating code or headers into a product,
+commercial use, production deployment, and redistribution of original or
+modified source, SDKs or binaries (including DLL, LIB and SO files).
+A separate written agreement controls to the extent of any conflict.
+No other rights are granted. See NOTICE and THIRD_PARTY_NOTICES.md.
+
+4. Warranty and liability
+To the extent permitted by law the software is provided as is, without
+warranty, including merchantability, fitness for a particular purpose or
+noninfringement. To the extent permitted by law ryudegel is not liable
+for damages arising from use of or inability to use the software.

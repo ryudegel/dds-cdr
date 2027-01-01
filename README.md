@@ -1,5 +1,16 @@
 # dds-cdr
 
+## License / 이용 조건
+
+Copyright (c) 2026-2027 ryudegel. **SMART DDS Proprietary License 1.0**.
+Personal noncommercial study is permitted. Product integration, commercial
+use and redistribution require separate written permission, subject to
+the exceptions in [LICENSE](LICENSE). Prior grants remain intact.
+
+개인 비상업 학습을 허용합니다. 제품 편입, 상업적 이용 및 재배포는
+라이선스상 예외를 제외하고 사전 서면 허가가 필요합니다.
+[한국어](LICENSE.ko.md) · [NOTICE](NOTICE) · [제3자 고지](THIRD_PARTY_NOTICES.md)
+
 C++17 CDR / XCDR1 / XCDR2 Core. The `dds_cdr` OBJECT target is linked into its consumer.
 
 ## 빌드 선택

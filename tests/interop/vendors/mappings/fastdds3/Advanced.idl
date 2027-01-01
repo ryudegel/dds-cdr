@@ -1,3 +1,6 @@
+// SMART DDS - Copyright (c) 2026-2027 ryudegel. All rights reserved.
+// SPDX-License-Identifier: LicenseRef-SMART-DDS-Proprietary
+// See LICENSE for personal study rights and restrictions on use and distribution.
 @final struct F3Final { unsigned long tag; unsigned long long stamp; string<262144> text; };
 @appendable struct F3Append { unsigned long tag; unsigned long long stamp; string<262144> text; };
 @mutable struct F3Mutable { @id(0) unsigned long tag; @id(1) unsigned long long stamp; @id(2) string<262144> text; };
