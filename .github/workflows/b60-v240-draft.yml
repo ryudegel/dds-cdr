@@ -1,0 +1,52 @@
+# Copyright (c) 2026-2027 ryudegel. All rights reserved.
+# SPDX-License-Identifier: LicenseRef-ryudegel-Proprietary
+name: DDS CDR v2.4.0 draft
+on:
+  push:
+    branches: ['ci/release-v240-cc73df35']
+    paths: ['.github/workflows/b60-v240-draft.yml']
+permissions: {}
+jobs:
+  draft:
+    if: >-
+      github.repository == 'ryudegel/dds-cdr' &&
+      github.event.before == 'cc73df350accb257f7ae67bb81c49b812f474cde' &&
+      github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    outputs:
+      release: ${{ steps.prepare.outputs.release }}
+    steps:
+      - name: Guard main and create only the approved tag and unpublished draft
+        id: prepare
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE: 'cc73df350accb257f7ae67bb81c49b812f474cde'
+        run: |
+          set -euo pipefail
+          repo="$GITHUB_REPOSITORY"
+          api="repos/$repo"
+          tag=v2.4.0
+          test "$(gh api "$api/git/ref/heads/main" --jq .object.sha)" = "$SOURCE"
+          gh api --paginate "$api/releases?per_page=100" --jq '.[].tag_name' > existing
+          if grep -Fxq "$tag" existing; then echo 'Release already exists'; exit 1; fi
+          gh api "$api/git/matching-refs/tags/$tag" --jq '.[].ref' > tags
+          if ! grep -Fxq "refs/tags/$tag" tags; then
+            gh api -X POST "$api/git/refs" -f ref="refs/tags/$tag" -f sha="$SOURCE" --silent
+          fi
+          test "$(gh api "$api/git/ref/tags/$tag" --jq .object.sha)" = "$SOURCE"
+          test "$(gh api "$api/git/ref/heads/main" --jq .object.sha)" = "$SOURCE"
+          gh api "$api/contents/README.md?ref=$SOURCE" --jq .content | base64 -d > readme.md
+          echo "## DDS CDR $tag" > notes.md
+          echo >> notes.md
+          sed -n '/^C++17 CDR /,$p' readme.md | sed "s|(evidence/portable17/|(https://github.com/$repo/blob/$SOURCE/evidence/portable17/|g" >> notes.md
+          printf '\nDDS XTypes v2.4.0에서는 이 커밋을 `DDS_CDR_PORTABLE_ONLY=ON`으로 빌드해 DLL과 SO에 포함합니다. 별도 CDR 런타임 설치는 필요하지 않습니다.\n' >> notes.md
+          printf '\n[소스](https://github.com/%s/tree/%s) · [LICENSE](https://github.com/%s/blob/%s/LICENSE) · [제3자 고지](https://github.com/%s/blob/%s/THIRD_PARTY_NOTICES.md)\n' "$repo" "$SOURCE" "$repo" "$SOURCE" "$repo" "$SOURCE" >> notes.md
+          jq -n --rawfile body notes.md --arg sha "$SOURCE" --arg tag "$tag" \
+            '{tag_name:$tag,target_commitish:$sha,name:("DDS CDR "+$tag),body:$body,draft:true,prerelease:false}' > request.json
+          gh api -X POST "$api/releases" --input request.json > receipt.json
+          jq -e --arg tag "$tag" '.draft == true and .published_at == null and .tag_name == $tag' receipt.json >/dev/null
+          echo "release=$(jq -r .id receipt.json)" >> "$GITHUB_OUTPUT"
